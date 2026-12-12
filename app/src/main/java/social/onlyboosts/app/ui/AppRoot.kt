@@ -326,19 +326,27 @@ private fun NowPlayingScreen(
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.width(48.dp))
             }
-            Spacer(Modifier.height(24.dp))
-            Artwork(np.artUrl, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)))
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
+            // The art takes what room is left, so the controls and the buttons under them never get squeezed.
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Artwork(
+                    np.artUrl,
+                    Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(16.dp)),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
             Text(np.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
             Text(np.artist, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (np.album.isNotBlank() && np.album != np.title) {
                 Text(np.album, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.height(16.dp))
-            favorite.message?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp))
+            // A fixed slot for messages, so one appearing never moves anything else.
+            Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.Center) {
+                favorite.message?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
             figuresLine(np)?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
@@ -349,7 +357,7 @@ private fun NowPlayingScreen(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(8.dp))
             SeekBar(ui, onSeek)
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -586,29 +594,31 @@ private fun rememberArtTint(url: String?): Color? {
 @Composable
 private fun SongActions(vm: AccountViewModel, np: NowPlaying, heart: HeartState) {
     val lists by vm.lists.collectAsStateWithLifecycle()
-    lists // read so the buttons follow the lists
+    val pending by vm.pending.collectAsStateWithLifecycle()
+    lists; pending // read so the buttons follow the lists and the taps still saving
     val dont = vm.isDontRecommended(np.id)
     val less = vm.isLessOften(np.id)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        ActionButton(
-            if (dont) Icons.Filled.Block else Icons.Outlined.Block, "Don't Recommend", on = dont, busy = false, enabled = !heart.busy,
-        ) { vm.dontRecommend(np.id, np.title) }
-        ActionButton(
-            if (less) Icons.Filled.Snooze else Icons.Outlined.Snooze, if (less) "Less Often" else "Play Less", on = less, busy = false, enabled = !heart.busy,
-        ) { vm.playLessOften(np.id) }
-        ActionButton(
-            if (heart.on) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if (heart.on) "Favorited" else "Favorite",
-            on = heart.on, busy = heart.busy, enabled = !heart.busy && (heart.enabled || !heart.visible),
-        ) { vm.toggleFavorite(np.id) }
-        ActionButton(Icons.Outlined.Bolt, "Boost", on = false, busy = false, enabled = true) { vm.boost() }
+    val fav = vm.isFavorite(np.id)
+    // Labels never change and always show: two lines each, so every button is the same size.
+    Row(Modifier.fillMaxWidth()) {
+        ActionButton(if (dont) Icons.Filled.Block else Icons.Outlined.Block, "Don't\nRecommend", dont, Modifier.weight(1f)) {
+            vm.dontRecommend(np.id, np.title)
+        }
+        ActionButton(if (less) Icons.Filled.Snooze else Icons.Outlined.Snooze, "Play Less\nOften", less, Modifier.weight(1f)) {
+            vm.playLessOften(np.id)
+        }
+        ActionButton(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite\n", fav, Modifier.weight(1f)) {
+            vm.toggleFavorite(np.id)
+        }
+        ActionButton(Icons.Outlined.Bolt, "Boost\n", false, Modifier.weight(1f)) { vm.boost() }
     }
 }
 
 @Composable
-private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     Column(
-        Modifier.width(84.dp).clip(RoundedCornerShape(16.dp)).clickable(enabled = enabled, onClick = onClick).padding(vertical = 8.dp),
+        modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -616,10 +626,12 @@ private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
                 .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
             contentAlignment = Alignment.Center,
         ) {
-            if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            else Icon(icon, contentDescription = label, tint = if (enabled) color else color.copy(alpha = 0.4f), modifier = Modifier.size(30.dp))
+            Icon(icon, contentDescription = label.replace('\n', ' ').trim(), tint = color, modifier = Modifier.size(30.dp))
         }
         Spacer(Modifier.height(6.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1, textAlign = TextAlign.Center)
+        Text(
+            label, style = MaterialTheme.typography.labelMedium, color = color, textAlign = TextAlign.Center,
+            minLines = 2, maxLines = 2, softWrap = false,
+        )
     }
 }

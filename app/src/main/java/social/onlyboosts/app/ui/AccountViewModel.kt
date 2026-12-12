@@ -1,5 +1,6 @@
 package social.onlyboosts.app.ui
 
+import kotlinx.coroutines.sync.withLock
 import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
@@ -71,8 +72,35 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         _writing.value = on
     }
 
+    /** Saves still running in the background (they queue; a tap never waits for one). */
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
+    private var running = 0
+    private val writes = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * What a tap asked for, shown at once while it saves ("fav:", "dont:" or "less:" + song id to on/off). Cleared
+     * when the save ends; a save that fails puts the button back and says so.
+     */
+    private val _pending = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    val pending: StateFlow<Map<String, Boolean>> = _pending
+    private fun setPending(key: String, on: Boolean?) {
+        _pending.value = if (on == null) _pending.value - key else _pending.value + (key to on)
+    }
+
+    /** Runs one save after the ones before it, in the background. */
+    private fun queued(block: suspend () -> Unit) {
+        running++
+        _busy.value = true
+        viewModelScope.launch {
+            try {
+                writes.withLock { block() }
+            } finally {
+                running--
+                _busy.value = running > 0
+            }
+        }
+    }
     private val _lists = MutableStateFlow(PrivateLists(null, null))
     val lists: StateFlow<PrivateLists> = _lists
     private val _listCard = MutableStateFlow<ListShrunkCard?>(null)
@@ -125,12 +153,19 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun songIdOf(tag: PrivateList.Tag): String? {
+        val f = Merge.feedGuidOf(tag.getOrNull(1)) ?: return null
+        val i = tag.getOrNull(2)?.removePrefix("podcast:item:guid:") ?: return null
+        return "$f\n$i"
+    }
+
     private fun songTag(songId: String) =
         songId.split('\n').takeIf { it.size == 2 }?.let { (a, i) -> PrivateList.songTag(a, i) }
 
     /** Whether the song itself is on a list, as last read. */
-    fun isDontRecommended(songId: String) = songTag(songId)?.let { PrivateList.keyOf(it) in (_lists.value.dontRecommend?.keys ?: emptySet()) } == true
+    fun isDontRecommended(songId: String) = _pending.value["dont:$songId"] ?: songTag(songId)?.let { PrivateList.keyOf(it) in (_lists.value.dontRecommend?.keys ?: emptySet()) } == true
     fun isLessOften(songId: String): Boolean {
+        _pending.value["less:$songId"]?.let { return it }
         val key = songTag(songId)?.let { PrivateList.keyOf(it) } ?: return false
         val l = _lists.value.lessOften ?: return false
         return key in l.keys && (l.until[key]?.let { it > System.currentTimeMillis() / 1000 } ?: true)
@@ -162,6 +197,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
             _alsoUnfavorite.value = AlsoUnfavorite(change, fav, title, skip = true)
             return
         }
+        onListsChanged(true)
         runListChange(PrivateListWriter.DONT_RECOMMEND, change, skip = true)
     }
 
@@ -169,6 +205,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         val a = _alsoUnfavorite.value ?: return
         _alsoUnfavorite.value = null
         if (remove == null) return // dismissed: nothing at all
+        onListsChanged(true)
         runListChange(PrivateListWriter.DONT_RECOMMEND, a.change, skip = a.skip, thenUnfavorite = if (remove) a.favoriteChange else null)
     }
 
@@ -180,7 +217,9 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
             runListChange(PrivateListWriter.PLAY_LESS_OFTEN, PrivateList.Change(false, tag), skip = false)
             return
         }
-        runListChange(PrivateListWriter.PLAY_LESS_OFTEN, PrivateList.Change(true, tag, until = System.currentTimeMillis() / 1000 + MONTH_S), skip = false)
+        // Play Less Often also moves on to the next song at once (Reed, 2026-12-12).
+        onListsChanged(true)
+        runListChange(PrivateListWriter.PLAY_LESS_OFTEN, PrivateList.Change(true, tag, until = System.currentTimeMillis() / 1000 + MONTH_S), skip = true)
     }
 
     /** Boosting arrives with the wallet connection (stage 4). */
@@ -199,11 +238,11 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         dTag: String, change: PrivateList.Change, skip: Boolean, thenUnfavorite: FavoritesWriter.Change? = null, keep: FavoritesWriter.Keep? = null,
     ) {
         val acct = account.value ?: return
-        if (_busy.value) return
-        _busy.value = true
-        viewModelScope.launch {
+        val pendingKey = (if (dTag == PrivateListWriter.DONT_RECOMMEND) "dont:" else "less:") + (songIdOf(change.tag) ?: "")
+        setPending(pendingKey, change.add)
+        queued {
             val r = listWriter(acct, dTag).sync(listOf(change), keep)
-            _busy.value = false
+            setPending(pendingKey, null)
             val name = if (dTag == PrivateListWriter.DONT_RECOMMEND) "Don't Recommend" else "Play Less Often"
             when (r.status) {
                 FavoritesWriter.Status.PUBLISHED, FavoritesWriter.Status.UNCHANGED -> {
@@ -216,7 +255,8 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
                         change.until != null -> "Playing this less for a month."
                         else -> "Playing this less, for good."
                     }
-                    onListsChanged(skip && change.add)
+                    // The song was already skipped at the tap; this only brings the radio's pool up to date.
+                    onListsChanged(false)
                     // Two writes, two outcomes (OB-web): the favorites change is its own, and said as its own.
                     thenUnfavorite?.let { runChange(it) }
                 }
@@ -240,13 +280,14 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
             },
             signer = AmberWriterSigner(app, acct.signerPackage, acct.pubkey),
             read = { pk, extra -> RelayReader.readNewest(pk, Merge.KIND, extraRelays = extra, waitWhenEmpty = true) },
-            writeRelays = { pk -> RelayReader.writeRelays(pk) },
+            writeRelays = { pk -> cachedWriteRelays(pk) },
             publish = { ev, relays -> RelayPublisher.publish(ev, relays) },
         ),
     )
 
     /** Whether a song (its id: album guid, newline, item guid) is on the list as read. */
     fun isFavorite(songId: String): Boolean {
+        _pending.value["fav:$songId"]?.let { return it }
         val snap = (favorites.value as? FavoritesState.Loaded)?.snapshot ?: return false
         return songId.replace('\n', '|') in snap.itemKeys
     }
@@ -255,7 +296,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     fun canFavorite(): Boolean {
         val acct = account.value ?: return false
         val snap = (favorites.value as? FavoritesState.Loaded)?.snapshot ?: return false
-        return _writing.value && acct.signerPackage != AmberSigner.VIEW_ONLY && snap.trusted && snap.lockedCiphertext == null && !_busy.value
+        return _writing.value && acct.signerPackage != AmberSigner.VIEW_ONLY && snap.trusted && snap.lockedCiphertext == null
     }
 
     fun toggleFavorite(songId: String) {
@@ -294,14 +335,22 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         expect: String? = null,
     ) {
         val acct = account.value ?: return
-        if (_busy.value) return
-        _busy.value = true
-        viewModelScope.launch {
+        val songId = change.itemId?.removePrefix("podcast:item:guid:")?.let { "${Merge.feedGuidOf(change.feedId)}\n$it" }
+        songId?.let { setPending("fav:$it", change.add) }
+        queued {
             val w = writer(acct)
             if (userChose && mode != null) w.saveMode(mode)
             val r = w.sync(listOf(change), mode = if (userChose) mode else w.loadMode(), userChose = userChose, keep = keep + keepsFor(acct.pubkey), expectEvent = expect)
-            _busy.value = false
             _message.value = null
+            if (r.status == FavoritesWriter.Status.PUBLISHED && songId != null) {
+                // The heart stays as tapped while the list reloads behind it.
+                (_favorites.value as? FavoritesState.Loaded)?.let { l ->
+                    val k = songId.replace('\n', '|')
+                    val keys = if (change.add) l.snapshot.itemKeys + k else l.snapshot.itemKeys - k
+                    _favorites.value = FavoritesState.Loaded(l.snapshot.copy(itemKeys = keys))
+                }
+            }
+            songId?.let { setPending("fav:$it", null) }
             when (r.status) {
                 FavoritesWriter.Status.PUBLISHED -> {
                     _message.value = if (change.add) "Added to your favorites." else "Removed from your favorites."
@@ -315,6 +364,19 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
                 else -> _message.value = messageFor(r)
             }
         }
+    }
+
+    /**
+     * The member's NIP-65 write relays, read once per ten minutes rather than on every tap: each read waits on
+     * several relays, and every save needs the list. Only the relay set is cached, never the list itself.
+     */
+    private val relayCache = HashMap<String, Pair<Long, List<String>>>()
+    private suspend fun cachedWriteRelays(pk: String): List<String> {
+        val now = System.currentTimeMillis()
+        relayCache[pk]?.takeIf { now - it.first < 10 * 60_000 }?.let { return it.second }
+        val got = RelayReader.writeRelays(pk)
+        relayCache[pk] = now to got
+        return got
     }
 
     companion object {
