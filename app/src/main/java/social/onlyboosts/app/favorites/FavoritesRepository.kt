@@ -21,6 +21,7 @@ import kotlinx.serialization.json.putJsonArray
 import social.onlyboosts.app.data.ChartRepository
 import social.onlyboosts.app.data.FeedReader
 import social.onlyboosts.app.data.Song
+import social.onlyboosts.app.nostr.NostrEvent
 import social.onlyboosts.app.nostr.RelayReader
 import java.io.File
 import java.net.HttpURLConnection
@@ -48,6 +49,8 @@ class FavoritesRepository(private val context: Context) {
         val lockedCiphertext: String?,
         /** Everything playable: favorite songs plus every song of each favorite album. */
         val playable: List<Song>,
+        /** Every song on the list (either half, any medium), as "feedGuid|itemGuid". */
+        val itemKeys: Set<String> = emptySet(),
     )
 
     @Serializable
@@ -74,10 +77,12 @@ class FavoritesRepository(private val context: Context) {
         pubkey: String,
         decryptInBackground: suspend (String) -> String?,
         privatePlaintext: String? = null,
+        floor: NostrEvent? = null,
     ): Snapshot = coroutineScope {
         val writeRelays = RelayReader.writeRelays(pubkey)
         val read = RelayReader.readNewest(pubkey, 10333, extraRelays = writeRelays, waitWhenEmpty = true)
-        val ev = read.event
+        // This device's own copy (the writer's floor) wins over an older relay answer, as on the website.
+        val ev = if (read.trusted && floor != null) RelayReader.newest(listOfNotNull(read.event, floor)) else read.event
         var list = ev?.let { FavoritesList.fromTags(it.tags) } ?: FavoritesList.EMPTY
         var locked: String? = null
         if (ev != null && ev.content.isNotBlank()) {
@@ -137,6 +142,7 @@ class FavoritesRepository(private val context: Context) {
                 Row(it.publisherGuid, row?.title ?: "Unknown artist", null, row?.artwork ?: row?.image)
             },
             otherCount = other.coerceAtLeast(0),
+            itemKeys = list.items.mapTo(HashSet()) { "${it.feedGuid}|${it.itemGuid}" },
             lockedCiphertext = locked,
             playable = playable,
         )

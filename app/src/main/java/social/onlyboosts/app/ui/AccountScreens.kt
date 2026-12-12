@@ -32,6 +32,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -100,6 +101,22 @@ fun AccountScreen(vm: AccountViewModel) {
             Text(acct.npub.take(16) + "…" + acct.npub.takeLast(8), fontFamily = FontFamily.Monospace,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(24.dp))
+            if (acct.signerPackage != AmberSigner.VIEW_ONLY) {
+                val writing by vm.writing.collectAsStateWithLifecycle()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Save Favorites To Nostr", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Shows a heart on Now Playing that adds and removes favorites on your shared list. " +
+                                "This is in testing: try it with a test account first.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = writing, onCheckedChange = vm::setWriting)
+                }
+                Spacer(Modifier.height(24.dp))
+            }
             OutlinedButton(onClick = vm::logOut) { Text("Log Out") }
         }
     }

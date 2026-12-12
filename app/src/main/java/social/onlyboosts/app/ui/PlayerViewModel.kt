@@ -21,6 +21,8 @@ import kotlinx.coroutines.launch
 import social.onlyboosts.app.playback.RadioService
 
 data class NowPlaying(
+    /** The song's id: album guid, newline, item guid. */
+    val id: String,
     val title: String,
     val artist: String,
     val album: String,
@@ -120,6 +122,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val extras = m.extras
         val now = c.currentMediaItem?.let {
             NowPlaying(
+                id = it.mediaId,
                 title = m.title?.toString().orEmpty(),
                 artist = m.artist?.toString().orEmpty(),
                 album = m.albumTitle?.toString().orEmpty(),

@@ -12,7 +12,20 @@ import social.onlyboosts.app.account.Account
 import social.onlyboosts.app.account.AccountStore
 import social.onlyboosts.app.account.Profile
 import social.onlyboosts.app.favorites.FavoritesRepository
+import social.onlyboosts.app.favorites.FavoritesWriter
+import social.onlyboosts.app.favorites.Merge
+import social.onlyboosts.app.nostr.AmberWriterSigner
+import social.onlyboosts.app.nostr.RelayPublisher
+import social.onlyboosts.app.nostr.RelayReader
 import social.onlyboosts.app.nostr.AmberSigner
+
+/** A question the writer needs answered before it will save anything. */
+sealed interface FavoriteCard {
+    val change: FavoritesWriter.Change
+    data class Shrunk(override val change: FavoritesWriter.Change, val info: FavoritesWriter.Shrunk) : FavoriteCard
+    data class Uncheckable(override val change: FavoritesWriter.Change, val eventId: String) : FavoriteCard
+    data class NeedsMode(override val change: FavoritesWriter.Change, val eventId: String?) : FavoriteCard
+}
 
 sealed interface FavoritesState {
     data object LoggedOut : FavoritesState
@@ -33,6 +46,116 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     val message: StateFlow<String?> = _message
 
     private val repo = FavoritesRepository(app)
+
+    private val writerPrefs = app.getSharedPreferences("favorites_writer", android.content.Context.MODE_PRIVATE)
+    private val settings = app.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+
+    /** Saving favorites to Nostr is off until the member turns it on (testing, 2026-12-12). */
+    private val _writing = MutableStateFlow(settings.getBoolean("write_favorites", false))
+    val writing: StateFlow<Boolean> = _writing
+    fun setWriting(on: Boolean) {
+        settings.edit().putBoolean("write_favorites", on).apply()
+        _writing.value = on
+    }
+
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy
+    private val _card = MutableStateFlow<FavoriteCard?>(null)
+    val card: StateFlow<FavoriteCard?> = _card
+
+    private fun writer(acct: Account) = FavoritesWriter(
+        FavoritesWriter.Deps(
+            pubkey = acct.pubkey,
+            store = object : FavoritesWriter.Store {
+                override fun get(key: String) = writerPrefs.getString(key, null)
+                override fun put(key: String, value: String?) {
+                    writerPrefs.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
+                }
+            },
+            signer = AmberWriterSigner(app, acct.signerPackage, acct.pubkey),
+            read = { pk, extra -> RelayReader.readNewest(pk, Merge.KIND, extraRelays = extra, waitWhenEmpty = true) },
+            writeRelays = { pk -> RelayReader.writeRelays(pk) },
+            publish = { ev, relays -> RelayPublisher.publish(ev, relays) },
+        ),
+    )
+
+    /** Whether a song (its id: album guid, newline, item guid) is on the list as read. */
+    fun isFavorite(songId: String): Boolean {
+        val snap = (favorites.value as? FavoritesState.Loaded)?.snapshot ?: return false
+        return songId.replace('\n', '|') in snap.itemKeys
+    }
+
+    /** Whether the heart can act now: logged in with a signer, writing on, and the list read and readable. */
+    fun canFavorite(): Boolean {
+        val acct = account.value ?: return false
+        val snap = (favorites.value as? FavoritesState.Loaded)?.snapshot ?: return false
+        return _writing.value && acct.signerPackage != AmberSigner.VIEW_ONLY && snap.trusted && snap.lockedCiphertext == null && !_busy.value
+    }
+
+    fun toggleFavorite(songId: String) {
+        val (albumGuid, itemGuid) = songId.split('\n').takeIf { it.size == 2 } ?: return
+        val change = FavoritesWriter.Change(
+            add = !isFavorite(songId), kind = "item",
+            feedId = Merge.feedIdOf(albumGuid), itemId = "podcast:item:guid:$itemGuid", medium = "music",
+        )
+        runChange(change)
+    }
+
+    /** The member's answer to a card. */
+    fun answerCard(keep: Boolean, mode: String? = null) {
+        val c = _card.value ?: return
+        _card.value = null
+        if (!keep) { _message.value = "Nothing was saved."; return }
+        when (c) {
+            is FavoriteCard.Shrunk -> runChange(c.change, keep = listOf(FavoritesWriter.Keep("shrunk", c.info.current.id, c.info.from)))
+            is FavoriteCard.Uncheckable -> runChange(c.change, keep = listOf(FavoritesWriter.Keep("uncheckable", c.eventId)))
+            is FavoriteCard.NeedsMode -> runChange(c.change, mode = mode, userChose = true, expect = c.eventId)
+        }
+    }
+
+    private fun runChange(
+        change: FavoritesWriter.Change,
+        keep: List<FavoritesWriter.Keep> = emptyList(),
+        mode: String? = null,
+        userChose: Boolean = false,
+        expect: String? = null,
+    ) {
+        val acct = account.value ?: return
+        if (_busy.value) return
+        _busy.value = true
+        viewModelScope.launch {
+            val w = writer(acct)
+            if (userChose && mode != null) w.saveMode(mode)
+            val r = w.sync(listOf(change), mode = if (userChose) mode else w.loadMode(), userChose = userChose, keep = keep, expectEvent = expect)
+            _busy.value = false
+            _message.value = null
+            when (r.status) {
+                FavoritesWriter.Status.PUBLISHED -> {
+                    _message.value = if (change.add) "Added to your favorites." else "Removed from your favorites."
+                    refreshFavorites()
+                }
+                FavoritesWriter.Status.UNCHANGED -> refreshFavorites()
+                FavoritesWriter.Status.SHRUNK -> _card.value = FavoriteCard.Shrunk(change, r.shrunk!!)
+                FavoritesWriter.Status.UNCHECKABLE -> _card.value = FavoriteCard.Uncheckable(change, r.uncheckable!!.current.id)
+                FavoritesWriter.Status.NEEDS_MODE -> _card.value = FavoriteCard.NeedsMode(change, r.event?.id)
+                else -> _message.value = messageFor(r)
+            }
+        }
+    }
+
+    private fun messageFor(r: FavoritesWriter.Result): String = "Nothing was saved. " + when (r.status) {
+        FavoritesWriter.Status.DEGRADED -> "Not enough relays answered to be sure of your list. Try again in a moment."
+        FavoritesWriter.Status.PRIVATE_UNREAD -> "Open the private part of your list with Amber first (Favorites tab)."
+        FavoritesWriter.Status.SIGNER_TIMEOUT -> "Amber didn't answer in time."
+        FavoritesWriter.Status.SIGN_FAILED -> "Amber didn't sign the change."
+        FavoritesWriter.Status.NO_NIP44 -> "Your signer can't encrypt the private part of your list."
+        FavoritesWriter.Status.NOT_LANDED -> "No relay accepted the change."
+        FavoritesWriter.Status.MIXED_LIST -> "Your list is marked public but holds private entries; sort that out on onlyboosts.social first."
+        FavoritesWriter.Status.LIST_CHANGED -> "Your list changed while the question was open. Try again."
+        FavoritesWriter.Status.FUTURE_LIST -> "Your newest list is dated in the future; check this phone's clock."
+        FavoritesWriter.Status.TOO_LARGE -> "The private part of your list is at the most a signer can encrypt."
+        else -> "The app stopped to protect your list (${r.status.name.lowercase().replace('_', ' ')})."
+    }
     private var loadJob: Job? = null
 
     init { account.value?.let { onLoggedIn(it) } }
@@ -57,6 +180,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         loadJob?.cancel()
         AccountStore.logOut(app)
         FavoritesRepository.clearSaved(app)
+        FavoritesWriter.forgetOpenedHalves()
         _profile.value = null
         _favorites.value = FavoritesState.LoggedOut
     }
@@ -77,6 +201,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
                         acct.pubkey,
                         decryptInBackground = { ct -> AmberSigner.decryptToSelfInBackground(app, acct.signerPackage, ct, acct.pubkey) },
                         privatePlaintext = privatePlaintext,
+                        floor = writer(acct).loadCopy()?.event,
                     ),
                 )
             } catch (e: Exception) {

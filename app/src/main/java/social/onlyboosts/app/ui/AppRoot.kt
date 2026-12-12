@@ -1,5 +1,9 @@
 package social.onlyboosts.app.ui
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Favorite
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -84,6 +88,7 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
     var tab by rememberSaveable { mutableStateOf(Tab.Radio) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
 
+    FavoriteCards(accountVm)
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             bottomBar = {
@@ -126,6 +131,8 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
             ui.nowPlaying?.let { np ->
                 NowPlayingScreen(
                     np, ui,
+                    favorite = favoriteState(accountVm, np.id),
+                    onFavorite = { accountVm.toggleFavorite(np.id) },
                     onClose = { nowPlayingOpen = false },
                     onToggle = vm::togglePlay,
                     onSkip = vm::skip,
@@ -243,6 +250,8 @@ private fun MiniPlayer(np: NowPlaying, ui: PlayerUi, onOpen: () -> Unit, onToggl
 private fun NowPlayingScreen(
     np: NowPlaying,
     ui: PlayerUi,
+    favorite: HeartState,
+    onFavorite: () -> Unit,
     onClose: () -> Unit,
     onToggle: () -> Unit,
     onSkip: () -> Unit,
@@ -261,7 +270,18 @@ private fun NowPlayingScreen(
                 Spacer(Modifier.weight(1f))
                 Text("OnlyBoosts Radio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
-                Spacer(Modifier.width(48.dp))
+                if (favorite.visible) {
+                    IconButton(onClick = onFavorite, enabled = favorite.enabled) {
+                        if (favorite.busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                        else Icon(
+                            if (favorite.on) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = if (favorite.on) "Remove from favorites" else "Add to favorites",
+                            tint = if (favorite.on) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.width(48.dp))
+                }
             }
             Spacer(Modifier.height(24.dp))
             Artwork(np.artUrl, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)))
@@ -273,6 +293,10 @@ private fun NowPlayingScreen(
                 Text(np.album, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(16.dp))
+            favorite.message?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+            }
             figuresLine(np)?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
             }
@@ -372,4 +396,77 @@ private fun figuresLine(np: NowPlaying): String? {
         n((np.boosts ?: 0).toLong(), "boost", "boosts"),
         n((np.boosters ?: 0).toLong(), "booster", "boosters"),
     ).joinToString("  ·  ")
+}
+
+/** The heart on Now Playing. */
+data class HeartState(val visible: Boolean, val enabled: Boolean, val on: Boolean, val busy: Boolean, val message: String?)
+
+@Composable
+private fun favoriteState(vm: AccountViewModel, songId: String): HeartState {
+    val account by vm.account.collectAsStateWithLifecycle()
+    val favorites by vm.favorites.collectAsStateWithLifecycle()
+    val writing by vm.writing.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
+    // Read so this recomposes when they change.
+    account; favorites
+    return HeartState(
+        visible = writing && account != null,
+        enabled = vm.canFavorite(),
+        on = vm.isFavorite(songId),
+        busy = busy,
+        message = message,
+    )
+}
+
+/** The writer's questions: nothing is saved until the member answers. */
+@Composable
+fun FavoriteCards(vm: AccountViewModel) {
+    val card by vm.card.collectAsStateWithLifecycle()
+    when (val c = card) {
+        null -> {}
+        is FavoriteCard.Shrunk -> AlertDialog(
+            onDismissRequest = { vm.answerCard(false) },
+            title = { Text("Your Favorites List Got Smaller") },
+            text = {
+                Text(
+                    "Your list holds ${c.info.to} favorites now, down from ${c.info.from}" +
+                        (if (c.info.reference == null) " (the most this phone has seen)" else "") +
+                        ". Another app may have overwritten it. Nothing will be saved on top of it until you decide. " +
+                        "Putting an earlier version back is coming to the app; for now it can be done on onlyboosts.social.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { vm.answerCard(true) }) { Text("Keep ${c.info.to}") } },
+            dismissButton = { TextButton(onClick = { vm.answerCard(false) }) { Text("Not Now") } },
+        )
+        is FavoriteCard.Uncheckable -> AlertDialog(
+            onDismissRequest = { vm.answerCard(false) },
+            title = { Text("Your Favorites List Changed Elsewhere") },
+            text = {
+                Text(
+                    "Your list changed in a way this phone can't check, because its private part can't be opened here. " +
+                        "Nothing will be saved on top of it until you decide.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { vm.answerCard(true) }) { Text("Keep It") } },
+            dismissButton = { TextButton(onClick = { vm.answerCard(false) }) { Text("Not Now") } },
+        )
+        is FavoriteCard.NeedsMode -> AlertDialog(
+            onDismissRequest = { vm.answerCard(false) },
+            title = { Text("Public Or Private") },
+            text = {
+                Text(
+                    "Your list doesn't say whether it is public or private. Public favorites can be seen by anyone; " +
+                        "private ones are encrypted so only you can read them.",
+                )
+            },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = { vm.answerCard(true, "public") }) { Text("Public") }
+                    TextButton(onClick = { vm.answerCard(true, "private") }) { Text("Private") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { vm.answerCard(false) }) { Text("Not Now") } },
+        )
+    }
 }

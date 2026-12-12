@@ -6,6 +6,7 @@ import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -13,6 +14,7 @@ import social.onlyboosts.app.account.Account
 import social.onlyboosts.app.account.AccountStore
 import social.onlyboosts.app.nostr.AmberSigner
 import social.onlyboosts.app.nostr.Bech32
+import social.onlyboosts.app.nostr.SignerPrompts
 import social.onlyboosts.app.ui.AppRoot
 import social.onlyboosts.app.ui.OnlyBoostsTheme
 import social.onlyboosts.app.ui.PlayerViewModel
@@ -21,9 +23,16 @@ import social.onlyboosts.app.ui.PlayerViewModel
 class MainActivity : ComponentActivity() {
     private val player: PlayerViewModel by viewModels()
 
+    /** Signer prompts (Amber on screen) for code outside the activity; see [SignerPrompts]. */
+    private val signerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        SignerPrompts.onResult(it.resultCode, it.data)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Attached for the activity's whole life: launching Amber stops this activity, and the prompt must survive that.
+        SignerPrompts.attach(signerLauncher)
         if (savedInstanceState == null) handlePlayRequest(intent)
         if (BuildConfig.DEBUG) debugViewOnly(intent)
         setContent {
@@ -31,6 +40,11 @@ class MainActivity : ComponentActivity() {
                 AppRoot(player)
             }
         }
+    }
+
+    override fun onDestroy() {
+        SignerPrompts.detach(signerLauncher)
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
