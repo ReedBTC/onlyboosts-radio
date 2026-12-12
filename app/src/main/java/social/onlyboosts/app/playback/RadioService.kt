@@ -40,6 +40,7 @@ import social.onlyboosts.app.R
 import social.onlyboosts.app.data.ChartRepository
 import social.onlyboosts.app.data.ForYouRepository
 import social.onlyboosts.app.data.Song
+import social.onlyboosts.app.dontrecommend.ListsCache
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.radio.Shuffler
 import social.onlyboosts.app.radio.SongPool
@@ -72,6 +73,8 @@ class RadioService : MediaLibraryService() {
     private var pool: List<Song> = emptyList()
     /** Favorites play twice a pass on the radio (not in Shuffle Favorites, where everything is a favorite). */
     private var twice: Set<String> = emptySet()
+    private var lessOften: (Song) -> Boolean = { false }
+    private fun lessOftenIds() = pool.filter(lessOften).mapTo(HashSet()) { it.id }
 
     /** What is playing: the radio (chart plus favorites) or the member's favorites alone. */
     enum class Mode { RADIO, FAVORITES }
@@ -144,7 +147,7 @@ class RadioService : MediaLibraryService() {
             null -> {}
             else -> return null to built
         }
-        val pass = shuffler.nextPass(pool, unavailable = unavailable.current(), twice = twice).toMutableList()
+        val pass = shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), twice = twice).toMutableList()
         if (pass.isEmpty()) return null to "There's nothing to play right now. Try again later."
         var startPosition = 0L
         if (resume) {
@@ -162,8 +165,16 @@ class RadioService : MediaLibraryService() {
     /** Rebuilds [pool] for the current [mode]. Returns a reason when there is nothing to build it from. */
     private suspend fun buildPool(): String? {
         val skip = notSongs.all()
+        val lists = ListsCache.load(this)
+        val nowS = System.currentTimeMillis() / 1000
+        lessOften = { song: Song -> lists.lessOften(song, nowS) }
         val isSong = { song: Song -> song.id !in skip && !SongRules.isStream(song.audioUrl) }
-        val favorites = FavoritesRepository.savedSongs(this).filter(isSong)
+        // Don't Recommend leaves recommendations only: the chart and For You, never the member's own favorites.
+        val recommendable = { song: Song -> isSong(song) && !lists.excludes(song) }
+        // A song that comes only through a favorite album leaves when the member says Don't Recommend on it; a song
+        // favorited by itself never does (the member chose it).
+        val chosen = FavoritesRepository.chosenSongIds(this)
+        val favorites = FavoritesRepository.savedSongs(this).filter { isSong(it) && (it.id in chosen || !lists.excludesSong(it)) }
         twice = emptySet()
         if (mode == Mode.FAVORITES) {
             pool = favorites
@@ -176,7 +187,7 @@ class RadioService : MediaLibraryService() {
         }
         // A chart entry that is not a song is left out, and the next one on the chart takes its place.
         val forYou = ForYouRepository.savedSongs(this)
-        pool = SongPool.build((result as ChartRepository.Result.Ok).songs, favorites, excluded = { !isSong(it) }, forYou = forYou)
+        pool = SongPool.build((result as ChartRepository.Result.Ok).songs, favorites, excluded = { !recommendable(it) }, forYou = forYou)
         twice = favorites.mapTo(HashSet()) { it.id }
         return null
     }
@@ -197,6 +208,17 @@ class RadioService : MediaLibraryService() {
         return null
     }
 
+    /** Don't Recommend or Play Less Often changed: rebuild the pool and drop upcoming songs that left it. */
+    private suspend fun listsChanged() {
+        if (player.mediaItemCount == 0) return
+        buildPool()
+        val keep = pool.mapTo(HashSet()) { it.id }
+        for (i in player.mediaItemCount - 1 downTo player.currentMediaItemIndex + 1) {
+            if (player.getMediaItemAt(i).mediaId !in keep) player.removeMediaItem(i)
+        }
+        topUpIfNeeded()
+    }
+
     /** Appends the next pass when the current one is close to running out. */
     private fun topUpIfNeeded() {
         val remaining = player.mediaItemCount - player.currentMediaItemIndex - 1
@@ -207,7 +229,7 @@ class RadioService : MediaLibraryService() {
                 // The chart or the favorites may have changed; rebuild the pool from the latest copies.
                 buildPool()
                 val last = player.getMediaItemAt(player.mediaItemCount - 1).mediaId
-                val pass = shuffler.nextPass(pool, unavailable = unavailable.current(), lastPlayedId = last, twice = twice)
+                val pass = shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = last, twice = twice)
                 player.addMediaItems(pass.map { it.toMediaItem() })
                 trimHistory()
             } finally {
@@ -327,6 +349,7 @@ class RadioService : MediaLibraryService() {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                 .add(SessionCommand(COMMAND_START_RADIO, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_START_FAVORITES, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_LISTS_CHANGED, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(commands)
@@ -339,6 +362,10 @@ class RadioService : MediaLibraryService() {
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> = scope.future {
+            if (customCommand.customAction == COMMAND_LISTS_CHANGED) {
+                listsChanged()
+                return@future SessionResult(SessionResult.RESULT_SUCCESS)
+            }
             val wanted = when (customCommand.customAction) {
                 COMMAND_START_RADIO -> Mode.RADIO
                 COMMAND_START_FAVORITES -> Mode.FAVORITES
@@ -410,6 +437,7 @@ class RadioService : MediaLibraryService() {
     companion object {
         const val COMMAND_START_RADIO = "social.onlyboosts.app.START_RADIO"
         const val COMMAND_START_FAVORITES = "social.onlyboosts.app.START_FAVORITES"
+        const val COMMAND_LISTS_CHANGED = "social.onlyboosts.app.LISTS_CHANGED"
         const val EXTRA_FAILURE = "failure"
         const val EXTRA_SATS = "sats"
         const val EXTRA_BOOSTS = "boosts"

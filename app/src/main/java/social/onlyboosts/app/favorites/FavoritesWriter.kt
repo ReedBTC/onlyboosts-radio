@@ -31,7 +31,7 @@ import social.onlyboosts.app.nostr.RelayReader
  * Pure apart from its injected dependencies, so the tests drive the shipped cycle against scripted relays, an
  * in-memory store and a real key.
  */
-class FavoritesWriter(private val deps: Deps) {
+class FavoritesWriter(val deps: Deps) {
 
     /** What the writer needs from the world. */
     class Deps(

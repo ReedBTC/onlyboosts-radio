@@ -12,6 +12,9 @@ import social.onlyboosts.app.account.Account
 import social.onlyboosts.app.account.AccountStore
 import social.onlyboosts.app.account.Profile
 import social.onlyboosts.app.data.ForYouRepository
+import social.onlyboosts.app.dontrecommend.ListsCache
+import social.onlyboosts.app.dontrecommend.PrivateList
+import social.onlyboosts.app.dontrecommend.PrivateListWriter
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.favorites.FavoritesWriter
 import social.onlyboosts.app.favorites.Merge
@@ -27,6 +30,12 @@ sealed interface FavoriteCard {
     data class Uncheckable(override val change: FavoritesWriter.Change, val eventId: String) : FavoriteCard
     data class NeedsMode(override val change: FavoritesWriter.Change, val eventId: String?) : FavoriteCard
 }
+
+/** Don't Recommend on something that is also a favorite: ask before saving (Reed, 2026-12-12). */
+data class AlsoUnfavorite(val change: PrivateList.Change, val favoriteChange: FavoritesWriter.Change, val what: String, val skip: Boolean)
+
+/** The two private lists as last read; null until read. */
+data class PrivateLists(val dontRecommend: PrivateList.Parsed?, val lessOften: PrivateList.Parsed?)
 
 sealed interface FavoritesState {
     data object LoggedOut : FavoritesState
@@ -61,6 +70,113 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
+    private val _lists = MutableStateFlow(PrivateLists(null, null))
+    val lists: StateFlow<PrivateLists> = _lists
+    private val _alsoUnfavorite = MutableStateFlow<AlsoUnfavorite?>(null)
+    val alsoUnfavorite: StateFlow<AlsoUnfavorite?> = _alsoUnfavorite
+
+    /** Set by the screen: the radio is told when a list changed, and whether to skip the song playing now. */
+    var onListsChanged: (skipCurrent: Boolean) -> Unit = {}
+
+    private fun listWriter(acct: Account, dTag: String) = PrivateListWriter(writer(acct).deps, dTag)
+
+    /** Reads both lists (opening them through the signer) and hands them to the radio. Changes nothing. */
+    private suspend fun readLists(acct: Account) {
+        if (acct.signerPackage == AmberSigner.VIEW_ONLY) return
+        val dont = listWriter(acct, PrivateListWriter.DONT_RECOMMEND).read()
+        val less = listWriter(acct, PrivateListWriter.PLAY_LESS_OFTEN).read()
+        val d = dont.entries.takeIf { dont.status == FavoritesWriter.Status.UNCHANGED }
+        val l = less.entries.takeIf { less.status == FavoritesWriter.Status.UNCHANGED }
+        _lists.value = PrivateLists(d ?: _lists.value.dontRecommend, l ?: _lists.value.lessOften)
+        ListsCache.save(app, d, l)
+    }
+
+    /** Titles for a list's rows, keyed by the row's tag. */
+    suspend fun namesFor(tags: List<PrivateList.Tag>): Map<PrivateList.Tag, String> {
+        fun guids(t: PrivateList.Tag): Pair<String?, String?> =
+            Merge.feedGuidOf(t.getOrNull(1)) to t.getOrNull(2)?.removePrefix("podcast:item:guid:")
+        val feeds = tags.mapNotNull { t -> guids(t).takeIf { it.second == null }?.first }
+        val items = tags.mapNotNull { t -> val (f, i) = guids(t); if (f != null && i != null) f to i else null }
+        val names = repo.names(feeds, items)
+        return tags.associateWith { t ->
+            val (f, i) = guids(t)
+            when {
+                f != null && i != null -> names["$f|$i"]?.let { n -> names[f]?.let { "$n, from $it" } ?: n } ?: "A song"
+                f != null -> names[f] ?: "An album"
+                else -> "An artist"
+            }
+        }
+    }
+
+    /** Don't Recommend a song or its album. Asks first when that exact entry is a favorite. */
+    fun dontRecommend(songId: String, album: Boolean, title: String) {
+        val (albumGuid, itemGuid) = songId.split('\n').takeIf { it.size == 2 } ?: return
+        val tag = if (album) PrivateList.albumTag(albumGuid) else PrivateList.songTag(albumGuid, itemGuid)
+        val change = PrivateList.Change(true, tag)
+        val snap = (favorites.value as? FavoritesState.Loaded)?.snapshot
+        val favorite = if (album) snap?.albums?.any { it.key == albumGuid } == true else isFavorite(songId)
+        if (favorite) {
+            val fav = if (album) FavoritesWriter.Change(add = false, kind = "feed", id = Merge.feedIdOf(albumGuid))
+            else FavoritesWriter.Change(add = false, kind = "item", feedId = Merge.feedIdOf(albumGuid), itemId = "podcast:item:guid:$itemGuid")
+            _alsoUnfavorite.value = AlsoUnfavorite(change, fav, title, skip = true)
+            return
+        }
+        runListChange(PrivateListWriter.DONT_RECOMMEND, change, skip = true)
+    }
+
+    fun answerAlsoUnfavorite(remove: Boolean?) {
+        val a = _alsoUnfavorite.value ?: return
+        _alsoUnfavorite.value = null
+        if (remove == null) return // dismissed: nothing at all
+        runListChange(PrivateListWriter.DONT_RECOMMEND, a.change, skip = a.skip, thenUnfavorite = if (remove) a.favoriteChange else null)
+    }
+
+    /** Play Less Often: a month by default (proposed to Reed, 2026-12-12). */
+    fun playLessOften(songId: String, album: Boolean) {
+        val (albumGuid, itemGuid) = songId.split('\n').takeIf { it.size == 2 } ?: return
+        val tag = if (album) PrivateList.albumTag(albumGuid) else PrivateList.songTag(albumGuid, itemGuid)
+        runListChange(PrivateListWriter.PLAY_LESS_OFTEN, PrivateList.Change(true, tag, until = System.currentTimeMillis() / 1000 + MONTH_S), skip = false)
+    }
+
+    /** From the lists on the Account tab: take an entry off, or change how long Play Less Often lasts. */
+    fun removeListEntry(dTag: String, tag: PrivateList.Tag) = runListChange(dTag, PrivateList.Change(false, tag), skip = false)
+
+    fun setLessOftenFor(tag: PrivateList.Tag, seconds: Long?) = runListChange(
+        PrivateListWriter.PLAY_LESS_OFTEN,
+        PrivateList.Change(true, tag, until = seconds?.let { System.currentTimeMillis() / 1000 + it }),
+        skip = false,
+    )
+
+    private fun runListChange(dTag: String, change: PrivateList.Change, skip: Boolean, thenUnfavorite: FavoritesWriter.Change? = null) {
+        val acct = account.value ?: return
+        if (_busy.value) return
+        _busy.value = true
+        viewModelScope.launch {
+            val r = listWriter(acct, dTag).sync(listOf(change))
+            _busy.value = false
+            val name = if (dTag == PrivateListWriter.DONT_RECOMMEND) "Don't Recommend" else "Play Less Often"
+            when (r.status) {
+                FavoritesWriter.Status.PUBLISHED, FavoritesWriter.Status.UNCHANGED -> {
+                    _lists.value = if (dTag == PrivateListWriter.DONT_RECOMMEND) _lists.value.copy(dontRecommend = r.entries)
+                    else _lists.value.copy(lessOften = r.entries)
+                    ListsCache.save(app, _lists.value.dontRecommend, _lists.value.lessOften)
+                    _message.value = when {
+                        !change.add -> "Removed from $name."
+                        dTag == PrivateListWriter.DONT_RECOMMEND -> "It won't be recommended again."
+                        change.until != null -> "Playing this less for a month."
+                        else -> "Playing this less, for good."
+                    }
+                    onListsChanged(skip && change.add)
+                    // Two writes, two outcomes (OB-web): the favorites change is its own, and said as its own.
+                    thenUnfavorite?.let { runChange(it) }
+                }
+                FavoritesWriter.Status.SHRUNK -> _message.value =
+                    "Nothing was saved. Your $name list dropped from ${r.shrunkFrom} to ${r.shrunkTo} entries since this phone last saw it."
+                else -> _message.value = "Nothing was saved to $name" + (if (thenUnfavorite != null) " or Favorites" else "") +
+                    ". " + messageFor(FavoritesWriter.Result(r.status)).removePrefix("Nothing was saved. ")
+            }
+        }
+    }
     private val _card = MutableStateFlow<FavoriteCard?>(null)
     val card: StateFlow<FavoriteCard?> = _card
 
@@ -145,6 +261,11 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    companion object {
+        const val MONTH_S = 30L * 24 * 60 * 60
+        const val WEEK_S = 7L * 24 * 60 * 60
+    }
+
     private fun messageFor(r: FavoritesWriter.Result): String = "Nothing was saved. " + when (r.status) {
         FavoritesWriter.Status.DEGRADED -> "Not enough relays answered to be sure of your list. Try again in a moment."
         FavoritesWriter.Status.PRIVATE_UNREAD -> "Open the private part of your list with Amber first (Favorites tab)."
@@ -185,6 +306,8 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         AccountStore.logOut(app)
         FavoritesRepository.clearSaved(app)
         forYou.clear()
+        ListsCache.clear(app)
+        _lists.value = PrivateLists(null, null)
         FavoritesWriter.forgetOpenedHalves()
         _profile.value = null
         _favorites.value = FavoritesState.LoggedOut
@@ -218,6 +341,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
                 val changed = favoritesChanged
                 favoritesChanged = false
                 try { forYou.refreshIfDue(acct.pubkey, snap.seedAlbums, changed) } catch (e: Exception) {}
+                try { readLists(acct) } catch (e: Exception) {}
             }
         }
     }

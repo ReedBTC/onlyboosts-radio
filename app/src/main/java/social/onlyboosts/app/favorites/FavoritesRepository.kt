@@ -123,6 +123,8 @@ class FavoritesRepository(private val context: Context) {
             }
         }.distinctBy { it.id }
         saveForRadio(playable)
+        // Songs favorited one by one (not through their album): Don't Recommend never removes these from the radio.
+        File(context.filesDir, CHOSEN_SONGS_FILE).writeText(musicItems.joinToString("\n") { "${it.feedGuid}|${it.itemGuid}" })
 
         Snapshot(
             trusted = read.trusted,
@@ -149,6 +151,17 @@ class FavoritesRepository(private val context: Context) {
             lockedCiphertext = locked,
             playable = playable,
         )
+    }
+
+    /** Names for the private lists' rows: "feedGuid" or "feedGuid|itemGuid" to a title. Best effort; one call. */
+    suspend fun names(feeds: List<String>, items: List<Pair<String, String>>): Map<String, String> = withContext(Dispatchers.IO) {
+        val body = buildJsonObject {
+            putJsonArray("feeds") { feeds.take(500).forEach { add(it) } }
+            putJsonArray("items") { items.take(500).forEach { (f, i) -> addJsonArray { add(f); add(i) } } }
+            putJsonArray("publishers") {}
+        }.toString()
+        val a = try { json.decodeFromString<ResolveAnswer>(post(RESOLVE_URL, body) ?: return@withContext emptyMap()) } catch (e: Exception) { return@withContext emptyMap() }
+        (a.feeds.mapNotNull { (k, v) -> v.title?.let { k to it } } + a.items.mapNotNull { (k, v) -> v.title?.let { k to it } }).toMap()
     }
 
     /** POST /api/v1/favorites/resolve, chunked to its caps (500 feeds, 500 items, 100 publishers). */
@@ -199,6 +212,14 @@ class FavoritesRepository(private val context: Context) {
     companion object {
         const val RESOLVE_URL = "https://onlyboosts.social/api/v1/favorites/resolve"
         const val FAVORITE_SONGS_FILE = "favorite-songs.json"
+        const val CHOSEN_SONGS_FILE = "favorite-chosen-songs.txt"
+
+        /** Ids (album guid, newline, item guid) of songs favorited one by one. */
+        fun chosenSongIds(context: Context): Set<String> = try {
+            File(context.filesDir, CHOSEN_SONGS_FILE).readLines().filter { it.isNotBlank() }.mapTo(HashSet()) { it.replace('|', '\n') }
+        } catch (e: Exception) {
+            emptySet()
+        }
 
         /** The favorite songs the last read found, for the radio's pool. Empty when logged out or never read. */
         fun savedSongs(context: Context): List<Song> = try {
@@ -212,6 +233,7 @@ class FavoritesRepository(private val context: Context) {
 
         fun clearSaved(context: Context) {
             File(context.filesDir, FAVORITE_SONGS_FILE).delete()
+            File(context.filesDir, CHOSEN_SONGS_FILE).delete()
         }
     }
 }

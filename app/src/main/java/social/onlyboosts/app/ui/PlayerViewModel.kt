@@ -76,6 +76,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playFavorites() = start(RadioService.COMMAND_START_FAVORITES)
 
+    /** Tells the radio its lists changed; [skipCurrent] also skips the song playing now. */
+    fun listsChanged(skipCurrent: Boolean) {
+        val c = controller ?: return
+        if (skipCurrent) c.seekToNextMediaItem()
+        c.sendCustomCommand(SessionCommand(RadioService.COMMAND_LISTS_CHANGED, Bundle.EMPTY), Bundle.EMPTY)
+    }
+
     private fun start(command: String) {
         val c = controller ?: run { if (command == RadioService.COMMAND_START_RADIO) startWhenConnected = true; return }
         if (command == RadioService.COMMAND_START_RADIO) startWhenConnected = false

@@ -1,5 +1,12 @@
 package social.onlyboosts.app.ui
 
+import social.onlyboosts.app.dontrecommend.PrivateListWriter
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -54,6 +61,12 @@ import social.onlyboosts.app.nostr.AmberSigner
 
 @Composable
 fun AccountScreen(vm: AccountViewModel) {
+    var managing by rememberSaveable { mutableStateOf<String?>(null) }
+    managing?.let { d ->
+        BackHandler { managing = null }
+        PrivateListScreen(vm, d, onBack = { managing = null })
+        return
+    }
     val account by vm.account.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
@@ -115,7 +128,19 @@ fun AccountScreen(vm: AccountViewModel) {
                     Spacer(Modifier.width(12.dp))
                     Switch(checked = writing, onCheckedChange = vm::setWriting)
                 }
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(16.dp))
+                if (writing) {
+                    val lists by vm.lists.collectAsStateWithLifecycle()
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { managing = PrivateListWriter.DONT_RECOMMEND }) {
+                            Text("Don't Recommend" + (lists.dontRecommend?.let { " (${it.entries.size})" } ?: ""))
+                        }
+                        OutlinedButton(onClick = { managing = PrivateListWriter.PLAY_LESS_OFTEN }) {
+                            Text("Play Less Often" + (lists.lessOften?.let { " (${it.entries.size})" } ?: ""))
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
             }
             OutlinedButton(onClick = vm::logOut) { Text("Log Out") }
         }
@@ -245,4 +270,58 @@ private fun Centered(content: @Composable () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) { content() }
+}
+
+/** One private list: what is on it, with a way to take each entry off (and, for Play Less Often, how long). */
+@Composable
+private fun PrivateListScreen(vm: AccountViewModel, dTag: String, onBack: () -> Unit) {
+    val lists by vm.lists.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
+    val less = dTag == PrivateListWriter.PLAY_LESS_OFTEN
+    val list = if (less) lists.lessOften else lists.dontRecommend
+    val tags = list?.entries?.values?.toList() ?: emptyList()
+    var names by remember { mutableStateOf<Map<List<String>, String>>(emptyMap()) }
+    LaunchedEffect(tags) { if (tags.isNotEmpty()) names = vm.namesFor(tags) }
+    val fmt = remember { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM) }
+    LazyColumn(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (less) "Play Less Often" else "Don't Recommend", style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = onBack) { Text("Done") }
+            }
+            Text(
+                if (less) "These play half as often on the radio. Only you can see this list."
+                else "These are left out of the radio and of recommendations. Only you can see this list.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            message?.let { Spacer(Modifier.height(8.dp)); Text(it, style = MaterialTheme.typography.bodySmall) }
+            Spacer(Modifier.height(12.dp))
+            if (list == null) Text("This list hasn't been read yet. Open the Favorites tab, then come back.")
+            else if (tags.isEmpty()) Text("Nothing here yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        items(tags, key = { it.joinToString("|") }) { tag ->
+            val key = social.onlyboosts.app.dontrecommend.PrivateList.keyOf(tag)
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Text(names[tag] ?: "…", style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (less) {
+                    val until = list?.until?.get(key)
+                    Text(if (until == null) "For good" else "Until " + fmt.format(java.util.Date(until * 1000)),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row {
+                    if (less) {
+                        TextButton(enabled = !busy, onClick = { vm.setLessOftenFor(tag, AccountViewModel.WEEK_S) }) { Text("A Week") }
+                        TextButton(enabled = !busy, onClick = { vm.setLessOftenFor(tag, AccountViewModel.MONTH_S) }) { Text("A Month") }
+                        TextButton(enabled = !busy, onClick = { vm.setLessOftenFor(tag, null) }) { Text("For Good") }
+                    }
+                    TextButton(enabled = !busy, onClick = { vm.removeListEntry(dTag, tag) }) { Text("Remove") }
+                }
+            }
+        }
+    }
 }

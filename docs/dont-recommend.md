@@ -104,3 +104,16 @@ Answers: the site will read and manage Don't Recommend (the owner's rails, filte
 in the account menu) once Reed says go; it will not read Play Less Often for now. Two events, not one.
 `/api/v1/recommend` will take `exclude: { feeds, publishers }` (up to 500 each, never logged) after a deploy with
 Reed's go; songs stay filtered on the phone, since a disliked song must never drop its album.
+
+## Expiry and Favorites (Reed, 2026-12-12)
+
+- **Play Less Often expires.** Reed named a week, a month and forever. The tap asks nothing and sets a month; the
+  Account tab's list changes any entry to a week, a month or for good, or removes it. An expiry is stored inside
+  the encrypted plaintext as its own tag, `["until", "<unix seconds>", <the entry's identifiers>]`, so an entry tag
+  keeps the favorites shape exactly. Any writer drops an expired entry and its `until` tag. **This tag shape is
+  proposed to OB-web and not yet agreed;** nothing has been published with it.
+- **Don't Recommend on a favorite** asks "Remove From Favorites Too?" (Remove From Favorites Too / Keep In
+  Favorites). Two writes, two outcomes, said separately.
+- **The radio:** Don't Recommend removes a song from the chart and For You; it also removes a song that is in the
+  pool only through a favorite album, but never a song the member favorited by itself. Play Less Often entries
+  sit out every other pass. Upcoming songs in the current pass that left the pool are dropped at once.

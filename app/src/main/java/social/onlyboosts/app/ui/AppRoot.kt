@@ -1,5 +1,9 @@
 package social.onlyboosts.app.ui
 
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.MoreVert
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -113,6 +117,7 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
 
     FavoriteCards(accountVm)
+    LaunchedEffect(accountVm, vm) { accountVm.onListsChanged = { skip -> vm.listsChanged(skip) } }
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             bottomBar = {
@@ -156,6 +161,7 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
                 NowPlayingScreen(
                     np, ui,
                     favorite = favoriteState(accountVm, np.id),
+                    menu = { SongMenu(accountVm, np) },
                     onFavorite = { accountVm.toggleFavorite(np.id) },
                     onClose = { nowPlayingOpen = false },
                     onToggle = vm::togglePlay,
@@ -276,6 +282,7 @@ private fun NowPlayingScreen(
     ui: PlayerUi,
     favorite: HeartState,
     onFavorite: () -> Unit,
+    menu: @Composable () -> Unit,
     onClose: () -> Unit,
     onToggle: () -> Unit,
     onSkip: () -> Unit,
@@ -314,6 +321,7 @@ private fun NowPlayingScreen(
                 Spacer(Modifier.weight(1f))
                 Text("OnlyBoosts Radio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
+                if (favorite.visible) menu()
                 if (favorite.visible) {
                     IconButton(onClick = onFavorite, enabled = favorite.enabled) {
                         if (favorite.busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
@@ -467,6 +475,21 @@ private fun favoriteState(vm: AccountViewModel, songId: String): HeartState {
 /** The writer's questions: nothing is saved until the member answers. */
 @Composable
 fun FavoriteCards(vm: AccountViewModel) {
+    val also by vm.alsoUnfavorite.collectAsStateWithLifecycle()
+    also?.let { a ->
+        AlertDialog(
+            onDismissRequest = { vm.answerAlsoUnfavorite(null) },
+            title = { Text("Remove From Favorites Too?") },
+            text = {
+                Text(
+                    "${a.what} is in your Favorites. Don't Recommend keeps it out of recommendations, but a favorite " +
+                        "still plays. Remove it from your Favorites as well?",
+                )
+            },
+            confirmButton = { TextButton(onClick = { vm.answerAlsoUnfavorite(true) }) { Text("Remove From Favorites Too") } },
+            dismissButton = { TextButton(onClick = { vm.answerAlsoUnfavorite(false) }) { Text("Keep In Favorites") } },
+        )
+    }
     val card by vm.card.collectAsStateWithLifecycle()
     when (val c = card) {
         null -> {}
@@ -545,4 +568,25 @@ private fun rememberArtTint(url: String?): Color? {
         color = swatch?.let { lerp(Color(it.rgb), NowPlayingBase, 0.45f) }
     }
     return color
+}
+
+/** Don't Recommend and Play Less Often, for the song playing now. */
+@Composable
+private fun SongMenu(vm: AccountViewModel, np: NowPlaying) {
+    var open by remember { mutableStateOf(false) }
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    Box {
+        IconButton(onClick = { open = true }, enabled = !busy) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Don't Recommend This Song") }, onClick = { open = false; vm.dontRecommend(np.id, album = false, title = np.title) })
+            if (np.album.isNotBlank()) {
+                DropdownMenuItem(text = { Text("Don't Recommend This Album") }, onClick = { open = false; vm.dontRecommend(np.id, album = true, title = np.album) })
+            }
+            HorizontalDivider()
+            DropdownMenuItem(text = { Text("Play This Song Less Often") }, onClick = { open = false; vm.playLessOften(np.id, album = false) })
+            if (np.album.isNotBlank()) {
+                DropdownMenuItem(text = { Text("Play This Album Less Often") }, onClick = { open = false; vm.playLessOften(np.id, album = true) })
+            }
+        }
+    }
 }
