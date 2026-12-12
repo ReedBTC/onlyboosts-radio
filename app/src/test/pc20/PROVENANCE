@@ -1,0 +1,13 @@
+The app's favorites merge (app/src/main/java/social/onlyboosts/app/favorites/Merge.kt) is a port of
+onlyboosts-web assets/js/favorites-merge.js at main 1617217c, which is the PC 2.0 spec's reference at
+ChadFarrow/PC20-Nostr ca652a9 plus the issue #37 fix. Ported 2026-12-12.
+
+spec/       the spec's vectors and adapter interface, as vendored by onlyboosts-web (spec/PROVENANCE), unmodified
+site/       onlyboosts-web's favorites-merge.js at 1617217c, unmodified: the differential test's reference
+kotlin-adapter.mjs  onlyboosts-web's scripts/favorites-conformance-adapter.mjs at 1617217c, with only its
+            import pointed at kotlin-module.mjs, which calls the Kotlin merge through a local bridge
+seam.mjs    onlyboosts-web scripts/test-favorites-merge.mjs sections 2 and 2b (the async seam and the
+            issue #37 regressions), run against the Kotlin merge
+
+Run by MergeConformanceTest (needs node and curl; skipped without them).
+Re-port only from the site's file at a SHA OB-web names; bump both SHAs here.
