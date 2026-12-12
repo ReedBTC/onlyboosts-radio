@@ -1,0 +1,132 @@
+package social.onlyboosts.app.data
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import social.onlyboosts.app.BuildConfig
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * The OnlyBoosts song chart for the past year, ranked by chart rank.
+ *
+ * The OnlyBoosts server has a monthly read budget, so the chart is kept on the phone and fetched
+ * again at most every [MAX_AGE_MS], and only when the radio asks for it. A stale copy is always
+ * preferred to no music: if the server cannot be reached, the last copy is used however old it is.
+ */
+class ChartRepository(context: Context) {
+
+    private val cacheFile = File(context.filesDir, "chart-1y.json")
+    private val json = Json { ignoreUnknownKeys = true }
+
+    sealed interface Result {
+        data class Ok(val songs: List<Song>) : Result
+        data class Failed(val reason: String) : Result
+    }
+
+    suspend fun chart(): Result = withContext(Dispatchers.IO) {
+        val cached = readCache()
+        if (cached != null && System.currentTimeMillis() - cached.fetchedAt < MAX_AGE_MS) {
+            return@withContext Result.Ok(cached.songs)
+        }
+        try {
+            val songs = fetch()
+            writeCache(CachedChart(System.currentTimeMillis(), songs))
+            Result.Ok(songs)
+        } catch (e: Exception) {
+            if (cached != null) Result.Ok(cached.songs)
+            else Result.Failed("Couldn't reach OnlyBoosts. Check your connection and try again.")
+        }
+    }
+
+    private fun fetch(): List<Song> {
+        val conn = URL(CHART_URL).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 20_000
+            conn.setRequestProperty("User-Agent", USER_AGENT)
+            conn.setRequestProperty("Accept", "application/json")
+            if (conn.responseCode != 200) error("HTTP ${conn.responseCode}")
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            return parse(body)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    internal fun parse(body: String): List<Song> =
+        json.decodeFromString<ApiPage>(body).episodes.mapNotNull { it.toSong() }
+
+    private fun readCache(): CachedChart? = try {
+        if (cacheFile.isFile) json.decodeFromString<CachedChart>(cacheFile.readText()) else null
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun writeCache(chart: CachedChart) {
+        val tmp = File(cacheFile.path + ".tmp")
+        tmp.writeText(json.encodeToString(CachedChart.serializer(), chart))
+        tmp.renameTo(cacheFile)
+    }
+
+    @Serializable
+    private data class CachedChart(val fetchedAt: Long, val songs: List<Song>)
+
+    @Serializable
+    private data class ApiPage(val episodes: List<ApiEpisode> = emptyList())
+
+    @Serializable
+    private data class ApiEpisode(
+        val guid: String? = null,
+        val title: String? = null,
+        val img: String? = null,
+        val url: String? = null,
+        val show: ApiShow? = null,
+        val sats: Long = 0,
+        val boosts: Int = 0,
+        val boosters: Int = 0,
+        val rank: Int = 0,
+    ) {
+        fun toSong(): Song? {
+            val show = show ?: return null
+            val itemGuid = guid ?: return null
+            val albumGuid = show.guid ?: return null
+            val audio = url?.takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: return null
+            return Song(
+                itemGuid = itemGuid,
+                albumGuid = albumGuid,
+                title = title?.trim().orEmpty().ifEmpty { "Untitled" },
+                artist = show.author?.trim().orEmpty(),
+                album = show.title?.trim().orEmpty(),
+                artUrl = img ?: show.img,
+                audioUrl = audio,
+                sats = sats,
+                boosts = boosts,
+                boosters = boosters,
+                rank = rank,
+            )
+        }
+    }
+
+    @Serializable
+    private data class ApiShow(
+        val guid: String? = null,
+        val title: String? = null,
+        val img: String? = null,
+        val author: String? = null,
+        @SerialName("medium") val medium: String? = null,
+    )
+
+    companion object {
+        const val MAX_AGE_MS = 6 * 60 * 60 * 1000L
+        const val USER_AGENT = "OnlyBoostsAndroid/${BuildConfig.VERSION_NAME}"
+
+        // 200 rows leaves room to backfill the top 100 after removals (Don't Recommend, stage 3).
+        const val CHART_URL =
+            "https://onlyboosts.social/api/v1/episodes?medium=music&sort=chart&range=1y&limit=200"
+    }
+}

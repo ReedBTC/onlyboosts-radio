@@ -54,6 +54,11 @@ endpoints. Message OB-web before anything shared changes: an endpoint, a note's 
 export JAVA_HOME=$(ls -d ~/.jdks/jdk-21* | head -1) ANDROID_HOME=~/android-sdk
 ```
 
-Toolchain shared with NWC Ring (`~/nwcring`). Use this project's own AVD, never `nwcring-api36`. Build on ai71,
+Then `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`. Toolchain shared with NWC Ring
+(`~/nwcring`). Use this project's own AVD, `onlyboosts-api36`, never `nwcring-api36`. Build on ai71,
 not office. Stop the emulator and Gradle when finished (`adb emu kill`, `adb kill-server`, `./gradlew --stop`).
-Test phone: Pixel 6a, serial 26201JEGR08803; ask Reed which builds may go on it. His daily Pixel 8 is never used.
+Test phone: Pixel 6a, serial 26201JEGR08803; debug builds allowed (Reed, 2026-12-12). It has a secure lock screen
+whose PIN this agent does not have, so screens are checked on the emulator; Reed tries builds on the phone.
+Turn its media volume down before starting playback and restore it afterwards.
+
+Pinned for SDK android-37.0: Coil 3.6.3 (3.7.0 needs compileSdk 37.1). Upgrading means installing a newer platform. His daily Pixel 8 is never used.

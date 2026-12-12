@@ -1,0 +1,120 @@
+package social.onlyboosts.app.ui
+
+import android.app.Application
+import android.content.ComponentName
+import android.os.Bundle
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import androidx.media3.session.SessionToken
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.launch
+import social.onlyboosts.app.playback.RadioService
+
+data class NowPlaying(
+    val title: String,
+    val artist: String,
+    val album: String,
+    val artUrl: String?,
+    val sats: Long?,
+    val boosts: Int?,
+    val boosters: Int?,
+    val rank: Int?,
+)
+
+data class PlayerUi(
+    val connected: Boolean = false,
+    val starting: Boolean = false,
+    val isPlaying: Boolean = false,
+    val buffering: Boolean = false,
+    val nowPlaying: NowPlaying? = null,
+    val message: String? = null,
+)
+
+/** The screens' side of the radio: a MediaController connected to [RadioService]. */
+@UnstableApi
+class PlayerViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val _ui = MutableStateFlow(PlayerUi())
+    val ui: StateFlow<PlayerUi> = _ui
+    private var controller: MediaController? = null
+
+    init {
+        viewModelScope.launch {
+            val token = SessionToken(app, ComponentName(app, RadioService::class.java))
+            val c = MediaController.Builder(app, token).buildAsync().await()
+            controller = c
+            c.addListener(object : Player.Listener {
+                override fun onEvents(player: Player, events: Player.Events) = refresh()
+            })
+            refresh()
+        }
+    }
+
+    fun playRadio() {
+        val c = controller ?: return
+        if (_ui.value.starting) return
+        _ui.update { it.copy(starting = true, message = null) }
+        viewModelScope.launch {
+            val result = runCatching {
+                c.sendCustomCommand(SessionCommand(RadioService.COMMAND_START_RADIO, Bundle.EMPTY), Bundle.EMPTY).await()
+            }
+            val session = result.getOrNull()
+            val failure = when {
+                session == null || session.resultCode != SessionResult.RESULT_SUCCESS ->
+                    "Something went wrong starting the radio. Try again."
+                else -> session.extras.getString(RadioService.EXTRA_FAILURE)
+            }
+            _ui.update { it.copy(starting = false, message = failure) }
+        }
+    }
+
+    fun togglePlay() {
+        val c = controller ?: return
+        if (c.isPlaying || (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING)) c.pause()
+        else if (c.mediaItemCount > 0) { if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() }
+        else playRadio()
+    }
+
+    fun skip() {
+        controller?.takeIf { it.hasNextMediaItem() }?.seekToNextMediaItem()
+    }
+
+    private fun refresh() {
+        val c = controller ?: return
+        val m = c.mediaMetadata
+        val extras = m.extras
+        val now = c.currentMediaItem?.let {
+            NowPlaying(
+                title = m.title?.toString().orEmpty(),
+                artist = m.artist?.toString().orEmpty(),
+                album = m.albumTitle?.toString().orEmpty(),
+                artUrl = m.artworkUri?.toString(),
+                sats = extras?.getLong(RadioService.EXTRA_SATS),
+                boosts = extras?.getInt(RadioService.EXTRA_BOOSTS),
+                boosters = extras?.getInt(RadioService.EXTRA_BOOSTERS),
+                rank = extras?.getInt(RadioService.EXTRA_RANK)?.takeIf { r -> r > 0 },
+            )
+        }
+        _ui.update {
+            it.copy(
+                connected = true,
+                isPlaying = c.isPlaying,
+                buffering = c.playWhenReady && c.playbackState == Player.STATE_BUFFERING,
+                nowPlaying = now,
+            )
+        }
+    }
+
+    override fun onCleared() {
+        controller?.release()
+        controller = null
+    }
+}

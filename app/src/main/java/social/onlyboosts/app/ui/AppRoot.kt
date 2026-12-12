@@ -1,0 +1,305 @@
+package social.onlyboosts.app.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.util.UnstableApi
+import coil3.compose.AsyncImage
+import social.onlyboosts.app.R
+
+private enum class Tab(val label: String, val icon: ImageVector) {
+    Radio("Radio", Icons.Filled.Radio),
+    Favorites("Favorites", Icons.Outlined.FavoriteBorder),
+    Playlists("Playlists", Icons.AutoMirrored.Outlined.QueueMusic),
+    Account("Account", Icons.Outlined.Person),
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+fun AppRoot(vm: PlayerViewModel = viewModel()) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableStateOf(Tab.Radio) }
+    var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            bottomBar = {
+                Column {
+                    ui.nowPlaying?.let { np ->
+                        MiniPlayer(np, ui, onOpen = { nowPlayingOpen = true }, onToggle = vm::togglePlay, onSkip = vm::skip)
+                    }
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                        Tab.entries.forEach { t ->
+                            NavigationBarItem(
+                                selected = tab == t,
+                                onClick = { tab = t },
+                                icon = { Icon(t.icon, contentDescription = null) },
+                                label = { Text(t.label) },
+                            )
+                        }
+                    }
+                }
+            },
+        ) { padding ->
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                when (tab) {
+                    Tab.Radio -> RadioScreen(ui, onPlay = { if (ui.nowPlaying == null) vm.playRadio() else nowPlayingOpen = true })
+                    Tab.Favorites -> Placeholder(
+                        Icons.Outlined.FavoriteBorder, "Favorites",
+                        "Your favorite songs, albums and artists will be here once you can log in with Nostr. You'll be able to edit them and shuffle them.",
+                    )
+                    Tab.Playlists -> Placeholder(Icons.AutoMirrored.Outlined.QueueMusic, "Playlists", "Coming soon.")
+                    Tab.Account -> Placeholder(
+                        Icons.Outlined.Person, "Account",
+                        "Logging in with Nostr comes next. Your settings and your Don't Recommend list will live here.",
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = nowPlayingOpen && ui.nowPlaying != null,
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+        ) {
+            ui.nowPlaying?.let { np ->
+                NowPlayingScreen(np, ui, onClose = { nowPlayingOpen = false }, onToggle = vm::togglePlay, onSkip = vm::skip)
+            }
+        }
+    }
+    BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
+}
+
+@Composable
+private fun RadioScreen(ui: PlayerUi, onPlay: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.ic_mark), contentDescription = null, modifier = Modifier.size(36.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("OnlyBoosts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(24.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(Brush.linearGradient(listOf(Brand, BrandDd)))
+                .clickable(onClick = onPlay)
+                .padding(24.dp),
+        ) {
+            Column {
+                Text("Radio", style = MaterialTheme.typography.headlineLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "The top 100 songs on OnlyBoosts from the past year, shuffled. Press play and let it run.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White.copy(alpha = 0.92f),
+                )
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = onPlay,
+                    enabled = ui.connected && !ui.starting,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = BrandDd),
+                ) {
+                    if (ui.starting) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = BrandDd)
+                    } else {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        when {
+                            ui.starting -> "Starting"
+                            ui.nowPlaying != null -> "Now Playing"
+                            else -> "Play Radio"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            }
+        }
+        ui.message?.let {
+            Spacer(Modifier.height(16.dp))
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun Placeholder(icon: ImageVector, title: String, body: String) {
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.secondary)
+        Spacer(Modifier.height(16.dp))
+        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(body, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun MiniPlayer(np: NowPlaying, ui: PlayerUi, onOpen: () -> Unit, onToggle: () -> Unit, onSkip: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Artwork(np.artUrl, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(np.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    np.artist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            PlayPauseButton(ui, onToggle, size = 40)
+            IconButton(onClick = onSkip) { Icon(Icons.Filled.SkipNext, contentDescription = "Skip") }
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingScreen(np: NowPlaying, ui: PlayerUi, onClose: () -> Unit, onToggle: () -> Unit, onSkip: () -> Unit) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
+                }
+                Spacer(Modifier.weight(1f))
+                Text("OnlyBoosts Radio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(48.dp))
+            }
+            Spacer(Modifier.height(24.dp))
+            Artwork(np.artUrl, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)))
+            Spacer(Modifier.height(24.dp))
+            Text(np.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(4.dp))
+            Text(np.artist, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (np.album.isNotBlank() && np.album != np.title) {
+                Text(np.album, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(16.dp))
+            figuresLine(np)?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
+            }
+            np.rank?.let {
+                Text(
+                    "No. $it on the OnlyBoosts song chart, past 365 days",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(56.dp))
+                PlayPauseButton(ui, onToggle, size = 72)
+                IconButton(onClick = onSkip, modifier = Modifier.size(56.dp)) {
+                    Icon(Icons.Filled.SkipNext, contentDescription = "Skip", modifier = Modifier.size(36.dp))
+                }
+            }
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+@Composable
+private fun PlayPauseButton(ui: PlayerUi, onToggle: () -> Unit, size: Int) {
+    val active = ui.isPlaying || ui.buffering
+    IconButton(onClick = onToggle, modifier = Modifier.size(size.dp)) {
+        if (ui.buffering) {
+            CircularProgressIndicator(Modifier.size((size * 0.55).dp), strokeWidth = 2.dp)
+        } else {
+            Icon(
+                if (active) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = if (active) "Pause" else "Play",
+                modifier = Modifier.size((size * 0.6).dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Artwork(url: String?, modifier: Modifier) {
+    Box(modifier.background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+        Image(painterResource(R.drawable.ic_mark), contentDescription = null, modifier = Modifier.fillMaxSize(0.4f))
+        if (url != null) {
+            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** The three figures, always in this order: sats, boosts, boosters. */
+private fun figuresLine(np: NowPlaying): String? {
+    val sats = np.sats ?: return null
+    fun n(v: Long, one: String, many: String) = "%,d %s".format(v, if (v == 1L) one else many)
+    return listOf(
+        n(sats, "sat", "sats"),
+        n((np.boosts ?: 0).toLong(), "boost", "boosts"),
+        n((np.boosters ?: 0).toLong(), "booster", "boosters"),
+    ).joinToString("  ·  ")
+}
