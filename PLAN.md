@@ -14,6 +14,8 @@ This document records the decisions Reed has made about the app and the plan for
 | 6 | **Don't Recommend** (never "ban", "block" or "mute") keeps an item out of recommendations and the radio's picks only. It applies to songs, albums, artists and shows, never people. It is always private. | 2026-12-12 |
 | 7 | **Play Less Often** is a separate, softer private list: the song stays in the radio but comes up less. | 2026-12-12 |
 | 8 | What the radio plays: see The Radio's Song Pool below. | 2026-12-12 |
+| 9 | Every standard Android media behavior works, as in any first-class music player; that is why this is a native app and not a web app. | 2026-12-12 |
+| 10 | Polish wanted: swipe down to close Now Playing, a dark Now Playing tinted to the album art, and casting to Chromecast and speakers. No sleep timer. | 2026-12-12 |
 
 ## The Radio's Song Pool
 
@@ -24,7 +26,7 @@ The radio shuffles one pool of songs, made of two parts:
 
 The pool never shrinks when the listener marks a song Don't Recommend. The song leaves the pool, and the next song on the chart takes its place, so the 100 becomes the top 101 with one removed, then the top 102 with two removed, and so on. In Reed's words, the listener is "not narrowing down their list of songs; they're just getting more specific." Don't Recommend on an album or an artist removes all of its songs the same way, and each is replaced from further down the chart.
 
-The details below are proposals, pending Reed's confirmation:
+The details below were approved by Reed on 2026-12-12:
 
 - **A favorite that is also on the chart** counts as a favorite, and the chart part skips it and takes the next song. The 100 chart songs are therefore always 100 songs beyond the listener's favorites.
 - **Shuffle without repeats.** Every song in the pool plays once before any song plays twice, and the order is reshuffled each time through. A Play Less Often song is skipped on about every other pass.
@@ -83,3 +85,32 @@ No login, favorites, boosts, Don't Recommend or Play Less Often. No Play Store l
 ### Done When
 
 Reed has listened on the Pixel 6a and the radio played continuously, kept playing in the background and on the lock screen, and recovered from a call, a dead song and a lost connection.
+
+## Stage 2: Log In And Favorites
+
+### What It Does
+
+- **Log in with Amber**, the Android signer app. The app never holds the Nostr key; Amber signs, encrypts and decrypts on the app's behalf, and asks the member's permission the way it does for any app. The Account tab shows the member's name and picture.
+- **The Favorites tab** shows the member's favorites list (the same kind 10333 list the website, Boost Me Bitch and StableKraft share), grouped as Songs, Albums and Artists, with artwork and names. Podcasts and episodes on the list are kept and counted but not shown, since the app is music only for now.
+- **Shuffle Favorites** plays the favorite songs, plus every song of each favorite album, in one shuffle.
+- **Favorites join the radio**, as decided in The Radio's Song Pool.
+- **The heart** on Now Playing favorites or unfavorites the song playing. A favorite can also be removed from the Favorites tab.
+
+### Keeping The List Safe
+
+Losing a member's favorites list is the worst thing the website or the app can do; other apps have published short lists over Reed's twice. The app follows the website's rules exactly (`~/onlyboosts-web/docs/favorites.md`, Protecting The List):
+
+- **The merge** is a faithful port of the shared format's reference code, and it must pass the format's own conformance test cases unchanged, exactly as the website's copy does.
+- **A read is trusted** only when enough relays answer; an empty answer waits for every relay. An untrusted read publishes nothing.
+- **The phone's copy is a floor.** The newest list the phone has read or published is kept and read beside the relays, so a relay holding an old list cannot take the phone backwards.
+- **Nothing is published over a list that shrank or cannot be checked.** Where the website shows a card offering to put the list back, the app says plainly that the list changed elsewhere and points to the website to review it.
+- **Before signing**, every entry the read held must still be there unless the member removed it, and every change must have happened.
+- **A private list** is opened with Amber's NIP-44 encryption, never the older NIP-04.
+- **Publishing** goes to the same relays the website publishes to, so no app reads a stale copy.
+
+The first real publish from the app waits for Reed's go. The design is reviewed by OB-web before any write code is used on a real list.
+
+### Stage 2 In Two Steps
+
+1. **Read only**: log in, the Favorites tab, Shuffle Favorites, favorites in the radio. Nothing is published.
+2. **Writing**: the heart and removing favorites, after OB-web's review and Reed's go.
