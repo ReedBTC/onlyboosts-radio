@@ -78,12 +78,14 @@ class FavoritesRepository(private val context: Context) {
 
     /**
      * [decryptInBackground] opens a private half without a prompt, or returns null. [privatePlaintext], when given,
-     * is a private half the member already opened on screen.
+     * is a private half the member opened on screen, as (ciphertext, plaintext). It is used only if the list read now
+     * holds that same ciphertext, so a half opened for an earlier version is never applied to a newer one (and never
+     * reaches the writer).
      */
     suspend fun load(
         pubkey: String,
         decryptInBackground: suspend (String) -> String?,
-        privatePlaintext: String? = null,
+        privatePlaintext: Pair<String, String>? = null,
         floor: NostrEvent? = null,
     ): Snapshot = coroutineScope {
         val writeRelays = RelayReader.writeRelays(pubkey)
@@ -94,7 +96,7 @@ class FavoritesRepository(private val context: Context) {
         var locked: String? = null
         val opened = HashMap<String, String>()
         if (ev != null && ev.content.isNotBlank()) {
-            val plain = privatePlaintext ?: decryptInBackground(ev.content)
+            val plain = privatePlaintext?.takeIf { it.first == ev.content }?.second ?: decryptInBackground(ev.content)
             val priv = plain?.let { FavoritesList.fromPrivatePlaintext(it) }
             if (priv != null) { list += priv; opened[ev.content] = plain } else locked = ev.content
         }

@@ -345,7 +345,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         refreshFavorites()
     }
 
-    fun refreshFavorites(privatePlaintext: String? = null) {
+    fun refreshFavorites(privatePlaintext: Pair<String, String>? = null) {
         val acct = account.value ?: return
         loadJob?.cancel()
         if (_favorites.value !is FavoritesState.Loaded) _favorites.value = FavoritesState.Loading
@@ -378,11 +378,16 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The ciphertext the member was last asked to open on screen: its answer applies to that ciphertext only. */
+    private var unlocking: String? = null
+
     fun decryptIntent(ciphertext: String): Intent? =
-        account.value?.let { AmberSigner.decryptIntent(it.signerPackage, ciphertext, it.pubkey) }
+        account.value?.let { unlocking = ciphertext; AmberSigner.decryptIntent(it.signerPackage, ciphertext, it.pubkey) }
 
     fun onDecryptResult(data: Intent?) {
         val plain = AmberSigner.parseResult(data) ?: return
-        refreshFavorites(privatePlaintext = plain)
+        val ct = unlocking ?: return
+        unlocking = null
+        refreshFavorites(privatePlaintext = ct to plain)
     }
 }
