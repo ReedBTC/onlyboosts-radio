@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 import social.onlyboosts.app.MainActivity
 import social.onlyboosts.app.R
 import social.onlyboosts.app.data.ChartRepository
+import social.onlyboosts.app.data.ForYouRepository
 import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.radio.Shuffler
@@ -69,6 +70,8 @@ class RadioService : MediaLibraryService() {
     private lateinit var lastPlayed: LastPlayed
     private val shuffler = Shuffler()
     private var pool: List<Song> = emptyList()
+    /** Favorites play twice a pass on the radio (not in Shuffle Favorites, where everything is a favorite). */
+    private var twice: Set<String> = emptySet()
 
     /** What is playing: the radio (chart plus favorites) or the member's favorites alone. */
     enum class Mode { RADIO, FAVORITES }
@@ -141,7 +144,7 @@ class RadioService : MediaLibraryService() {
             null -> {}
             else -> return null to built
         }
-        val pass = shuffler.nextPass(pool, unavailable = unavailable.current()).toMutableList()
+        val pass = shuffler.nextPass(pool, unavailable = unavailable.current(), twice = twice).toMutableList()
         if (pass.isEmpty()) return null to "There's nothing to play right now. Try again later."
         var startPosition = 0L
         if (resume) {
@@ -161,6 +164,7 @@ class RadioService : MediaLibraryService() {
         val skip = notSongs.all()
         val isSong = { song: Song -> song.id !in skip && !SongRules.isStream(song.audioUrl) }
         val favorites = FavoritesRepository.savedSongs(this).filter(isSong)
+        twice = emptySet()
         if (mode == Mode.FAVORITES) {
             pool = favorites
             return if (pool.isEmpty()) "No favorite songs to play yet." else null
@@ -171,7 +175,9 @@ class RadioService : MediaLibraryService() {
             return if (pool.isEmpty()) result.reason else null
         }
         // A chart entry that is not a song is left out, and the next one on the chart takes its place.
-        pool = SongPool.build((result as ChartRepository.Result.Ok).songs, favorites, excluded = { !isSong(it) })
+        val forYou = ForYouRepository.savedSongs(this)
+        pool = SongPool.build((result as ChartRepository.Result.Ok).songs, favorites, excluded = { !isSong(it) }, forYou = forYou)
+        twice = favorites.mapTo(HashSet()) { it.id }
         return null
     }
 
@@ -201,7 +207,7 @@ class RadioService : MediaLibraryService() {
                 // The chart or the favorites may have changed; rebuild the pool from the latest copies.
                 buildPool()
                 val last = player.getMediaItemAt(player.mediaItemCount - 1).mediaId
-                val pass = shuffler.nextPass(pool, unavailable = unavailable.current(), lastPlayedId = last)
+                val pass = shuffler.nextPass(pool, unavailable = unavailable.current(), lastPlayedId = last, twice = twice)
                 player.addMediaItems(pass.map { it.toMediaItem() })
                 trimHistory()
             } finally {

@@ -12,18 +12,33 @@ import kotlin.random.Random
  * so removing songs never shrinks the pool; it only makes it more specific.
  */
 object SongPool {
+    /** At most this many songs, so a song comes back around (Reed, 2026-12-12). Favorites are never trimmed. */
+    const val MAX_POOL = 500
+
+    /**
+     * The listener's own radio: favorites, then For You (strongest first), then the top [chartSize] chart songs,
+     * none repeated, none excluded. Over [MAX_POOL], the chart's tail goes first, then the weakest For You songs.
+     */
     fun build(
         chart: List<Song>,
         favorites: List<Song> = emptyList(),
         excluded: (Song) -> Boolean = { false },
         chartSize: Int = 100,
+        forYou: List<Song> = emptyList(),
+        maxPool: Int = MAX_POOL,
     ): List<Song> {
-        val favoriteIds = favorites.mapTo(HashSet()) { it.id }
+        val favs = favorites.distinctBy { it.id }
+        val taken = favs.mapTo(HashSet()) { it.id }
+        val recs = forYou.distinctBy { it.id }.filter { it.id !in taken && !excluded(it) }
+        taken += recs.map { it.id }
         val chartPart = chart
             .distinctBy { it.id }
-            .filter { it.id !in favoriteIds && !excluded(it) }
+            .filter { it.id !in taken && !excluded(it) }
             .take(chartSize)
-        return favorites.distinctBy { it.id } + chartPart
+        val room = (maxPool - favs.size).coerceAtLeast(0)
+        val chartKept = chartPart.take((room - recs.size).coerceAtLeast(0).coerceAtMost(chartPart.size))
+        val recsKept = recs.take((room - chartKept.size).coerceAtLeast(0))
+        return favs + recsKept + chartKept
     }
 }
 
@@ -40,6 +55,8 @@ class Shuffler(private val random: Random = Random.Default) {
         playLessOften: Set<String> = emptySet(),
         unavailable: Set<String> = emptySet(),
         lastPlayedId: String? = null,
+        /** Played twice a pass, the second play in the other half of the pass from the first. */
+        twice: Set<String> = emptySet(),
     ): List<Song> {
         val thisPass = pass++
         val songs = pool
@@ -51,6 +68,15 @@ class Shuffler(private val random: Random = Random.Default) {
             val swapWith = 1 + random.nextInt(songs.size - 1)
             songs[0] = songs[swapWith].also { songs[swapWith] = songs[0] }
         }
-        return songs
+        if (twice.isEmpty() || songs.size < 4) return songs
+        // The second play of each favorite goes into the other half of the pass from its first.
+        val half = songs.size / 2
+        val seconds = songs.withIndex().filter { it.value.id in twice }.map { it }
+        val out = songs.toMutableList()
+        for ((i, song) in seconds.sortedByDescending { it.index }) {
+            val target = if (i < half) half + random.nextInt(songs.size - half + 1) else random.nextInt(half + 1)
+            out.add(target.coerceAtMost(out.size), song)
+        }
+        return out
     }
 }

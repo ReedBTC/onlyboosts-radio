@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import social.onlyboosts.app.account.Account
 import social.onlyboosts.app.account.AccountStore
 import social.onlyboosts.app.account.Profile
+import social.onlyboosts.app.data.ForYouRepository
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.favorites.FavoritesWriter
 import social.onlyboosts.app.favorites.Merge
@@ -132,6 +133,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
             when (r.status) {
                 FavoritesWriter.Status.PUBLISHED -> {
                     _message.value = if (change.add) "Added to your favorites." else "Removed from your favorites."
+                    favoritesChanged = true
                     refreshFavorites()
                 }
                 FavoritesWriter.Status.UNCHANGED -> refreshFavorites()
@@ -157,6 +159,8 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         else -> "The app stopped to protect your list (${r.status.name.lowercase().replace('_', ' ')})."
     }
     private var loadJob: Job? = null
+    private val forYou = ForYouRepository(app)
+    private var favoritesChanged = false
 
     init { account.value?.let { onLoggedIn(it) } }
 
@@ -180,6 +184,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         loadJob?.cancel()
         AccountStore.logOut(app)
         FavoritesRepository.clearSaved(app)
+        forYou.clear()
         FavoritesWriter.forgetOpenedHalves()
         _profile.value = null
         _favorites.value = FavoritesState.LoggedOut
@@ -206,6 +211,13 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
                 )
             } catch (e: Exception) {
                 FavoritesState.Failed("Couldn't load your favorites. Check your connection and try again.")
+            }
+            // For You follows the favorites: seeded from a trusted read only, at most every ten minutes after a change.
+            val snap = (_favorites.value as? FavoritesState.Loaded)?.snapshot
+            if (snap != null && snap.trusted) {
+                val changed = favoritesChanged
+                favoritesChanged = false
+                try { forYou.refreshIfDue(acct.pubkey, snap.seedAlbums, changed) } catch (e: Exception) {}
             }
         }
     }

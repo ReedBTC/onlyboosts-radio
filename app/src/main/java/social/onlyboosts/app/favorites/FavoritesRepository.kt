@@ -51,6 +51,8 @@ class FavoritesRepository(private val context: Context) {
         val playable: List<Song>,
         /** Every song on the list (either half, any medium), as "feedGuid|itemGuid". */
         val itemKeys: Set<String> = emptySet(),
+        /** Album guids of every music favorite (a favorited song seeds its album): For You's seeds. */
+        val seedAlbums: List<String> = emptyList(),
     )
 
     @Serializable
@@ -143,6 +145,7 @@ class FavoritesRepository(private val context: Context) {
             },
             otherCount = other.coerceAtLeast(0),
             itemKeys = list.items.mapTo(HashSet()) { "${it.feedGuid}|${it.itemGuid}" },
+            seedAlbums = (musicFeeds.map { it.feedGuid } + musicItems.map { it.feedGuid }).distinct(),
             lockedCiphertext = locked,
             playable = playable,
         )

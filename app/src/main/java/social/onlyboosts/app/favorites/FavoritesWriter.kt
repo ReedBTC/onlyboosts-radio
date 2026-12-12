@@ -47,6 +47,9 @@ class FavoritesWriter(private val deps: Deps) {
         val verify: (NostrEvent) -> Boolean = { it.verify() },
         val publishRelays: List<String> = PUBLISH_RELAYS,
         val signerTimeoutMs: Long = SIGNER_TIMEOUT_MS,
+        /** The merge. Only the tests replace it, with a merge that breaks on purpose, to prove the guards catch it. */
+        val plan: (Merge.Read?, List<Merge.LocalGroup>, Merge.Baseline?, String?, Boolean, Boolean, List<List<String?>>?) -> Merge.PlanResult =
+            { read, local, baseline, mode, canRead, userChose, readPrivate -> Merge.plan(read, local, baseline, mode, canRead, userChose, readPrivate) },
     )
 
     /** The signer, NIP-55 in the app. Every call is bounded by [Deps.signerTimeoutMs] here. */
@@ -118,29 +121,36 @@ class FavoritesWriter(private val deps: Deps) {
 
     private val pk get() = deps.pubkey
 
+    /** Every store read and write, guarded as the site guards localStorage: storage failing never fails a cycle. */
+    private val store = object : Store {
+        override fun get(key: String): String? = try { deps.store.get(key) } catch (e: Exception) { null }
+        override fun put(key: String, value: String?) { try { deps.store.put(key, value) } catch (e: Exception) {} }
+    }
+
     fun loadBaseline(): Merge.Baseline = try {
-        val o = Json.parseToJsonElement(deps.store.get(BASELINE + pk) ?: return Merge.Baseline()).jsonObject
+        val o = Json.parseToJsonElement(store.get(BASELINE + pk) ?: return Merge.Baseline()).jsonObject
         fun half(k: String) = (o[k] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content } ?: emptyList()
         Merge.Baseline(half("public"), half("private"))
     } catch (e: Exception) {
         Merge.Baseline()
     }
 
-    private fun saveBaseline(b: Merge.Baseline) = deps.store.put(BASELINE + pk, buildJsonObject {
+    private fun saveBaseline(b: Merge.Baseline) = store.put(BASELINE + pk, buildJsonObject {
         put("public", JsonArray(b.public.map(::JsonPrimitive)))
         put("private", JsonArray(b.private.map(::JsonPrimitive)))
     }.toString())
 
-    fun loadMode(): String? = deps.store.get(MODE + pk)?.takeIf { it == "public" || it == "private" }
+    fun loadMode(): String? = store.get(MODE + pk)?.takeIf { it == "public" || it == "private" }
 
-    fun saveMode(mode: String?) = deps.store.put(MODE + pk, mode?.takeIf { it == "public" || it == "private" })
+    fun saveMode(mode: String?) = store.put(MODE + pk, mode?.takeIf { it == "public" || it == "private" })
 
     data class Copy(val event: NostrEvent, val total: Int?)
 
     /** This device's copy of the list (the floor), checked again on the way out of storage. */
     fun loadCopy(): Copy? = try {
-        val o = Json.parseToJsonElement(deps.store.get(COPY + pk) ?: return null).jsonObject
-        val ev = NostrEvent.fromJson(o["event"]) ?: return null
+        val o = Json.parseToJsonElement(store.get(COPY + pk) ?: return null).jsonObject
+        // A bare event is a copy saved before counts were kept (the site's older format): it loads uncounted.
+        val ev = NostrEvent.fromJson(o["event"] ?: o) ?: return null
         if (!accepts(ev)) null else Copy(ev, (o["total"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toIntOrNull())
     } catch (e: Exception) {
         null
@@ -148,7 +158,7 @@ class FavoritesWriter(private val deps: Deps) {
 
     private fun saveCopy(ev: NostrEvent, total: Int?, raise: Boolean = true) {
         if (ev.pubkey != pk || ev.kind != Merge.KIND) return
-        deps.store.put(COPY + pk, buildJsonObject {
+        store.put(COPY + pk, buildJsonObject {
             put("event", Json.parseToJsonElement(ev.toJson()))
             if (total != null) put("total", total)
         }.toString())
@@ -156,14 +166,14 @@ class FavoritesWriter(private val deps: Deps) {
     }
 
     /** The largest counted list this device has seen (OB-web's known gap: many small steps down still add up). */
-    fun highWater(): Int? = deps.store.get(HIGH + pk)?.toIntOrNull()
+    fun highWater(): Int? = store.get(HIGH + pk)?.toIntOrNull()
 
     private fun raiseHighWater(total: Int) {
         val h = highWater()
-        if (h == null || total > h) deps.store.put(HIGH + pk, total.toString())
+        if (h == null || total > h) store.put(HIGH + pk, total.toString())
     }
 
-    private fun setHighWater(total: Int) = deps.store.put(HIGH + pk, total.toString())
+    private fun setHighWater(total: Int) = store.put(HIGH + pk, total.toString())
 
     private fun accepts(ev: NostrEvent?): Boolean =
         ev != null && ev.kind == Merge.KIND && ev.pubkey == pk && try { deps.verify(ev) } catch (e: Exception) { false }
@@ -452,10 +462,8 @@ class FavoritesWriter(private val deps: Deps) {
         val listEmpty = !hasPublic && read.content.isEmpty()
         if (mode == null && listMode == null && !listEmpty) return Result(Status.NEEDS_MODE, event = L.event)
 
-        fun plan(local: List<Merge.LocalGroup>, baseline: Merge.Baseline) = Merge.plan(
-            read = read, local = local, baseline = baseline, mode = mode, canReadPrivate = canReadPrivate,
-            userChose = userChose, readPrivate = readPrivate,
-        )
+        fun plan(local: List<Merge.LocalGroup>, baseline: Merge.Baseline) =
+            deps.plan(read, local, baseline, mode, canReadPrivate, userChose, readPrivate)
 
         // HYDRATE: adopt what is there; the change pass builds on its baseline even when the bytes disagree.
         var baseline = loadBaseline()
