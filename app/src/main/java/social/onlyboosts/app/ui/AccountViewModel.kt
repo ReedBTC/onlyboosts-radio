@@ -380,14 +380,23 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** The ciphertext the member was last asked to open on screen: its answer applies to that ciphertext only. */
     private var unlocking: String? = null
+    private var unlockingId: String? = null
 
     fun decryptIntent(ciphertext: String): Intent? =
-        account.value?.let { unlocking = ciphertext; AmberSigner.decryptIntent(it.signerPackage, ciphertext, it.pubkey) }
+        account.value?.let {
+            AmberSigner.decryptIntent(it.signerPackage, ciphertext, it.pubkey).also { i ->
+                unlocking = ciphertext
+                unlockingId = i.getStringExtra("id")
+            }
+        }
 
     fun onDecryptResult(data: Intent?) {
         val plain = AmberSigner.parseResult(data) ?: return
+        // Only the answer to the latest unlock request, matched by its id (as SignerPrompts does).
+        if (data?.getStringExtra("id") == null || data.getStringExtra("id") != unlockingId) return
         val ct = unlocking ?: return
         unlocking = null
+        unlockingId = null
         refreshFavorites(privatePlaintext = ct to plain)
     }
 }
