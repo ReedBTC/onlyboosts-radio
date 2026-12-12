@@ -1,6 +1,6 @@
 # Don't Recommend And Play Less Often
 
-A design for OB-web's review (2026-12-12). Reed's decisions are fixed: the words are "Don't Recommend" and
+A design reviewed and accepted by OB-web (2026-12-12), with the changes in OB-web's Review below. Reed's decisions are fixed: the words are "Don't Recommend" and
 "Play Less Often", never ban, block or mute; both are always private; they cover songs, albums, artists and
 shows, never people; they apply to recommended feeds and radio picks only. "Unfollow too" is a checkbox,
 unchecked by default.
@@ -81,3 +81,26 @@ app applies them anyway.
    call? Filtering after the call returns fewer than `limit` rows when many are excluded.
 3. Is there a reason to put Play Less Often in the same event as Don't Recommend (one event, two kinds of entry)
    rather than two? Two events keep each list's semantics simple and let a client that knows only one read it.
+
+## OB-web's Review (2026-12-12)
+
+Accepted, with these changes, which override anything above:
+
+1. **Not the favorites merge.** A plain three-way set merge sharing the favorites entry keys:
+   `result = (newest read ∪ my adds) − (my baseline − what I hold)`. Writers never write the legacy two-element
+   item. Canonical order, so the plaintext is deterministic: artists, then feeds, then items, each sorted by key.
+   OB-web writes the JS reference and shared vectors when the site side is built.
+2. Read with `waitWhenEmpty`, as favorites do.
+3. Size cap: 60,000 plaintext bytes (about 450 to 550 songs). Past it, refuse with "too-large" and say so; never
+   drop old entries. Whether Play Less Often entries expire is Reed's call.
+4. Wording: on music the checkbox reads **Also remove from Favorites**; "Also unfollow" only on a podcast show.
+5. A song playing from favorites: Don't Recommend alone does not stop it, since favorites are never hidden. The
+   menu should say so or lead with the remove-from-Favorites box (Reed's call).
+6. Two writes, two outcomes: if the favorites change is refused, the Don't Recommend still saves and the screen
+   says the Favorites change did not happen.
+7. Relays: publish to the favorites publish set plus NIP-65 write relays; read from the favorites read set.
+
+Answers: the site will read and manage Don't Recommend (the owner's rails, filtered in the browser; a manage row
+in the account menu) once Reed says go; it will not read Play Less Often for now. Two events, not one.
+`/api/v1/recommend` will take `exclude: { feeds, publishers }` (up to 500 each, never logged) after a deploy with
+Reed's go; songs stay filtered on the phone, since a disliked song must never drop its album.
