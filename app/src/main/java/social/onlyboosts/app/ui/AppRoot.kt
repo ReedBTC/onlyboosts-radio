@@ -1,5 +1,10 @@
 package social.onlyboosts.app.ui
 
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Snooze
+import androidx.compose.material.icons.filled.Snooze
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -161,8 +166,7 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
                 NowPlayingScreen(
                     np, ui,
                     favorite = favoriteState(accountVm, np.id),
-                    menu = { SongMenu(accountVm, np) },
-                    onFavorite = { accountVm.toggleFavorite(np.id) },
+                    actions = { SongActions(accountVm, np, favoriteState(accountVm, np.id)) },
                     onClose = { nowPlayingOpen = false },
                     onToggle = vm::togglePlay,
                     onSkip = vm::skip,
@@ -281,8 +285,7 @@ private fun NowPlayingScreen(
     np: NowPlaying,
     ui: PlayerUi,
     favorite: HeartState,
-    onFavorite: () -> Unit,
-    menu: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
     onClose: () -> Unit,
     onToggle: () -> Unit,
     onSkip: () -> Unit,
@@ -321,19 +324,7 @@ private fun NowPlayingScreen(
                 Spacer(Modifier.weight(1f))
                 Text("OnlyBoosts Radio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
-                if (favorite.visible) menu()
-                if (favorite.visible) {
-                    IconButton(onClick = onFavorite, enabled = favorite.enabled) {
-                        if (favorite.busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                        else Icon(
-                            if (favorite.on) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = if (favorite.on) "Remove from favorites" else "Add to favorites",
-                            tint = if (favorite.on) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-                        )
-                    }
-                } else {
-                    Spacer(Modifier.width(48.dp))
-                }
+                Spacer(Modifier.width(48.dp))
             }
             Spacer(Modifier.height(24.dp))
             Artwork(np.artUrl, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)))
@@ -372,7 +363,9 @@ private fun NowPlayingScreen(
                     Icon(Icons.Filled.SkipNext, contentDescription = "Skip", modifier = Modifier.size(36.dp))
                 }
             }
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(20.dp))
+            actions()
+            Spacer(Modifier.height(16.dp))
         }
     }
     }
@@ -586,23 +579,47 @@ private fun rememberArtTint(url: String?): Color? {
     return color
 }
 
-/** Don't Recommend and Play Less Often, for the song playing now. */
+/**
+ * The four things a listener does all the time, side by side under the play controls, all the same size
+ * (Reed, 2026-12-12): Don't Recommend, Play Less Often, Favorite and Boost. Songs only.
+ */
 @Composable
-private fun SongMenu(vm: AccountViewModel, np: NowPlaying) {
-    var open by remember { mutableStateOf(false) }
-    val busy by vm.busy.collectAsStateWithLifecycle()
-    Box {
-        IconButton(onClick = { open = true }, enabled = !busy) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Don't Recommend This Song") }, onClick = { open = false; vm.dontRecommend(np.id, album = false, title = np.title) })
-            if (np.album.isNotBlank()) {
-                DropdownMenuItem(text = { Text("Don't Recommend This Album") }, onClick = { open = false; vm.dontRecommend(np.id, album = true, title = np.album) })
-            }
-            HorizontalDivider()
-            DropdownMenuItem(text = { Text("Play This Song Less Often") }, onClick = { open = false; vm.playLessOften(np.id, album = false) })
-            if (np.album.isNotBlank()) {
-                DropdownMenuItem(text = { Text("Play This Album Less Often") }, onClick = { open = false; vm.playLessOften(np.id, album = true) })
-            }
+private fun SongActions(vm: AccountViewModel, np: NowPlaying, heart: HeartState) {
+    val lists by vm.lists.collectAsStateWithLifecycle()
+    lists // read so the buttons follow the lists
+    val dont = vm.isDontRecommended(np.id)
+    val less = vm.isLessOften(np.id)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        ActionButton(
+            if (dont) Icons.Filled.Block else Icons.Outlined.Block, "Don't Recommend", on = dont, busy = false, enabled = !heart.busy,
+        ) { vm.dontRecommend(np.id, np.title) }
+        ActionButton(
+            if (less) Icons.Filled.Snooze else Icons.Outlined.Snooze, if (less) "Less Often" else "Play Less", on = less, busy = false, enabled = !heart.busy,
+        ) { vm.playLessOften(np.id) }
+        ActionButton(
+            if (heart.on) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if (heart.on) "Favorited" else "Favorite",
+            on = heart.on, busy = heart.busy, enabled = !heart.busy && (heart.enabled || !heart.visible),
+        ) { vm.toggleFavorite(np.id) }
+        ActionButton(Icons.Outlined.Bolt, "Boost", on = false, busy = false, enabled = true) { vm.boost() }
+    }
+}
+
+@Composable
+private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    Column(
+        Modifier.width(84.dp).clip(RoundedCornerShape(16.dp)).clickable(enabled = enabled, onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            else Icon(icon, contentDescription = label, tint = if (enabled) color else color.copy(alpha = 0.4f), modifier = Modifier.size(30.dp))
         }
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1, textAlign = TextAlign.Center)
     }
 }

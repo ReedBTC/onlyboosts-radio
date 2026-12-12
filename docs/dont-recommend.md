@@ -131,7 +131,7 @@ its branch `boost-amounts` (`assets/js/account-settings.js`, `scripts/test-accou
   private key in any form, no Cashu token, no seed words, no wallet connection string. The site passes `app` and
   `web` whole and any page script can read them; its `nostr+walletconnect`/`nsec1` check is only a backstop.
 - **boostAmounts:** 1 to 12 distinct ascending whole numbers (the site's gate lets up to 16 through and keeps 12), 21 to 5,000,000. A list with any invalid value is
-  ignored whole, and the defaults [420, 2100, 3333, 6969] apply.
+  ignored whole, and the defaults [100, 333, 420, 2100, 3333, 6969] apply (OB-web, 2026-12-12).
 - **Reading and carrying:** read with waitWhenEmpty before writing; never write over a copy that could not be read
   or opened; carry unknown keys.
 - **Merging:** the device that changed a key wins, key by key, never the whole object.

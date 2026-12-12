@@ -125,16 +125,40 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Don't Recommend a song or its album. Asks first when that exact entry is a favorite. */
-    fun dontRecommend(songId: String, album: Boolean, title: String) {
-        val (albumGuid, itemGuid) = songId.split('\n').takeIf { it.size == 2 } ?: return
-        val tag = if (album) PrivateList.albumTag(albumGuid) else PrivateList.songTag(albumGuid, itemGuid)
+    private fun songTag(songId: String) =
+        songId.split('\n').takeIf { it.size == 2 }?.let { (a, i) -> PrivateList.songTag(a, i) }
+
+    /** Whether the song itself is on a list, as last read. */
+    fun isDontRecommended(songId: String) = songTag(songId)?.let { PrivateList.keyOf(it) in (_lists.value.dontRecommend?.keys ?: emptySet()) } == true
+    fun isLessOften(songId: String): Boolean {
+        val key = songTag(songId)?.let { PrivateList.keyOf(it) } ?: return false
+        val l = _lists.value.lessOften ?: return false
+        return key in l.keys && (l.until[key]?.let { it > System.currentTimeMillis() / 1000 } ?: true)
+    }
+
+    /** Why an action button can't act now, or null when it can (the Now Playing buttons say this when tapped). */
+    fun whyNot(): String? = when {
+        account.value == null -> "Log in on the Account tab to use this."
+        account.value?.signerPackage == AmberSigner.VIEW_ONLY -> "This login can only view."
+        !_writing.value -> "Turn on Save Favorites To Nostr on the Account tab to use this."
+        else -> null
+    }
+
+    /**
+     * Don't Recommend this song (songs only, Reed 2026-12-12), or take it back off when it is already on the list.
+     * Asks first when the song is a favorite.
+     */
+    fun dontRecommend(songId: String, title: String) {
+        whyNot()?.let { _message.value = it; return }
+        val tag = songTag(songId) ?: return
+        val (albumGuid, itemGuid) = songId.split('\n')
+        if (isDontRecommended(songId)) {
+            runListChange(PrivateListWriter.DONT_RECOMMEND, PrivateList.Change(false, tag), skip = false)
+            return
+        }
         val change = PrivateList.Change(true, tag)
-        val snap = (favorites.value as? FavoritesState.Loaded)?.snapshot
-        val favorite = if (album) snap?.albums?.any { it.key == albumGuid } == true else isFavorite(songId)
-        if (favorite) {
-            val fav = if (album) FavoritesWriter.Change(add = false, kind = "feed", id = Merge.feedIdOf(albumGuid))
-            else FavoritesWriter.Change(add = false, kind = "item", feedId = Merge.feedIdOf(albumGuid), itemId = "podcast:item:guid:$itemGuid")
+        if (isFavorite(songId)) {
+            val fav = FavoritesWriter.Change(add = false, kind = "item", feedId = Merge.feedIdOf(albumGuid), itemId = "podcast:item:guid:$itemGuid")
             _alsoUnfavorite.value = AlsoUnfavorite(change, fav, title, skip = true)
             return
         }
@@ -148,12 +172,19 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         runListChange(PrivateListWriter.DONT_RECOMMEND, a.change, skip = a.skip, thenUnfavorite = if (remove) a.favoriteChange else null)
     }
 
-    /** Play Less Often: a month by default (proposed to Reed, 2026-12-12). */
-    fun playLessOften(songId: String, album: Boolean) {
-        val (albumGuid, itemGuid) = songId.split('\n').takeIf { it.size == 2 } ?: return
-        val tag = if (album) PrivateList.albumTag(albumGuid) else PrivateList.songTag(albumGuid, itemGuid)
+    /** Play this song less often for a month (proposed to Reed, 2026-12-12), or take it back off. */
+    fun playLessOften(songId: String) {
+        whyNot()?.let { _message.value = it; return }
+        val tag = songTag(songId) ?: return
+        if (isLessOften(songId)) {
+            runListChange(PrivateListWriter.PLAY_LESS_OFTEN, PrivateList.Change(false, tag), skip = false)
+            return
+        }
         runListChange(PrivateListWriter.PLAY_LESS_OFTEN, PrivateList.Change(true, tag, until = System.currentTimeMillis() / 1000 + MONTH_S), skip = false)
     }
+
+    /** Boosting arrives with the wallet connection (stage 4). */
+    fun boost() { _message.value = "Boosting is coming next, once the app can connect your wallet." }
 
     /** From the lists on the Account tab: take an entry off, or change how long Play Less Often lasts. */
     fun removeListEntry(dTag: String, tag: PrivateList.Tag) = runListChange(dTag, PrivateList.Change(false, tag), skip = false)
@@ -180,7 +211,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
                     else _lists.value.copy(lessOften = r.entries)
                     ListsCache.save(app, _lists.value.dontRecommend, _lists.value.lessOften)
                     _message.value = when {
-                        !change.add -> "Removed from $name."
+                        !change.add -> "Taken off $name."
                         dTag == PrivateListWriter.DONT_RECOMMEND -> "It won't be recommended again."
                         change.until != null -> "Playing this less for a month."
                         else -> "Playing this less, for good."
@@ -228,6 +259,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleFavorite(songId: String) {
+        whyNot()?.let { _message.value = it; return }
         val (albumGuid, itemGuid) = songId.split('\n').takeIf { it.size == 2 } ?: return
         val change = FavoritesWriter.Change(
             add = !isFavorite(songId), kind = "item",
