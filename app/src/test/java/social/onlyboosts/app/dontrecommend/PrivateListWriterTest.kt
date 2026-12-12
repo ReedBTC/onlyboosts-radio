@@ -31,10 +31,12 @@ class PrivateListWriterTest {
     private val published = mutableListOf<NostrEvent>()
     private val store = MemStore()
 
+    private fun answer() = RelayReader.Result(trusted, held, 2, if (trusted) 2 else 0, emptyList(), listOfNotNull(held))
+
     private fun writer(signer: FavoritesWriter.Signer = Signer()) = PrivateListWriter(
         FavoritesWriter.Deps(
             pubkey = me.pk, store = store, signer = signer,
-            read = { _, _ -> RelayReader.Result(trusted, held, 2, if (trusted) 2 else 0, emptyList(), listOfNotNull(held)) },
+            read = { _, _ -> error("the favorites reader must never be used for a private list") },
             writeRelays = { emptyList() },
             publish = { ev, relays ->
                 published += ev; held = ev
@@ -43,6 +45,7 @@ class PrivateListWriterTest {
             nowMs = { 10_000_000L },
         ),
         d,
+        read = { _, _ -> answer() },
     )
 
     private fun listEvent(tags: List<List<String>>, at: Long) =
@@ -97,5 +100,26 @@ class PrivateListWriterTest {
         val r = writer(Signer { t -> me.sign(t.copy(content = t.content + "x")) }).sync(listOf(PrivateList.Change(true, song)))
         assertEquals(Status.SIGN_FAILED, r.status)
         assertTrue(published.isEmpty())
+    }
+
+    @Test fun aReadThatReturnsTheFavoritesListInsteadIsNotTakenAsEmpty() = runBlocking {
+        held = me.sign(Merge.KIND, listOf(listOf("i", "podcast:guid:F1")), "", 100)
+        assertEquals(Status.DEGRADED, writer().sync(listOf(PrivateList.Change(true, song))).status)
+        assertTrue(published.isEmpty())
+    }
+
+    @Test fun anotherAppsListUnderTheSameKindIsNotTakenAsEmpty() = runBlocking {
+        held = me.sign(PrivateListWriter.KIND, listOf(listOf("d", "some-other-app")), "x", 100)
+        assertEquals(Status.DEGRADED, writer().sync(listOf(PrivateList.Change(true, song))).status)
+        assertTrue(published.isEmpty())
+    }
+
+    @Test fun theRadioMatchesTheKeysTheListStores() {
+        val s = social.onlyboosts.app.data.Song(itemGuid = "I1", albumGuid = "F1", title = "", artist = "", album = "", artUrl = null, audioUrl = "")
+        assertTrue(ListsCache(setOf(PrivateList.keyOf(PrivateList.songTag("F1", "I1"))!!), emptyMap()).excludes(s))
+        assertTrue(ListsCache(setOf(PrivateList.keyOf(PrivateList.songTag("F1", "I1"))!!), emptyMap()).excludesSong(s))
+        assertTrue(ListsCache(setOf(PrivateList.keyOf(PrivateList.albumTag("F1"))!!), emptyMap()).excludes(s))
+        assertTrue(!ListsCache(setOf(PrivateList.keyOf(PrivateList.albumTag("F1"))!!), emptyMap()).excludesSong(s))
+        assertTrue(ListsCache(emptySet(), mapOf(PrivateList.keyOf(PrivateList.albumTag("F1"))!! to null)).lessOften(s, 0))
     }
 }

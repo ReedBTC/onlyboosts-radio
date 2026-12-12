@@ -23,7 +23,14 @@ import social.onlyboosts.app.nostr.RelayReader
  * the 60,000-byte cap, the timestamp rule, a signed event checked against its template, and the baseline and
  * copy recorded only on a relay's OK.
  */
-class PrivateListWriter(private val deps: FavoritesWriter.Deps, val dTag: String) {
+class PrivateListWriter(
+    private val deps: FavoritesWriter.Deps,
+    val dTag: String,
+    /** Reads kind 30078 with this d tag (never deps.read, which is the favorites reader). */
+    private val read: suspend (pubkey: String, extra: List<String>) -> RelayReader.Result = { p, extra ->
+        RelayReader.readNewest(p, KIND, extraRelays = extra, dTag = dTag, waitWhenEmpty = true)
+    },
+) {
 
     data class Result(
         val status: Status,
@@ -78,11 +85,13 @@ class PrivateListWriter(private val deps: FavoritesWriter.Deps, val dTag: String
         if (pk.isEmpty()) return Result(Status.SIGNED_OUT)
         val signer = deps.signer?.takeIf { it.canDecrypt } ?: return Result(Status.NO_NIP44)
         val extra = try { deps.writeRelays(pk) } catch (e: Exception) { emptyList() }
-        val r = deps.read(pk, extra)
+        val r = read(pk, extra)
         if (!r.trusted) return Result(Status.DEGRADED)
+        // Something came back that is not this list: the read is not what it claims, so it is not a read at all.
+        if (r.event != null && !accepts(r.event)) return Result(Status.DEGRADED)
         val nowS = deps.nowMs() / 1000
         val copy = loadCopy()?.takeIf { it.event.createdAt <= nowS + FavoritesWriter.FUTURE_SLACK_S }
-        var event = r.event?.takeIf { accepts(it) }
+        var event = r.event
         if (copy != null && (event == null || RelayReader.newest(listOf(event, copy.event)) == copy.event)) event = copy.event
 
         // A content this signer cannot open is never written over, and never read as empty.
