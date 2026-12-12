@@ -146,7 +146,7 @@ private fun RadioScreen(ui: PlayerUi, onPlay: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.ic_mark), contentDescription = null, modifier = Modifier.size(36.dp))
             Spacer(Modifier.width(10.dp))
-            Text("OnlyBoosts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("OnlyBoosts Radio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(24.dp))
         Box(

@@ -1,8 +1,8 @@
 # OnlyBoosts Android: Claude Code Notes
 
-The native Android app for OnlyBoosts. Package `social.onlyboosts.app` (permanent once shipped). The app is named
-**OnlyBoosts**; **Radio** is its first feature (decided by Reed 2026-12-12), so a podcast or conventional player can
-join it later without a rename. It is not a port of the website.
+The native Android app for OnlyBoosts. Package `social.onlyboosts.app` (permanent once shipped). The app is
+**OnlyBoosts Radio** in stores and **OB Radio** under the icon (Reed, 2026-12-12); other features (a podcast or
+conventional player) can join it later without a rename. It is not a port of the website.
 
 Status: stage 1 approved 2026-12-12 (`PLAN.md`). Each stage's plan goes to Reed in plain English and waits for his
 approval before its code is written.

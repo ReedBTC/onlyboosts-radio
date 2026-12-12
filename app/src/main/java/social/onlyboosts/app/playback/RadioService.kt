@@ -42,6 +42,7 @@ import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.radio.Shuffler
 import social.onlyboosts.app.radio.SongPool
+import social.onlyboosts.app.radio.SongRules
 
 /**
  * The radio. It owns the player, so music keeps playing with the screen locked or the app closed.
@@ -64,6 +65,7 @@ class RadioService : MediaLibraryService() {
 
     private lateinit var chart: ChartRepository
     private lateinit var unavailable: UnavailableSongs
+    private lateinit var notSongs: NotSongs
     private lateinit var lastPlayed: LastPlayed
     private val shuffler = Shuffler()
     private var pool: List<Song> = emptyList()
@@ -78,6 +80,7 @@ class RadioService : MediaLibraryService() {
         super.onCreate()
         chart = ChartRepository(this)
         unavailable = UnavailableSongs(this)
+        notSongs = NotSongs(this)
         lastPlayed = LastPlayed(this)
 
         val http = DefaultHttpDataSource.Factory()
@@ -155,7 +158,9 @@ class RadioService : MediaLibraryService() {
 
     /** Rebuilds [pool] for the current [mode]. Returns a reason when there is nothing to build it from. */
     private suspend fun buildPool(): String? {
-        val favorites = FavoritesRepository.savedSongs(this)
+        val skip = notSongs.all()
+        val isSong = { song: Song -> song.id !in skip && !SongRules.isStream(song.audioUrl) }
+        val favorites = FavoritesRepository.savedSongs(this).filter(isSong)
         if (mode == Mode.FAVORITES) {
             pool = favorites
             return if (pool.isEmpty()) "No favorite songs to play yet." else null
@@ -165,7 +170,8 @@ class RadioService : MediaLibraryService() {
             pool = favorites
             return if (pool.isEmpty()) result.reason else null
         }
-        pool = SongPool.build((result as ChartRepository.Result.Ok).songs, favorites)
+        // A chart entry that is not a song is left out, and the next one on the chart takes its place.
+        pool = SongPool.build((result as ChartRepository.Result.Ok).songs, favorites, excluded = { !isSong(it) })
         return null
     }
 
@@ -227,7 +233,10 @@ class RadioService : MediaLibraryService() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_READY) networkRetryDelayMs = NETWORK_RETRY_START_MS
+            if (playbackState == Player.STATE_READY) {
+                networkRetryDelayMs = NETWORK_RETRY_START_MS
+                skipIfNotASong()
+            }
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -237,6 +246,17 @@ class RadioService : MediaLibraryService() {
                 skipDeadSong()
             }
         }
+    }
+
+    /** Once the player knows the length: a live stream or anything over 20 minutes is skipped and never picked again. */
+    private fun skipIfNotASong() {
+        val id = player.currentMediaItem?.mediaId ?: return
+        val duration = player.duration
+        val notASong = player.isCurrentMediaItemLive || (duration != C.TIME_UNSET && SongRules.isTooLong(duration))
+        if (!notASong) return
+        notSongs.mark(id)
+        pool = pool.filter { it.id != id }
+        removeCurrentAndContinue()
     }
 
     /** The phone lost its connection: keep the song and try again, waiting longer each time. */
@@ -251,6 +271,10 @@ class RadioService : MediaLibraryService() {
     /** The connection is fine but this song won't play: skip it and try it again tomorrow. */
     private fun skipDeadSong() {
         player.currentMediaItem?.mediaId?.let { unavailable.mark(it) }
+        removeCurrentAndContinue()
+    }
+
+    private fun removeCurrentAndContinue() {
         val index = player.currentMediaItemIndex
         if (player.mediaItemCount > 1) {
             player.removeMediaItem(index)
@@ -269,7 +293,7 @@ class RadioService : MediaLibraryService() {
     private val rootItem = MediaItem.Builder()
         .setMediaId(ROOT_ID)
         .setMediaMetadata(
-            MediaMetadata.Builder().setTitle("OnlyBoosts").setIsBrowsable(true).setIsPlayable(false)
+            MediaMetadata.Builder().setTitle("OnlyBoosts Radio").setIsBrowsable(true).setIsPlayable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build(),
         )
         .build()

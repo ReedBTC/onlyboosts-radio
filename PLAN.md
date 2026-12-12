@@ -6,7 +6,8 @@ This document records the decisions Reed has made about the app and the plan for
 
 | # | Decision | Date |
 |---|---|---|
-| 1 | The app is named **OnlyBoosts**; **Radio** is its first feature, so other features can join it later without a rename. | 2026-12-12 |
+| 1 | The app is **OnlyBoosts Radio** in stores (Zapstore and later Play) and **OB Radio** under the icon. Other features can join it without a rename, the way the .fm apps outgrew radio. | 2026-12-12 |
+| 1a | The radio plays songs only: a live stream is left out, and anything over **20 minutes** is skipped once and never picked again, with the next song on the chart taking its place. Live-event recordings may get their own category later. | 2026-12-12 |
 | 2 | Package name `social.onlyboosts.app`. It is permanent once the app ships. | 2026-12-12 |
 | 3 | The repository `ReedBTC/onlyboosts-app` is private until Reed says otherwise. | 2026-12-12 |
 | 4 | Debug builds may go on the Pixel 6a test phone. Reed's daily phone is never used. | 2026-12-12 |

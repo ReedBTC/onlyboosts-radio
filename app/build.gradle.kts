@@ -40,10 +40,10 @@ android {
             // Debug builds install beside a future release build and never replace it.
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            resValue("string", "app_name", "OnlyBoosts Dev")
+            resValue("string", "app_name", "OB Radio Dev")
         }
         release {
-            resValue("string", "app_name", "OnlyBoosts")
+            resValue("string", "app_name", "OB Radio")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
