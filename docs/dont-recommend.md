@@ -110,10 +110,29 @@ Reed's go; songs stay filtered on the phone, since a disliked song must never dr
 - **Play Less Often expires.** Reed named a week, a month and forever. The tap asks nothing and sets a month; the
   Account tab's list changes any entry to a week, a month or for good, or removes it. An expiry is stored inside
   the encrypted plaintext as its own tag, `["until", "<unix seconds>", <the entry's identifiers>]`, so an entry tag
-  keeps the favorites shape exactly. Any writer drops an expired entry and its `until` tag. **This tag shape is
-  proposed to OB-web and not yet agreed;** nothing has been published with it.
+  keeps the favorites shape exactly. Any writer drops an expired entry and its `until` tag. OB-web agreed this shape
+  (2026-12-12): the `until` tag's identity is its entry's key; an `until` with no matching `i` tag is dropped on
+  write; never a trailing element on the `i` tag (positions 2 and 3 already mean feed and item). The alt text
+  "OnlyBoosts private list (encrypted)" is the same on both events.
 - **Don't Recommend on a favorite** asks "Remove From Favorites Too?" (Remove From Favorites Too / Keep In
   Favorites). Two writes, two outcomes, said separately.
 - **The radio:** Don't Recommend removes a song from the chart and For You; it also removes a song that is in the
   pool only through a favorite album, but never a song the member favorited by itself. Play Less Often entries
   sit out every other pass. Upcoming songs in the current pass that left the pool are dropped at once.
+
+## The Settings Event, For Later (OB-web, 2026-12-12)
+
+The app does not write `onlyboosts:settings` yet. When it does (boost amounts, stage 4), the site's contract is on
+its branch `boost-amounts` (`assets/js/account-settings.js`, `scripts/test-account-settings.mjs`):
+
+- **Top-level keys allowed:** theme, favoritesMode, updatedAt, boostAmounts, web, app. Any other key makes the site
+  refuse the whole event. App-only settings go under `app`, which the site carries untouched.
+- **Size and content:** plaintext 8 KB or less; never a `nostr+walletconnect` or `nsec1` string, nor anything
+  secret.
+- **boostAmounts:** 1 to 4 distinct ascending whole numbers, 21 to 5,000,000. A list with any invalid value is
+  ignored whole, and the defaults [420, 2100, 3333, 6969] apply.
+- **Reading and carrying:** read with waitWhenEmpty before writing; never write over a copy that could not be read
+  or opened; carry unknown keys.
+- **Merging:** the device that changed a key wins, key by key, never the whole object.
+- **Timestamps:** updatedAt = max(now, newest updatedAt + 1); created_at likewise.
+- **Signing:** only a press writes, never opening the app.

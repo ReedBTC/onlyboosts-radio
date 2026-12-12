@@ -47,4 +47,10 @@ class PrivateListTest {
         val withHint = listOf("i", "podcast:guid:F2", "")
         assertEquals(PrivateList.keyOf(album), PrivateList.keyOf(withHint))
     }
+
+    @Test fun anExpiryWithNoEntryIsDroppedOnWrite() {
+        val orphan = listOf("until", "900") + song.drop(1)
+        val out = PrivateList.merge(PrivateList.parse(listOf(album, orphan)), emptySet(), emptyList(), nowS = 1)
+        assertEquals(listOf(album), out)
+    }
 }
