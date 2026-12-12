@@ -24,11 +24,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Button
@@ -36,15 +38,18 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -121,7 +126,14 @@ fun AppRoot(vm: PlayerViewModel = viewModel()) {
             exit = slideOutVertically { it },
         ) {
             ui.nowPlaying?.let { np ->
-                NowPlayingScreen(np, ui, onClose = { nowPlayingOpen = false }, onToggle = vm::togglePlay, onSkip = vm::skip)
+                NowPlayingScreen(
+                    np, ui,
+                    onClose = { nowPlayingOpen = false },
+                    onToggle = vm::togglePlay,
+                    onSkip = vm::skip,
+                    onPrevious = vm::previous,
+                    onSeek = vm::seekTo,
+                )
             }
         }
     }
@@ -164,7 +176,7 @@ private fun RadioScreen(ui: PlayerUi, onPlay: () -> Unit) {
                     if (ui.starting) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = BrandDd)
                     } else {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Icon(if (ui.nowPlaying != null) Icons.Filled.GraphicEq else Icons.Filled.PlayArrow, contentDescription = null)
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -203,6 +215,15 @@ private fun Placeholder(icon: ImageVector, title: String, body: String) {
 @Composable
 private fun MiniPlayer(np: NowPlaying, ui: PlayerUi, onOpen: () -> Unit, onToggle: () -> Unit, onSkip: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+      Column {
+        ui.durationMs?.let { d ->
+            LinearProgressIndicator(
+                progress = { (ui.positionMs.toFloat() / d).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+                drawStopIndicator = {},
+                gapSize = 0.dp,
+            )
+        }
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Artwork(np.artUrl, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)))
             Spacer(Modifier.width(12.dp))
@@ -216,11 +237,20 @@ private fun MiniPlayer(np: NowPlaying, ui: PlayerUi, onOpen: () -> Unit, onToggl
             PlayPauseButton(ui, onToggle, size = 40)
             IconButton(onClick = onSkip) { Icon(Icons.Filled.SkipNext, contentDescription = "Skip") }
         }
+      }
     }
 }
 
 @Composable
-private fun NowPlayingScreen(np: NowPlaying, ui: PlayerUi, onClose: () -> Unit, onToggle: () -> Unit, onSkip: () -> Unit) {
+private fun NowPlayingScreen(
+    np: NowPlaying,
+    ui: PlayerUi,
+    onClose: () -> Unit,
+    onToggle: () -> Unit,
+    onSkip: () -> Unit,
+    onPrevious: () -> Unit,
+    onSeek: (Long) -> Unit,
+) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
@@ -255,9 +285,15 @@ private fun NowPlayingScreen(np: NowPlaying, ui: PlayerUi, onClose: () -> Unit, 
                 )
             }
             Spacer(Modifier.weight(1f))
+            SeekBar(ui, onSeek)
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.width(56.dp))
+                IconButton(onClick = onPrevious, modifier = Modifier.size(56.dp)) {
+                    Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(36.dp))
+                }
+                Spacer(Modifier.width(16.dp))
                 PlayPauseButton(ui, onToggle, size = 72)
+                Spacer(Modifier.width(16.dp))
                 IconButton(onClick = onSkip, modifier = Modifier.size(56.dp)) {
                     Icon(Icons.Filled.SkipNext, contentDescription = "Skip", modifier = Modifier.size(36.dp))
                 }
@@ -265,6 +301,42 @@ private fun NowPlayingScreen(np: NowPlaying, ui: PlayerUi, onClose: () -> Unit, 
             Spacer(Modifier.height(32.dp))
         }
     }
+}
+
+@Composable
+private fun SeekBar(ui: PlayerUi, onSeek: (Long) -> Unit) {
+    val duration = ui.durationMs
+    if (duration == null) {
+        Text("Live", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+        return
+    }
+    // While dragging, the thumb follows the finger; the song only jumps on release.
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val fraction = dragging ?: (ui.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+    Column(Modifier.fillMaxWidth()) {
+        Slider(
+            value = fraction,
+            onValueChange = { dragging = it },
+            onValueChangeFinished = {
+                dragging?.let { onSeek((it * duration).toLong()) }
+                dragging = null
+            },
+        )
+        Row(Modifier.fillMaxWidth()) {
+            val shown = (fraction * duration).toLong()
+            Text(formatTime(shown), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            Text("-" + formatTime(duration - shown), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private fun formatTime(ms: Long): String {
+    val total = (ms.coerceAtLeast(0) / 1000)
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
 @Composable

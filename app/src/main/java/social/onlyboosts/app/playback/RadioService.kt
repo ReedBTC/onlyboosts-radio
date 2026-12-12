@@ -8,7 +8,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.core.net.toUri
-import androidx.core.os.bundleOf
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -21,11 +20,14 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,23 +43,27 @@ import social.onlyboosts.app.radio.Shuffler
 import social.onlyboosts.app.radio.SongPool
 
 /**
- * The radio. It owns the player, so music keeps playing with the screen locked or the app closed,
- * and Android shows lock-screen and notification controls for it. The screens talk to it through a
- * MediaController; the lock screen, headphones and car buttons do the same.
+ * The radio. It owns the player, so music keeps playing with the screen locked or the app closed.
+ *
+ * It is a media *library* service, the kind Android's whole media system talks to: the lock screen
+ * and notification controls, Bluetooth and headphone buttons (including starting playback when
+ * the app isn't running), the "resume" card Android shows in quick settings, Android Auto, and
+ * watches. The library it offers is a single playable item, the radio.
  *
  * It plays the pool one pass at a time and appends the next pass before the current one runs out,
  * so the radio never stops on its own.
  */
 @UnstableApi
-class RadioService : MediaSessionService() {
+class RadioService : MediaLibraryService() {
 
     private lateinit var player: ExoPlayer
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val handler = Handler(Looper.getMainLooper())
 
     private lateinit var chart: ChartRepository
     private lateinit var unavailable: UnavailableSongs
+    private lateinit var lastPlayed: LastPlayed
     private val shuffler = Shuffler()
     private var pool: List<Song> = emptyList()
     private var appending = false
@@ -67,6 +73,7 @@ class RadioService : MediaSessionService() {
         super.onCreate()
         chart = ChartRepository(this)
         unavailable = UnavailableSongs(this)
+        lastPlayed = LastPlayed(this)
 
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(ChartRepository.USER_AGENT)
@@ -78,7 +85,7 @@ class RadioService : MediaSessionService() {
                     .setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .build(),
-                /* handleAudioFocus = */ true, // pauses for calls and other audio
+                /* handleAudioFocus = */ true, // pauses for calls, ducks for navigation prompts
             )
             .setHandleAudioBecomingNoisy(true) // pauses when headphones are unplugged
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -95,13 +102,12 @@ class RadioService : MediaSessionService() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, player)
+        session = MediaLibrarySession.Builder(this, player, sessionCallback)
             .setSessionActivity(openApp)
-            .setCallback(sessionCallback)
             .build()
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         // Swiping the app away keeps the music going; if nothing is playing, the service ends.
@@ -109,12 +115,36 @@ class RadioService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        saveLastPlayed()
         handler.removeCallbacksAndMessages(null)
         scope.cancel()
         session?.release()
         session = null
         player.release()
         super.onDestroy()
+    }
+
+    /**
+     * The opening of a fresh radio session: a new shuffled pass. When [resume] is set and the last
+     * song played is still in the pool, it comes first, at the point where it stopped.
+     */
+    private suspend fun freshStart(resume: Boolean): Pair<MediaSession.MediaItemsWithStartPosition?, String?> {
+        val result = chart.chart()
+        if (result is ChartRepository.Result.Failed) return null to result.reason
+        pool = SongPool.build((result as ChartRepository.Result.Ok).songs)
+        val pass = shuffler.nextPass(pool, unavailable = unavailable.current()).toMutableList()
+        if (pass.isEmpty()) return null to "There's nothing to play right now. Try again later."
+        var startPosition = 0L
+        if (resume) {
+            lastPlayed.get()?.let { (id, position) ->
+                val index = pass.indexOfFirst { it.id == id }
+                if (index >= 0) {
+                    pass.add(0, pass.removeAt(index))
+                    startPosition = position
+                }
+            }
+        }
+        return MediaSession.MediaItemsWithStartPosition(pass.map { it.toMediaItem() }, 0, startPosition) to null
     }
 
     /** Starts the radio, or resumes it if it is only paused. Returns null on success. */
@@ -124,18 +154,12 @@ class RadioService : MediaSessionService() {
             player.play()
             return null
         }
-        return when (val result = chart.chart()) {
-            is ChartRepository.Result.Failed -> result.reason
-            is ChartRepository.Result.Ok -> {
-                pool = SongPool.build(result.songs)
-                val pass = shuffler.nextPass(pool, unavailable = unavailable.current())
-                if (pass.isEmpty()) return "There's nothing to play right now. Try again later."
-                player.setMediaItems(pass.map { it.toMediaItem() })
-                player.prepare()
-                player.play()
-                null
-            }
-        }
+        val (start, failure) = freshStart(resume = false)
+        if (start == null) return failure
+        player.setMediaItems(start.mediaItems, start.startIndex, start.startPositionMs)
+        player.prepare()
+        player.play()
+        return null
     }
 
     /** Appends the next pass when the current one is close to running out. */
@@ -157,17 +181,26 @@ class RadioService : MediaSessionService() {
         }
     }
 
-    /** Keeps the playlist from growing forever over a long day of listening. */
+    /** Keeps the playlist from growing forever over a long day of listening; keeps some history for Previous. */
     private fun trimHistory() {
-        val keepBehind = 20
-        val removeCount = player.currentMediaItemIndex - keepBehind
+        val removeCount = player.currentMediaItemIndex - KEEP_BEHIND
         if (removeCount > 0) player.removeMediaItems(0, removeCount)
+    }
+
+    private fun saveLastPlayed() {
+        val id = player.currentMediaItem?.mediaId ?: return
+        lastPlayed.set(id, player.currentPosition)
     }
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             networkRetryDelayMs = NETWORK_RETRY_START_MS
+            saveLastPlayed()
             topUpIfNeeded()
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) saveLastPlayed()
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -210,15 +243,38 @@ class RadioService : MediaSessionService() {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
-    private val sessionCallback = object : MediaSession.Callback {
+    private val rootItem = MediaItem.Builder()
+        .setMediaId(ROOT_ID)
+        .setMediaMetadata(
+            MediaMetadata.Builder().setTitle("OnlyBoosts").setIsBrowsable(true).setIsPlayable(false)
+                .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build(),
+        )
+        .build()
+
+    private val radioItem by lazy {
+        MediaItem.Builder()
+        .setMediaId(RADIO_ID)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle("OnlyBoosts Radio")
+                .setSubtitle("The top 100 songs of the past year, shuffled")
+                .setIsBrowsable(false).setIsPlayable(true)
+                .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+                .setArtworkUri("android.resource://$packageName/${R.drawable.ic_mark}".toUri())
+                .build(),
+        )
+        .build()
+    }
+
+    private val sessionCallback = object : MediaLibrarySession.Callback {
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
-            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                 .add(SessionCommand(COMMAND_START_RADIO, Bundle.EMPTY))
                 .build()
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(commands)
                 .build()
         }
@@ -238,7 +294,59 @@ class RadioService : MediaSessionService() {
                 "Something went wrong starting the radio. Try again."
             }
             if (failure == null) SessionResult(SessionResult.RESULT_SUCCESS)
-            else SessionResult(SessionResult.RESULT_SUCCESS, bundleOf(EXTRA_FAILURE to failure))
+            else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
+        }
+
+        // The browsable library, for Android Auto and other system browsers: one item, the radio.
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(LibraryResult.ofItem(rootItem, params))
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = Futures.immediateFuture(
+            if (parentId == ROOT_ID) LibraryResult.ofItemList(ImmutableList.of(radioItem), params)
+            else LibraryResult.ofItemList(ImmutableList.of(), params),
+        )
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(
+            when (mediaId) {
+                ROOT_ID -> LibraryResult.ofItem(rootItem, null)
+                RADIO_ID -> LibraryResult.ofItem(radioItem, null)
+                else -> LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+            },
+        )
+
+        // Choosing the radio in Android Auto (or asking an assistant to play) turns it into songs.
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            freshStart(resume = false).first ?: throw IllegalStateException("Radio unavailable")
+        }
+
+        // Android's "resume" card and a Bluetooth play press with the app closed land here. When
+        // isForPlayback is false the system only wants to show the card; the answer is the same.
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            freshStart(resume = true).first ?: throw IllegalStateException("Radio unavailable")
         }
     }
 
@@ -249,6 +357,9 @@ class RadioService : MediaSessionService() {
         const val EXTRA_BOOSTS = "boosts"
         const val EXTRA_BOOSTERS = "boosters"
         const val EXTRA_RANK = "rank"
+        private const val ROOT_ID = "root"
+        private const val RADIO_ID = "radio"
+        private const val KEEP_BEHIND = 20
         private const val TOP_UP_WHEN_REMAINING = 3
         private const val NETWORK_RETRY_START_MS = 5_000L
         private const val NETWORK_RETRY_MAX_MS = 60_000L
@@ -266,13 +377,15 @@ private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
             .setAlbumTitle(album)
             .setArtworkUri(artUrl?.toUri())
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
             .setExtras(
-                bundleOf(
-                    RadioService.EXTRA_SATS to sats,
-                    RadioService.EXTRA_BOOSTS to boosts,
-                    RadioService.EXTRA_BOOSTERS to boosters,
-                    RadioService.EXTRA_RANK to rank,
-                ),
+                Bundle().apply {
+                    putLong(RadioService.EXTRA_SATS, sats)
+                    putInt(RadioService.EXTRA_BOOSTS, boosts)
+                    putInt(RadioService.EXTRA_BOOSTERS, boosters)
+                    putInt(RadioService.EXTRA_RANK, rank)
+                },
             )
             .build(),
     )

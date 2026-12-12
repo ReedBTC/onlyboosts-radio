@@ -55,7 +55,8 @@ export JAVA_HOME=$(ls -d ~/.jdks/jdk-21* | head -1) ANDROID_HOME=~/android-sdk
 ```
 
 Then `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`. Toolchain shared with NWC Ring
-(`~/nwcring`). Use this project's own AVD, `onlyboosts-api36`, never `nwcring-api36`. Build on ai71,
+(`~/nwcring`). Use this project's own AVD, `onlyboosts-api36`, never `nwcring-api36`. Its serial is not always
+`emulator-5554`; read it from `adb devices`. Build on ai71,
 not office. Stop the emulator and Gradle when finished (`adb emu kill`, `adb kill-server`, `./gradlew --stop`).
 Test phone: Pixel 6a, serial 26201JEGR08803; debug builds allowed (Reed, 2026-12-12). It has a secure lock screen
 whose PIN this agent does not have, so screens are checked on the emulator; Reed tries builds on the phone.

@@ -50,6 +50,19 @@ The details below are proposals, pending Reed's confirmation:
 - The **Favorites** tab says that logging in to see favorites is coming. **Playlists** says Coming Soon. **Account** says that logging in is coming.
 - Songs hidden by OnlyBoosts' exclusion list are never played, the same as on the website.
 
+### Native Media Features
+
+Reed's requirement (2026-12-12): the app works like any first-class Android music player; that is the reason it is a native app and not a web app. The radio is a media library service, which provides:
+
+- Lock-screen and notification controls with artwork and a seek bar, and Wear OS controls.
+- Playing with the app closed or swiped away.
+- Bluetooth, headphone and car buttons, including a play press that starts the radio when the app isn't running.
+- Android's "resume" card after a reboot, picking up the last song where it stopped.
+- Pausing for calls, lowering the volume for navigation prompts, pausing when headphones are unplugged.
+- Android Auto, as a media app with one station. A sideloaded app appears in Android Auto only after enabling unknown sources in Android Auto's developer settings.
+- "Play OnlyBoosts" from Google Assistant.
+- In the app: previous, skip, a seek bar with elapsed and remaining time.
+
 ### What It Does Not Do Yet
 
 No login, favorites, boosts, Don't Recommend or Play Less Often. No Play Store listing.

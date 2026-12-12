@@ -5,12 +5,14 @@ import android.content.ComponentName
 import android.os.Bundle
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -36,6 +38,9 @@ data class PlayerUi(
     val buffering: Boolean = false,
     val nowPlaying: NowPlaying? = null,
     val message: String? = null,
+    val positionMs: Long = 0,
+    /** Null when the length isn't known, as with a live-event stream. */
+    val durationMs: Long? = null,
 )
 
 /** The screens' side of the radio: a MediaController connected to [RadioService]. */
@@ -45,6 +50,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val _ui = MutableStateFlow(PlayerUi())
     val ui: StateFlow<PlayerUi> = _ui
     private var controller: MediaController? = null
+    private var startWhenConnected = false
 
     init {
         viewModelScope.launch {
@@ -55,11 +61,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 override fun onEvents(player: Player, events: Player.Events) = refresh()
             })
             refresh()
+            if (startWhenConnected) playRadio()
+            // The position isn't an event; read it twice a second while something is playing.
+            while (true) {
+                delay(500)
+                if (c.isPlaying) refresh()
+            }
         }
     }
 
     fun playRadio() {
-        val c = controller ?: return
+        val c = controller ?: run { startWhenConnected = true; return }
+        startWhenConnected = false
         if (_ui.value.starting) return
         _ui.update { it.copy(starting = true, message = null) }
         viewModelScope.launch {
@@ -87,6 +100,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         controller?.takeIf { it.hasNextMediaItem() }?.seekToNextMediaItem()
     }
 
+    /** The standard Previous: back to the start of the song, or to the song before if near the start. */
+    fun previous() {
+        controller?.seekToPrevious()
+    }
+
+    fun seekTo(positionMs: Long) {
+        controller?.seekTo(positionMs)
+        _ui.update { it.copy(positionMs = positionMs) }
+    }
+
     private fun refresh() {
         val c = controller ?: return
         val m = c.mediaMetadata
@@ -109,6 +132,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 isPlaying = c.isPlaying,
                 buffering = c.playWhenReady && c.playbackState == Player.STATE_BUFFERING,
                 nowPlaying = now,
+                positionMs = c.currentPosition.coerceAtLeast(0),
+                durationMs = c.duration.takeIf { d -> d != C.TIME_UNSET && d > 0 && !c.isCurrentMediaItemLive },
             )
         }
     }
