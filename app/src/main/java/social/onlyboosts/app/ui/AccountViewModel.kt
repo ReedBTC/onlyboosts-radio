@@ -1,5 +1,7 @@
 package social.onlyboosts.app.ui
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.withLock
 import android.app.Application
 import android.content.Intent
@@ -14,6 +16,7 @@ import social.onlyboosts.app.account.AccountStore
 import social.onlyboosts.app.account.Profile
 import social.onlyboosts.app.data.ForYouRepository
 import social.onlyboosts.app.dontrecommend.ListsCache
+import social.onlyboosts.app.dontrecommend.LessOftenStore
 import social.onlyboosts.app.dontrecommend.PrivateList
 import social.onlyboosts.app.dontrecommend.PrivateListWriter
 import social.onlyboosts.app.favorites.FavoritesRepository
@@ -59,6 +62,13 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
 
+    init {
+        // A message is a moment's note, not a label: it goes after a few seconds (Reed, 2026-12-12).
+        viewModelScope.launch {
+            _message.collectLatest { if (it != null) { delay(4_000); _message.value = null } }
+        }
+    }
+
     private val repo = FavoritesRepository(app)
 
     private val writerPrefs = app.getSharedPreferences("favorites_writer", android.content.Context.MODE_PRIVATE)
@@ -101,7 +111,8 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
             }
         }
     }
-    private val _lists = MutableStateFlow(PrivateLists(null, null))
+    // Play Less Often is this phone's own (no relay, no signer); Don't Recommend is read from the relays.
+    private val _lists = MutableStateFlow(PrivateLists(null, LessOftenStore.load(app)))
     val lists: StateFlow<PrivateLists> = _lists
     private val _listCard = MutableStateFlow<ListShrunkCard?>(null)
     val listCard: StateFlow<ListShrunkCard?> = _listCard
@@ -129,11 +140,9 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     private suspend fun readLists(acct: Account) {
         if (acct.signerPackage == AmberSigner.VIEW_ONLY) return
         val dont = listWriter(acct, PrivateListWriter.DONT_RECOMMEND).read()
-        val less = listWriter(acct, PrivateListWriter.PLAY_LESS_OFTEN).read()
         val d = dont.entries.takeIf { dont.status == FavoritesWriter.Status.UNCHANGED }
-        val l = less.entries.takeIf { less.status == FavoritesWriter.Status.UNCHANGED }
-        _lists.value = PrivateLists(d ?: _lists.value.dontRecommend, l ?: _lists.value.lessOften)
-        ListsCache.save(app, d, l)
+        _lists.value = _lists.value.copy(dontRecommend = d ?: _lists.value.dontRecommend)
+        ListsCache.save(app, d, _lists.value.lessOften)
     }
 
     /** Titles for a list's rows, keyed by the row's tag. */
@@ -209,30 +218,38 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         runListChange(PrivateListWriter.DONT_RECOMMEND, a.change, skip = a.skip, thenUnfavorite = if (remove) a.favoriteChange else null)
     }
 
-    /** Play this song less often for a month (proposed to Reed, 2026-12-12), or take it back off. */
+    /**
+     * Play this song less often for a month, or take it back off. Saved on this phone only, at once, with nothing
+     * to sign (Reed, 2026-12-12). It also moves on to the next song.
+     */
     fun playLessOften(songId: String) {
-        whyNot()?.let { _message.value = it; return }
         val tag = songTag(songId) ?: return
         if (isLessOften(songId)) {
-            runListChange(PrivateListWriter.PLAY_LESS_OFTEN, PrivateList.Change(false, tag), skip = false)
+            lessOften(PrivateList.Change(false, tag))
+            _message.value = "Back to its usual turn on the radio."
             return
         }
-        // Play Less Often also moves on to the next song at once (Reed, 2026-12-12).
         onListsChanged(true)
-        runListChange(PrivateListWriter.PLAY_LESS_OFTEN, PrivateList.Change(true, tag, until = System.currentTimeMillis() / 1000 + MONTH_S), skip = true)
+        lessOften(PrivateList.Change(true, tag, until = System.currentTimeMillis() / 1000 + MONTH_S))
+        _message.value = "That song will come up half as often for the next month."
+    }
+
+    private fun lessOften(change: PrivateList.Change) {
+        _lists.value = _lists.value.copy(lessOften = LessOftenStore.change(app, change))
+        ListsCache.save(app, _lists.value.dontRecommend, _lists.value.lessOften)
+        onListsChanged(false)
     }
 
     /** Boosting arrives with the wallet connection (stage 4). */
     fun boost() { _message.value = "Boosting is coming next, once the app can connect your wallet." }
 
     /** From the lists on the Account tab: take an entry off, or change how long Play Less Often lasts. */
-    fun removeListEntry(dTag: String, tag: PrivateList.Tag) = runListChange(dTag, PrivateList.Change(false, tag), skip = false)
+    fun removeListEntry(dTag: String, tag: PrivateList.Tag) =
+        if (dTag == PrivateListWriter.PLAY_LESS_OFTEN) lessOften(PrivateList.Change(false, tag))
+        else whyNot()?.let { _message.value = it } ?: runListChange(dTag, PrivateList.Change(false, tag), skip = false)
 
-    fun setLessOftenFor(tag: PrivateList.Tag, seconds: Long?) = runListChange(
-        PrivateListWriter.PLAY_LESS_OFTEN,
-        PrivateList.Change(true, tag, until = seconds?.let { System.currentTimeMillis() / 1000 + it }),
-        skip = false,
-    )
+    fun setLessOftenFor(tag: PrivateList.Tag, seconds: Long?) =
+        lessOften(PrivateList.Change(true, tag, until = seconds?.let { System.currentTimeMillis() / 1000 + it }))
 
     private fun runListChange(
         dTag: String, change: PrivateList.Change, skip: Boolean, thenUnfavorite: FavoritesWriter.Change? = null, keep: FavoritesWriter.Keep? = null,
@@ -249,12 +266,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
                     _lists.value = if (dTag == PrivateListWriter.DONT_RECOMMEND) _lists.value.copy(dontRecommend = r.entries)
                     else _lists.value.copy(lessOften = r.entries)
                     ListsCache.save(app, _lists.value.dontRecommend, _lists.value.lessOften)
-                    _message.value = when {
-                        !change.add -> "Taken off $name."
-                        dTag == PrivateListWriter.DONT_RECOMMEND -> "It won't be recommended again."
-                        change.until != null -> "Playing this less for a month."
-                        else -> "Playing this less, for good."
-                    }
+                    _message.value = if (change.add) "Saved: that song won't be recommended again." else "Taken off $name."
                     // The song was already skipped at the tap; this only brings the radio's pool up to date.
                     onListsChanged(false)
                     // Two writes, two outcomes (OB-web): the favorites change is its own, and said as its own.
@@ -428,7 +440,8 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         // Writing is switched on per person: the next account to log in starts read-only (Coordinator's review).
         setWriting(false)
         ListsCache.clear(app)
-        _lists.value = PrivateLists(null, null)
+        _lists.value = PrivateLists(null, LessOftenStore.load(app))
+        ListsCache.save(app, null, _lists.value.lessOften)
         FavoritesWriter.forgetOpenedHalves()
         _profile.value = null
         _favorites.value = FavoritesState.LoggedOut

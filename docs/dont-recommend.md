@@ -139,3 +139,10 @@ its branch `boost-amounts` (`assets/js/account-settings.js`, `scripts/test-accou
 - **Signing:** only a press writes, never opening the app.
 - **Before signing any of the three events** (favorites, a private list, settings): the content must pass the NIP-44
   v2 shape check (`FavoritesWriter.looksLikeNip44`, matching the site's isNip44Payload).
+
+## Play Less Often Stays On The Phone (Reed, 2026-12-12)
+
+Play Less Often is no longer a Nostr event. It is kept on the phone (`LessOftenStore`, app-private storage excluded
+from backup) and needs no signer. The `onlyboosts:play-less-often` event shape above is retired; a throwaway test
+account published one before this change, and nothing reads it. Don't Recommend stays on the relays, because the
+website uses it.

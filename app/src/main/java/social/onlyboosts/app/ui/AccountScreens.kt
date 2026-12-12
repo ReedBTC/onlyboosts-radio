@@ -129,7 +129,7 @@ fun AccountScreen(vm: AccountViewModel) {
                     Switch(checked = writing, onCheckedChange = vm::setWriting)
                 }
                 Spacer(Modifier.height(16.dp))
-                if (writing) {
+                run {
                     val lists by vm.lists.collectAsStateWithLifecycle()
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { managing = PrivateListWriter.DONT_RECOMMEND }) {
@@ -295,13 +295,13 @@ private fun PrivateListScreen(vm: AccountViewModel, dTag: String, onBack: () -> 
                 TextButton(onClick = onBack) { Text("Done") }
             }
             Text(
-                if (less) "These play half as often on the radio. Only you can see this list."
-                else "These are left out of the radio and of recommendations. Only you can see this list.",
+                if (less) "These come up half as often on the radio. This list is kept on this phone only."
+                else "These are left out of the radio and of recommendations. Only you can read this list.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             message?.let { Spacer(Modifier.height(8.dp)); Text(it, style = MaterialTheme.typography.bodySmall) }
             Spacer(Modifier.height(12.dp))
-            if (list == null) Text("This list hasn't been read yet. Open the Favorites tab, then come back.")
+            if (list == null) Text("This list hasn't been read yet. Turn on Save Favorites To Nostr, open the Favorites tab, then come back.")
             else if (tags.isEmpty()) Text("Nothing here yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items(tags, key = { it.joinToString("|") }) { tag ->

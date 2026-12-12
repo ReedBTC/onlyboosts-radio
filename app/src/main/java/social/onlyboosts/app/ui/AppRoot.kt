@@ -145,7 +145,8 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when (tab) {
-                    Tab.Radio -> RadioScreen(ui, onPlay = { if (ui.nowPlaying == null) vm.playRadio() else nowPlayingOpen = true })
+                    // Play Radio opens the full player straight away (Reed, 2026-12-12).
+                    Tab.Radio -> RadioScreen(ui, onPlay = { if (ui.nowPlaying == null) vm.playRadio(); nowPlayingOpen = true })
                     Tab.Favorites -> FavoritesScreen(
                         accountVm,
                         onPlay = { vm.playFavorites(); nowPlayingOpen = true },
