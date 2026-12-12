@@ -1,0 +1,72 @@
+# OnlyBoosts for Android: Plan
+
+This document records the decisions Reed has made about the app and the plan for each stage of the build. A stage's code is written only after Reed approves its plan.
+
+## Decisions
+
+| # | Decision | Date |
+|---|---|---|
+| 1 | The app is named **OnlyBoosts**; **Radio** is its first feature, so other features can join it later without a rename. | 2026-12-12 |
+| 2 | Package name `social.onlyboosts.app`. It is permanent once the app ships. | 2026-12-12 |
+| 3 | The repository `ReedBTC/onlyboosts-app` is private until Reed says otherwise. | 2026-12-12 |
+| 4 | Debug builds may go on the Pixel 6a test phone. Reed's daily phone is never used. | 2026-12-12 |
+| 5 | The opening screen leads with a large Play Radio banner. The bottom tabs are Radio, Favorites, Playlists (Coming Soon) and Account; For You comes later. | 2026-12-12 |
+| 6 | **Don't Recommend** (never "ban", "block" or "mute") keeps an item out of recommendations and the radio's picks only. It applies to songs, albums, artists and shows, never people. It is always private. | 2026-12-12 |
+| 7 | **Play Less Often** is a separate, softer private list: the song stays in the radio but comes up less. | 2026-12-12 |
+| 8 | What the radio plays: see The Radio's Song Pool below. | 2026-12-12 |
+
+## The Radio's Song Pool
+
+The radio shuffles one pool of songs, made of two parts:
+
+1. **The top 100 songs of the past 365 days**, ranked by OnlyBoosts chart rank.
+2. **All of the listener's favorite songs.**
+
+The pool never shrinks when the listener marks a song Don't Recommend. The song leaves the pool, and the next song on the chart takes its place, so the 100 becomes the top 101 with one removed, then the top 102 with two removed, and so on. In Reed's words, the listener is "not narrowing down their list of songs; they're just getting more specific." Don't Recommend on an album or an artist removes all of its songs the same way, and each is replaced from further down the chart.
+
+The details below are proposals, pending Reed's confirmation:
+
+- **A favorite that is also on the chart** counts as a favorite, and the chart part skips it and takes the next song. The 100 chart songs are therefore always 100 songs beyond the listener's favorites.
+- **Shuffle without repeats.** Every song in the pool plays once before any song plays twice, and the order is reshuffled each time through. A Play Less Often song is skipped on about every other pass.
+- **A favorite album or show** contributes its songs only once Favorites exist in the app (stage 2). Until then, the pool is the chart alone.
+- **A song that fails to play** (a dead link on the artist's host) is skipped silently and retried the next day.
+- The chart is fetched at most a few times a day and kept on the phone, because the chart changes slowly and the OnlyBoosts server has a monthly read budget.
+
+## Stages
+
+1. **The radio plays.** No login. The top 100 songs of the past year, shuffled, playing continuously. (Plan below.)
+2. **Log in and Favorites.** Log in with an external signer (Amber), view, edit and shuffle favorites, and the heart works. Favorites join the pool.
+3. **A personal radio.** Don't Recommend and Play Less Often, saved privately on Nostr and shared with the website.
+4. **Boosting.** It follows the website's payment rules exactly. It requires Reed's go before any sats move, and a decision on how the app's boosts are labeled in the OnlyBoosts index.
+
+## Stage 1: The Radio Plays
+
+### What It Does
+
+- The app opens on the Radio tab, with a large **Play Radio** banner. One press starts the radio, and it keeps playing until stopped.
+- While music plays, a **now-playing bar** sits above the tabs on every screen, showing the artwork, the song, the artist, and play/pause and skip buttons.
+- Tapping the bar opens **Now Playing**: large artwork, the song, the artist and album, the song's OnlyBoosts figures (sats, boosts, boosters, in that order), and play/pause and skip. The heart, Boost and Don't Recommend buttons arrive in later stages.
+- The radio keeps playing with the screen locked or another app open. It shows controls on the lock screen and in the notification shade, answers headphone and car buttons, pauses for a phone call, and pauses when headphones are unplugged.
+- The **Favorites** tab says that logging in to see favorites is coming. **Playlists** says Coming Soon. **Account** says that logging in is coming.
+- Songs hidden by OnlyBoosts' exclusion list are never played, the same as on the website.
+
+### What It Does Not Do Yet
+
+No login, favorites, boosts, Don't Recommend or Play Less Often. No Play Store listing.
+
+### How It Is Built
+
+- **Kotlin with Jetpack Compose**, Google's current toolkit for Android screens.
+- **Media3 (ExoPlayer)**, Google's own audio player library, which provides background playback, lock-screen and notification controls, Bluetooth, and call interruptions in the standard way.
+- It runs on Android 8 and newer, which covers nearly every phone in use.
+- The app identifies itself to the OnlyBoosts server by name in every request, so its traffic is visible separately from the website's. It calls none of the website's payment or signing endpoints.
+- What the app needs from the server goes to OB-web, which owns the API, before the code is written.
+
+### Testing
+
+- Automated tests play a silent audio file served from the test itself, never a real song, because podcast analytics services count every real stream as a download.
+- The real test is Reed listening on the Pixel 6a: an afternoon of background play with the screen locked, a Bluetooth speaker or headphones, and a phone call in the middle.
+
+### Done When
+
+Reed has listened on the Pixel 6a and the radio played continuously, kept playing in the background and on the lock screen, and recovered from a call, a dead song and a lost connection.
