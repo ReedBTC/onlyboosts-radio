@@ -206,6 +206,9 @@ class FavoritesWriter(val deps: Deps) {
 
     private var signerTimedOut = false
 
+    /** False for a display read: nothing then puts the signer on screen (Coordinator's review, 2026-12-12). */
+    private var promptsAllowed = true
+
     /** `[]` for no content, the tags when opened, null when not (no NIP-44, refused, not a tag array). */
     private suspend fun openPrivateHalf(content: String, prompt: Boolean = true): List<List<String?>>? {
         if (content.isEmpty()) return emptyList()
@@ -213,7 +216,8 @@ class FavoritesWriter(val deps: Deps) {
         val memo = pk + "\n" + content
         opened[memo]?.let { return it }
         val text = try {
-            withTimeout(deps.signerTimeoutMs) { signer.decrypt(content, prompt) }
+            // After a timeout the signer may still be on screen: no further prompt in this cycle.
+            withTimeout(deps.signerTimeoutMs) { signer.decrypt(content, prompt && promptsAllowed && !signerTimedOut) }
         } catch (e: TimeoutCancellationException) {
             signerTimedOut = true
             null
@@ -243,9 +247,9 @@ class FavoritesWriter(val deps: Deps) {
         val total: Int? = null,
     )
 
-    private suspend fun readList(keep: List<Keep>, isLive: () -> Boolean): Listed {
-        val extra = try { deps.writeRelays(pk) } catch (e: Exception) { emptyList() }
-        val r = deps.read(pk, extra)
+    private suspend fun readList(keep: List<Keep>, isLive: () -> Boolean, given: Pair<RelayReader.Result, List<String>>? = null): Listed {
+        val extra = given?.second ?: try { deps.writeRelays(pk) } catch (e: Exception) { emptyList() }
+        val r = given?.first ?: deps.read(pk, extra)
         val nowS = deps.nowMs() / 1000
         fun notFuture(ev: NostrEvent) = ev.createdAt <= nowS + FUTURE_SLACK_S
         val copy = loadCopy()?.takeIf { notFuture(it.event) }
@@ -397,6 +401,39 @@ class FavoritesWriter(val deps: Deps) {
 
     // -- The cycle ---------------------------------------------------------------------------------------------
 
+    /**
+     * The list the screen just showed, read by the display ([read] with [extra] relays): kept as this device's
+     * copy and high-water mark under the read's own rules (not shrunk, not uncheckable, not future-dated), as the
+     * site saves its copy on every page-load read. Never puts the signer on screen; a private half the display
+     * opened is passed in [openedPlaintext] (ciphertext to plaintext). Without this, a press on a fresh install has
+     * no floor (Coordinator's review, 2026-12-12).
+     */
+    suspend fun observe(read: RelayReader.Result, extra: List<String>, openedPlaintext: Map<String, String> = emptyMap()): Result =
+        cycle.withLock {
+            signerTimedOut = false
+            promptsAllowed = false
+            try {
+                if (pk.isEmpty()) return@withLock Result(Status.SIGNED_OUT)
+                for ((ct, plain) in openedPlaintext) {
+                    val tags = Merge.decodePlaintext(plain) ?: continue
+                    synchronized(opened) { opened[pk + "\n" + ct] = tags }
+                }
+                val L = readList(emptyList(), { true }, read to extra)
+                when {
+                    !L.trusted -> Result(Status.DEGRADED)
+                    L.shrunk != null -> Result(Status.SHRUNK, event = L.event, shrunk = L.shrunk, uncheckable = L.uncheckable)
+                    L.uncheckable != null -> Result(Status.UNCHECKABLE, event = L.event, uncheckable = L.uncheckable)
+                    else -> Result(Status.UNCHANGED, event = L.event)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result(Status.ERROR, reason = e::class.simpleName)
+            } finally {
+                promptsAllowed = true
+            }
+        }
+
     /** Reads the list for display, with the same guards, without changing anything. */
     suspend fun check(keep: List<Keep> = emptyList()): Result = sync(emptyList(), keep = keep, readOnly = true)
 
@@ -416,6 +453,7 @@ class FavoritesWriter(val deps: Deps) {
         readOnly: Boolean = false,
     ): Result = cycle.withLock {
         signerTimedOut = false
+        promptsAllowed = true
         try {
             runCycle(changes, mode, userChose, keep, expectEvent, isLive, onCommit, readOnly)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -434,6 +472,8 @@ class FavoritesWriter(val deps: Deps) {
 
         val L = readList(keep, isLive)
         if (!L.trusted) return Result(Status.DEGRADED)
+        // A signer that timed out may still be on screen: nothing more is asked of it in this cycle.
+        if (signerTimedOut && changes.isNotEmpty()) return Result(Status.SIGNER_TIMEOUT)
         if (expectEvent != null && L.event?.id != expectEvent) return Result(Status.LIST_CHANGED)
         L.shrunk?.let { return Result(Status.SHRUNK, event = L.event, shrunk = it, uncheckable = L.uncheckable) }
         L.uncheckable?.let {
@@ -536,6 +576,9 @@ class FavoritesWriter(val deps: Deps) {
                 return Result(Status.NO_NIP44, reason = e.message)
             }
             if (content.isNullOrEmpty()) return Result(Status.NO_NIP44)
+            // The answer must be NIP-44 ciphertext of exactly this plaintext: a signer can answer an error message
+            // in its place (Amber does), and publishing that would empty the private half for every client.
+            if (!sealsExactly(signer, content, p.privatePlaintext!!)) return Result(Status.NO_NIP44, reason = "not ciphertext")
         }
 
         if (!isLive()) return Result(Status.SUPERSEDED)
@@ -593,6 +636,29 @@ class FavoritesWriter(val deps: Deps) {
         private val opened = LinkedHashMap<String, List<List<String?>>>()
 
         fun forgetOpenedHalves() = synchronized(opened) { opened.clear() }
+
+        /** A NIP-44 v2 payload by its shape: base64, version byte 2, at least 99 bytes (nonce, padded text, MAC). */
+        fun looksLikeNip44(payload: String): Boolean {
+            if (payload.isEmpty() || payload.startsWith("#")) return false
+            val bytes = try { java.util.Base64.getDecoder().decode(payload) } catch (e: IllegalArgumentException) { return false }
+            return bytes.size >= 99 && bytes[0] == 2.toByte()
+        }
+
+        /**
+         * [ciphertext] is NIP-44 and, where the signer opens it without a prompt, opens back to [plaintext].
+         * A signer that needs a prompt to open is trusted on the shape alone (no second prompt for a press).
+         */
+        suspend fun sealsExactly(signer: Signer, ciphertext: String, plaintext: String, timeoutMs: Long = SIGNER_TIMEOUT_MS): Boolean {
+            if (!looksLikeNip44(ciphertext)) return false
+            val back = try {
+                withTimeout(timeoutMs) { signer.decrypt(ciphertext, prompt = false) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                if (e is TimeoutCancellationException) null else throw e
+            } catch (e: Exception) {
+                null
+            }
+            return back == null || back == plaintext
+        }
 
         fun isShrink(from: Int?, to: Int?): Boolean {
             if (from == null || to == null) return false

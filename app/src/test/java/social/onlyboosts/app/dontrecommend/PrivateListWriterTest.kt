@@ -16,8 +16,16 @@ import java.util.Base64
 class PrivateListWriterTest {
     private val me = Key("ob-list-test-member")
     private val d = PrivateListWriter.DONT_RECOMMEND
-    private fun enc(t: String) = "T:" + Base64.getEncoder().encodeToString(t.toByteArray())
-    private fun dec(c: String) = if (c.startsWith("T:")) String(Base64.getDecoder().decode(c.substring(2))) else null
+    private fun enc(text: String): String {
+        val t = text.toByteArray(Charsets.UTF_8)
+        val body = ByteArray(maxOf(32, t.size)).also { t.copyInto(it) }
+        return Base64.getEncoder().encodeToString(byteArrayOf(2) + ByteArray(32) + byteArrayOf((t.size shr 8).toByte(), t.size.toByte()) + body + ByteArray(32))
+    }
+    private fun dec(c: String): String? {
+        val b = try { Base64.getDecoder().decode(c) } catch (e: IllegalArgumentException) { return null }
+        if (b.size < 99 || b[0] != 2.toByte()) return null
+        return String(b, 35, ((b[33].toInt() and 0xff) shl 8) or (b[34].toInt() and 0xff), Charsets.UTF_8)
+    }
 
     private inner class Signer(val onSign: (FavoritesWriter.Template) -> NostrEvent? = { me.sign(it) }) : FavoritesWriter.Signer {
         override val canDecrypt = true
@@ -121,5 +129,53 @@ class PrivateListWriterTest {
         assertTrue(ListsCache(setOf(PrivateList.keyOf(PrivateList.albumTag("F1"))!!), emptyMap()).excludes(s))
         assertTrue(!ListsCache(setOf(PrivateList.keyOf(PrivateList.albumTag("F1"))!!), emptyMap()).excludesSong(s))
         assertTrue(ListsCache(emptySet(), mapOf(PrivateList.keyOf(PrivateList.albumTag("F1"))!! to null)).lessOften(s, 0))
+    }
+
+    @Test fun anErrorMessageInPlaceOfCiphertextIsNeverPublished() = runBlocking {
+        held = listEvent(listOf(PrivateList.albumTag("F9")), 100)
+        val bad = object : FavoritesWriter.Signer {
+            override val canDecrypt = true
+            override suspend fun decrypt(ciphertext: String, prompt: Boolean) = dec(ciphertext)
+            override suspend fun encrypt(plaintext: String) = "Could not decrypt the message"
+            override suspend fun sign(template: FavoritesWriter.Template) = me.sign(template)
+        }
+        assertEquals(Status.NO_NIP44, writer(bad).sync(listOf(PrivateList.Change(true, song))).status)
+        assertTrue(published.isEmpty())
+    }
+
+    @Test fun aBackgroundReadNeverPrompts() = runBlocking {
+        held = listEvent(listOf(PrivateList.albumTag("F9")), 100)
+        val quiet = object : FavoritesWriter.Signer {
+            override val canDecrypt = true
+            override suspend fun decrypt(ciphertext: String, prompt: Boolean): String? { assertTrue("a background read prompted", !prompt); return null }
+            override suspend fun encrypt(plaintext: String): String? = error("no")
+            override suspend fun sign(template: FavoritesWriter.Template): NostrEvent? = error("no")
+        }
+        assertEquals(Status.PRIVATE_UNREAD, writer(quiet).read().status)
+    }
+
+    @Test fun aShrunkListCanBeKeptAndThenWritten() = runBlocking {
+        held = listEvent(songs(5), 100)
+        writer().read()
+        held = listEvent(songs(1), 200)
+        val r = writer().sync(listOf(PrivateList.Change(true, PrivateList.albumTag("X"))))
+        assertEquals(Status.SHRUNK, r.status)
+        assertEquals(Status.PUBLISHED, writer().sync(listOf(PrivateList.Change(true, PrivateList.albumTag("X"))), FavoritesWriter.Keep("shrunk", r.eventId!!, r.shrunkFrom)).status)
+        assertEquals(Status.PUBLISHED, writer().sync(listOf(PrivateList.Change(true, PrivateList.albumTag("Y")))).status)
+    }
+
+    @Test fun entriesThatRanOutAreNotCountedAsLost() = runBlocking {
+        val s = songs(5)
+        held = listEvent(s + s.take(4).map { listOf("until", "10001") + it.drop(1) }, 100)
+        writer().read() // seen at 10,000 s: five in force, four of them until 10,001 s
+        held = listEvent(s.drop(4), 200) // another device dropped the four once they ran out
+        val later = PrivateListWriter(
+            FavoritesWriter.Deps(pubkey = me.pk, store = store, signer = Signer(), read = { _, _ -> error("unused") },
+                writeRelays = { emptyList() },
+                publish = { ev, relays -> published += ev; held = ev; FavoritesWriter.PublishResult(true, relays.map { FavoritesWriter.RelayOutcome(it, FavoritesWriter.RelayStatus.OK) }) },
+                nowMs = { 20_000_000L }),
+            d, read = { _, _ -> answer() },
+        )
+        assertEquals(Status.PUBLISHED, later.sync(listOf(PrivateList.Change(true, PrivateList.albumTag("B")))).status)
     }
 }

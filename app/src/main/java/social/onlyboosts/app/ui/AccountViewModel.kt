@@ -34,6 +34,9 @@ sealed interface FavoriteCard {
 /** Don't Recommend on something that is also a favorite: ask before saving (Reed, 2026-12-12). */
 data class AlsoUnfavorite(val change: PrivateList.Change, val favoriteChange: FavoritesWriter.Change, val what: String, val skip: Boolean)
 
+/** A private list that lost most of itself since this phone last saw it: nothing saved until the member keeps it. */
+data class ListShrunkCard(val dTag: String, val change: PrivateList.Change, val eventId: String, val from: Int, val to: Int)
+
 /** The two private lists as last read; null until read. */
 data class PrivateLists(val dontRecommend: PrivateList.Parsed?, val lessOften: PrivateList.Parsed?)
 
@@ -72,6 +75,20 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     val busy: StateFlow<Boolean> = _busy
     private val _lists = MutableStateFlow(PrivateLists(null, null))
     val lists: StateFlow<PrivateLists> = _lists
+    private val _listCard = MutableStateFlow<ListShrunkCard?>(null)
+    val listCard: StateFlow<ListShrunkCard?> = _listCard
+
+    /** Every Keep answered this session, per account, passed together so two cards never alternate (as the site's keepsFor). */
+    private val sessionKeeps = HashMap<String, MutableList<FavoritesWriter.Keep>>()
+    private fun keepsFor(pubkey: String) = sessionKeeps.getOrPut(pubkey) { mutableListOf() }
+
+    fun answerListCard(keep: Boolean) {
+        val c = _listCard.value ?: return
+        _listCard.value = null
+        if (!keep) { _message.value = "Nothing was saved."; return }
+        runListChange(c.dTag, c.change, skip = c.change.add && c.dTag == PrivateListWriter.DONT_RECOMMEND, keep = FavoritesWriter.Keep("shrunk", c.eventId, c.from))
+    }
+
     private val _alsoUnfavorite = MutableStateFlow<AlsoUnfavorite?>(null)
     val alsoUnfavorite: StateFlow<AlsoUnfavorite?> = _alsoUnfavorite
 
@@ -147,12 +164,14 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         skip = false,
     )
 
-    private fun runListChange(dTag: String, change: PrivateList.Change, skip: Boolean, thenUnfavorite: FavoritesWriter.Change? = null) {
+    private fun runListChange(
+        dTag: String, change: PrivateList.Change, skip: Boolean, thenUnfavorite: FavoritesWriter.Change? = null, keep: FavoritesWriter.Keep? = null,
+    ) {
         val acct = account.value ?: return
         if (_busy.value) return
         _busy.value = true
         viewModelScope.launch {
-            val r = listWriter(acct, dTag).sync(listOf(change))
+            val r = listWriter(acct, dTag).sync(listOf(change), keep)
             _busy.value = false
             val name = if (dTag == PrivateListWriter.DONT_RECOMMEND) "Don't Recommend" else "Play Less Often"
             when (r.status) {
@@ -170,8 +189,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
                     // Two writes, two outcomes (OB-web): the favorites change is its own, and said as its own.
                     thenUnfavorite?.let { runChange(it) }
                 }
-                FavoritesWriter.Status.SHRUNK -> _message.value =
-                    "Nothing was saved. Your $name list dropped from ${r.shrunkFrom} to ${r.shrunkTo} entries since this phone last saw it."
+                FavoritesWriter.Status.SHRUNK -> _listCard.value = ListShrunkCard(dTag, change, r.eventId!!, r.shrunkFrom ?: 0, r.shrunkTo ?: 0)
                 else -> _message.value = "Nothing was saved to $name" + (if (thenUnfavorite != null) " or Favorites" else "") +
                     ". " + messageFor(FavoritesWriter.Result(r.status)).removePrefix("Nothing was saved. ")
             }
@@ -224,8 +242,14 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         _card.value = null
         if (!keep) { _message.value = "Nothing was saved."; return }
         when (c) {
-            is FavoriteCard.Shrunk -> runChange(c.change, keep = listOf(FavoritesWriter.Keep("shrunk", c.info.current.id, c.info.from)))
-            is FavoriteCard.Uncheckable -> runChange(c.change, keep = listOf(FavoritesWriter.Keep("uncheckable", c.eventId)))
+            is FavoriteCard.Shrunk -> {
+                account.value?.let { keepsFor(it.pubkey) += FavoritesWriter.Keep("shrunk", c.info.current.id, c.info.from) }
+                runChange(c.change)
+            }
+            is FavoriteCard.Uncheckable -> {
+                account.value?.let { keepsFor(it.pubkey) += FavoritesWriter.Keep("uncheckable", c.eventId) }
+                runChange(c.change)
+            }
             is FavoriteCard.NeedsMode -> runChange(c.change, mode = mode, userChose = true, expect = c.eventId)
         }
     }
@@ -243,7 +267,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val w = writer(acct)
             if (userChose && mode != null) w.saveMode(mode)
-            val r = w.sync(listOf(change), mode = if (userChose) mode else w.loadMode(), userChose = userChose, keep = keep, expectEvent = expect)
+            val r = w.sync(listOf(change), mode = if (userChose) mode else w.loadMode(), userChose = userChose, keep = keep + keepsFor(acct.pubkey), expectEvent = expect)
             _busy.value = false
             _message.value = null
             when (r.status) {
@@ -306,6 +330,9 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         AccountStore.logOut(app)
         FavoritesRepository.clearSaved(app)
         forYou.clear()
+        sessionKeeps.clear()
+        // Writing is switched on per person: the next account to log in starts read-only (Coordinator's review).
+        setWriting(false)
         ListsCache.clear(app)
         _lists.value = PrivateLists(null, null)
         FavoritesWriter.forgetOpenedHalves()
@@ -337,6 +364,11 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
             }
             // For You follows the favorites: seeded from a trusted read only, at most every ten minutes after a change.
             val snap = (_favorites.value as? FavoritesState.Loaded)?.snapshot
+            // The list just shown becomes this phone's floor, as the site does on every page load, so a press on
+            // a fresh install still has something to compare against. Never prompts the signer.
+            if (snap?.relayRead != null && acct.signerPackage != AmberSigner.VIEW_ONLY) {
+                try { writer(acct).observe(snap.relayRead, snap.writeRelays, snap.opened) } catch (e: Exception) {}
+            }
             if (snap != null && snap.trusted) {
                 val changed = favoritesChanged
                 favoritesChanged = false

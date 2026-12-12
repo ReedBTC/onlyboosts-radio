@@ -490,6 +490,22 @@ fun FavoriteCards(vm: AccountViewModel) {
             dismissButton = { TextButton(onClick = { vm.answerAlsoUnfavorite(false) }) { Text("Keep In Favorites") } },
         )
     }
+    val listCard by vm.listCard.collectAsStateWithLifecycle()
+    listCard?.let { c ->
+        val name = if (c.dTag == social.onlyboosts.app.dontrecommend.PrivateListWriter.DONT_RECOMMEND) "Don't Recommend" else "Play Less Often"
+        AlertDialog(
+            onDismissRequest = { vm.answerListCard(false) },
+            title = { Text("Your $name List Got Smaller") },
+            text = {
+                Text(
+                    "Since this phone last saw it, your $name list went from ${c.from} to ${c.to} entries. If you or " +
+                        "another app removed them, keep the list as it is now. If not, choose Not Now and nothing is saved.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { vm.answerListCard(true) }) { Text("Keep ${c.to}") } },
+            dismissButton = { TextButton(onClick = { vm.answerListCard(false) }) { Text("Not Now") } },
+        )
+    }
     val card by vm.card.collectAsStateWithLifecycle()
     when (val c = card) {
         null -> {}

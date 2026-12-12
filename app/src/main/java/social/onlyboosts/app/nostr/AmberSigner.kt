@@ -58,7 +58,7 @@ object AmberSigner {
             putExtra("type", "nip44_decrypt")
             putExtra("pubkey", ownPubkey)
             putExtra("current_user", ownPubkey)
-            putExtra("id", "decrypt-${ciphertext.hashCode()}")
+            putExtra("id", "decrypt-${System.nanoTime()}")
         }
 
     fun parseResult(data: Intent?): String? = data?.getStringExtra("result") ?: data?.getStringExtra("signature")

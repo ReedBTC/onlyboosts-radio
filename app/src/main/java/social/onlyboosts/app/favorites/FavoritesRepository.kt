@@ -53,6 +53,11 @@ class FavoritesRepository(private val context: Context) {
         val itemKeys: Set<String> = emptySet(),
         /** Album guids of every music favorite (a favorited song seeds its album): For You's seeds. */
         val seedAlbums: List<String> = emptyList(),
+        /** The relay read behind what is shown, and the write relays it used: the writer keeps it as its floor. */
+        val relayRead: RelayReader.Result? = null,
+        val writeRelays: List<String> = emptyList(),
+        /** The private half this load opened, ciphertext to plaintext (memory only, never stored or logged). */
+        val opened: Map<String, String> = emptyMap(),
     )
 
     @Serializable
@@ -87,10 +92,11 @@ class FavoritesRepository(private val context: Context) {
         val ev = if (read.trusted && floor != null) RelayReader.newest(listOfNotNull(read.event, floor)) else read.event
         var list = ev?.let { FavoritesList.fromTags(it.tags) } ?: FavoritesList.EMPTY
         var locked: String? = null
+        val opened = HashMap<String, String>()
         if (ev != null && ev.content.isNotBlank()) {
             val plain = privatePlaintext ?: decryptInBackground(ev.content)
             val priv = plain?.let { FavoritesList.fromPrivatePlaintext(it) }
-            if (priv != null) list += priv else locked = ev.content
+            if (priv != null) { list += priv; opened[ev.content] = plain } else locked = ev.content
         }
 
         val names = resolve(list)
@@ -148,6 +154,9 @@ class FavoritesRepository(private val context: Context) {
             otherCount = other.coerceAtLeast(0),
             itemKeys = list.items.mapTo(HashSet()) { "${it.feedGuid}|${it.itemGuid}" },
             seedAlbums = (musicFeeds.map { it.feedGuid } + musicItems.map { it.feedGuid }).distinct(),
+            relayRead = read,
+            writeRelays = writeRelays,
+            opened = opened,
             lockedCiphertext = locked,
             playable = playable,
         )

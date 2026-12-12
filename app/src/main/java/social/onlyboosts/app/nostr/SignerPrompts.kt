@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.withLock
 object SignerPrompts {
     private var launcher: ActivityResultLauncher<Intent>? = null
     private var pending: CompletableDeferred<Intent?>? = null
+    private var pendingId: String? = null
     private val one = Mutex()
 
     fun attach(l: ActivityResultLauncher<Intent>) { launcher = l }
@@ -24,14 +25,26 @@ object SignerPrompts {
         pending?.complete(null)
     }
 
+    /**
+     * Completes the pending request only with its own answer: a late answer to an earlier request (one that timed
+     * out with the signer still open) is dropped, never handed to the next request.
+     */
     fun onResult(resultCode: Int, data: Intent?) {
-        pending?.complete(if (resultCode == Activity.RESULT_OK) data else null)
+        val id = pendingId ?: return
+        if (resultCode != Activity.RESULT_OK) {
+            // A cancel carries no id; it ends only a request that is still waiting.
+            pending?.complete(null)
+            return
+        }
+        if (data?.getStringExtra("id") != id) return
+        pending?.complete(data)
     }
 
     suspend fun ask(intent: Intent): Intent? = one.withLock {
         val l = launcher ?: return null
         val d = CompletableDeferred<Intent?>()
         pending = d
+        pendingId = intent.getStringExtra("id") ?: return null
         try {
             l.launch(intent)
             d.await()
@@ -39,6 +52,7 @@ object SignerPrompts {
             null
         } finally {
             pending = null
+            pendingId = null
         }
     }
 }

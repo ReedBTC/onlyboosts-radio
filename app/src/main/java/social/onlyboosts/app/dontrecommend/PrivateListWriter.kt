@@ -55,19 +55,28 @@ class PrivateListWriter(
 
     private fun saveBaseline(keys: Set<String>) = put(key("baseline"), JsonArray(keys.map(::JsonPrimitive)).toString())
 
-    private data class Copy(val event: NostrEvent, val count: Int)
+    /** [expiries]: the expiry of each counted entry that has one, so the count can be taken again at any time. */
+    private data class Copy(val event: NostrEvent, val count: Int, val expiries: List<Long>) {
+        fun liveAt(nowS: Long) = count - expiries.count { it <= nowS }
+    }
+
+    /** Entries still in force: an expired Play Less Often entry was never lost, it ran out. */
+    private fun live(p: PrivateList.Parsed, nowS: Long) = p.keys.count { k -> p.until[k]?.let { it > nowS } ?: true }
+    private fun liveExpiries(p: PrivateList.Parsed, nowS: Long) = p.keys.mapNotNull { k -> p.until[k]?.takeIf { it > nowS } }
 
     private fun loadCopy(): Copy? = try {
         val o = Json.parseToJsonElement(get(key("copy")) ?: return null).jsonObject
         val ev = NostrEvent.fromJson(o["event"])!!
-        if (!accepts(ev)) null else Copy(ev, (o["count"] as JsonPrimitive).content.toInt())
+        val expiries = (o["expiries"] as? JsonArray)?.map { (it as JsonPrimitive).content.toLong() } ?: emptyList()
+        if (!accepts(ev)) null else Copy(ev, (o["count"] as JsonPrimitive).content.toInt(), expiries)
     } catch (e: Exception) {
         null
     }
 
-    private fun saveCopy(ev: NostrEvent, count: Int) = put(key("copy"), buildJsonObject {
+    private fun saveCopy(ev: NostrEvent, list: PrivateList.Parsed, nowS: Long) = put(key("copy"), buildJsonObject {
         put("event", Json.parseToJsonElement(ev.toJson()))
-        put("count", count)
+        put("count", live(list, nowS))
+        put("expiries", JsonArray(liveExpiries(list, nowS).map(::JsonPrimitive)))
     }.toString())
 
     private fun accepts(ev: NostrEvent?) = ev != null && ev.kind == KIND && ev.pubkey == pk &&
@@ -76,8 +85,12 @@ class PrivateListWriter(
     /** Reads the list (opening it through the signer) without changing it. */
     suspend fun read(keep: FavoritesWriter.Keep? = null): Result = sync(emptyList(), keep, readOnly = true)
 
+    /** True for a read in the background: the signer is never put on screen without a press. */
+    private var quiet = false
+
     suspend fun sync(changes: List<PrivateList.Change>, keep: FavoritesWriter.Keep? = null, readOnly: Boolean = false): Result =
         cycle.withLock {
+            quiet = readOnly
             try { run(changes, keep, readOnly) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result(Status.ERROR) }
         }
 
@@ -97,7 +110,7 @@ class PrivateListWriter(
         // A content this signer cannot open is never written over, and never read as empty.
         val tags: List<PrivateList.Tag> = if (event == null || event.content.isEmpty()) emptyList() else {
             val plain = try {
-                withTimeout(deps.signerTimeoutMs) { signer.decrypt(event.content, prompt = true) }
+                withTimeout(deps.signerTimeoutMs) { signer.decrypt(event.content, prompt = !quiet) }
             } catch (e: TimeoutCancellationException) {
                 return Result(Status.SIGNER_TIMEOUT)
             } catch (e: Exception) {
@@ -108,12 +121,13 @@ class PrivateListWriter(
         val read = PrivateList.parse(tags)
 
         // The floor: a list that lost most of itself since this device's copy is not written over until kept.
-        if (event != null && copy != null && event.id != copy.event.id && FavoritesWriter.isShrink(copy.count, read.entries.size)) {
+        val liveRead = live(read, nowS)
+        if (event != null && copy != null && event.id != copy.event.id && FavoritesWriter.isShrink(copy.liveAt(nowS), liveRead)) {
             val kept = keep != null && keep.kind == "shrunk" && keep.id == event.id
-            if (!kept) return Result(Status.SHRUNK, read, copy.count, read.entries.size, event.id)
+            if (!kept) return Result(Status.SHRUNK, read, copy.liveAt(nowS), liveRead, event.id)
         }
         if (event != null && (copy == null || copy.event.id != event.id) && event.createdAt <= nowS + FavoritesWriter.FUTURE_SLACK_S) {
-            saveCopy(event, read.entries.size)
+            saveCopy(event, read, nowS)
         }
         if (readOnly || changes.isEmpty()) return Result(Status.UNCHANGED, read, eventId = event?.id)
 
@@ -143,6 +157,7 @@ class PrivateListWriter(
         } catch (e: Exception) {
             null
         } ?: return Result(Status.NO_NIP44)
+        if (!FavoritesWriter.sealsExactly(signer, content, plaintext, deps.signerTimeoutMs)) return Result(Status.NO_NIP44)
         val template = FavoritesWriter.Template(KIND, listOf(listOf("d", dTag), listOf("alt", ALT)), content, createdAt)
         val signed = try {
             withTimeout(deps.signerTimeoutMs) { signer.sign(template) }
@@ -157,7 +172,7 @@ class PrivateListWriter(
         val sent = deps.publish(signed, RelayReader.relaySet(deps.publishRelays, extra))
         if (!sent.landed) return Result(Status.NOT_LANDED)
         saveBaseline(after.keys)
-        saveCopy(signed, after.entries.size)
+        saveCopy(signed, after, nowS)
         return Result(Status.PUBLISHED, after, eventId = signed.id)
     }
 

@@ -28,7 +28,7 @@ import java.util.Base64
 /**
  * A port of the website's writer suite (onlyboosts-web `scripts/test-favorites-sync.mjs`) to the app's
  * [FavoritesWriter]: the shipped cycle driven against scripted relays, an in-memory store, a real key signing
- * real events, and a stand-in codec for the private half ("T:" + base64, as the site's tests use; TEST ONLY).
+ * real events, and a stand-in codec for the private half (NIP-44-shaped bytes holding the plaintext; TEST ONLY).
  * Each test names the site check it came from. Nothing here touches the network.
  *
  * A test that fails here is a place where the app's writer behaves differently from what the site asserts;
@@ -56,10 +56,17 @@ class FavoritesWriterTest {
 
     // -- The stand-in codec (TEST ONLY): reversible, not encryption --------------------------------------------------
 
-    private fun encrypt(text: String) = "T:" + Base64.getEncoder().encodeToString(text.toByteArray(Charsets.UTF_8))
+    private fun encrypt(text: String): String {
+        val t = text.toByteArray(Charsets.UTF_8)
+        val body = ByteArray(maxOf(32, t.size)).also { t.copyInto(it) }
+        val out = byteArrayOf(2) + ByteArray(32) + byteArrayOf((t.size shr 8).toByte(), t.size.toByte()) + body + ByteArray(32)
+        return Base64.getEncoder().encodeToString(out)
+    }
     private fun decrypt(ct: String): String {
-        if (!ct.startsWith("T:")) throw IllegalArgumentException("not ours")
-        return String(Base64.getDecoder().decode(ct.substring(2)), Charsets.UTF_8)
+        val b = try { Base64.getDecoder().decode(ct) } catch (e: IllegalArgumentException) { throw IllegalArgumentException("not ours") }
+        if (b.size < 99 || b[0] != 2.toByte()) throw IllegalArgumentException("not ours")
+        val n = ((b[33].toInt() and 0xff) shl 8) or (b[34].toInt() and 0xff)
+        return String(b, 35, n, Charsets.UTF_8)
     }
 
     inner class FakeSigner(
@@ -381,7 +388,7 @@ class FavoritesWriterTest {
         assertEquals(Status.PUBLISHED, r.status)
         assertEquals(emptyList<List<String>>(), iTags(r.event!!))
         assertTrue(r.event!!.tags.any { it[0] == "visibility" && it[1] == "private" })
-        assertTrue(r.event!!.content.startsWith("T:"))
+        assertTrue(FavoritesWriter.looksLikeNip44(r.event!!.content))
         val inside = Merge.decodePlaintext(decrypt(r.event!!.content))!!
         assertEquals(listOf(listOf("i", FEED)), inside.filter { it[0] == "i" })
         assertEquals(Merge.Baseline(emptyList(), listOf(FEED)), writer(w, store).loadBaseline())
@@ -1122,6 +1129,131 @@ class FavoritesWriterTest {
         w[A].hold(relayList); w[B].hold(relayList)
         assertEquals(Status.PUBLISHED, writer(w).sync(listOf(addFeed())).status)
         assertEquals(listOf(listOf(A, B, "wss://mine")), w.publishCalls)
+    }
+
+    // =================================================================================================================
+    // Coordinator review (2026-12-12): the floor comes from what the screen showed; the signer's answers are checked
+    // =================================================================================================================
+
+    /**
+     * The display's read handed to [FavoritesWriter.observe], as refreshFavorites does after FavoritesRepository.load
+     * (which needs Android and the network, so the hand-off is driven here with the same RelayReader.Result).
+     */
+    private suspend fun display(w: World, store: MemStore, rel: List<String> = R3, signer: FavoritesWriter.Signer? = FakeSigner(), opened: Map<String, String> = emptyMap()) =
+        writer(w, store, signer, rel).observe(w.read(rel, pk, Merge.KIND, emptyList()), emptyList(), opened)
+
+    /** A signer that fails the test if it is ever put on screen. */
+    private fun noPrompts() = object : FavoritesWriter.Signer {
+        override val canDecrypt = true
+        override suspend fun decrypt(ciphertext: String, prompt: Boolean): String? { assertFalse("a display read prompted", prompt); return null }
+        override suspend fun encrypt(plaintext: String): String? = error("a display read encrypted")
+        override suspend fun sign(template: Template): NostrEvent? = error("a display read signed")
+    }
+
+    private suspend fun wipeAfterDisplay(): Pair<FavoritesWriter.Result, World> {
+        val a = FakeRelay(); val b = FakeRelay()
+        val full = feedsList(range(1, 40), 1000)
+        a.hold(full); b.hold(full)
+        val store = MemStore()
+        assertEquals(Status.UNCHANGED, display(World(mapOf(A to a, B to b, C to FakeRelay().also { it.hold(full) })), store).status)
+        val wiped = feedsList(listOf(1, 2), 2000)
+        a.hold(wiped); b.hold(wiped)
+        val press = World(mapOf(A to a, B to b, C to FakeRelay(mode = "hang")))
+        return writer(press, store, rel = R3).sync(listOf(addFeed(fid(90)))) to press
+    }
+
+    @Test fun `review floor - the first press after the list was displayed is refused over a wipe`() = go {
+        val (r, w) = wipeAfterDisplay()
+        assertEquals(Status.SHRUNK, r.status)
+        assertEquals(40, r.shrunk!!.from)
+        assertEquals(0, w[A].published.size)
+    }
+
+    @Test fun `review floor - a stale press read keeps the newer entry the phone displayed`() = go {
+        val a = FakeRelay(); val b = FakeRelay(); val c = FakeRelay()
+        a.hold(feedsList(range(1, 10), 1000)); b.hold(feedsList(range(1, 10), 1000))
+        c.hold(feedsList(range(1, 11), 2000))
+        val store = MemStore()
+        display(World(mapOf(A to a, B to b, C to c)), store)
+        val press = World(mapOf(A to a, B to b, C to FakeRelay(mode = "hang")))
+        val r = writer(press, store, rel = R3).sync(listOf(addFeed(fid(12))))
+        assertEquals(Status.PUBLISHED, r.status)
+        assertTrue(idsOf(r.event!!).contains(fid(11)))
+    }
+
+    @Test fun `review floor - a display read never prompts, and a private half it could not open is kept uncounted`() = go {
+        val w = threeRelays()
+        hold(w, pubWith(range(1, 3), enc(listOf(listOf("i", fid(9)))), 1000))
+        val store = MemStore()
+        display(w, store, signer = noPrompts())
+        val copy = copyOf(store)!!
+        assertNull(copy.total)
+        assertNull(writer(w, store).highWater())
+    }
+
+    @Test fun `review floor - a private half the display opened is counted and raises the high-water mark`() = go {
+        val w = threeRelays()
+        val content = enc(listOf(listOf("i", fid(8)), listOf("i", fid(9))))
+        hold(w, pubWith(range(1, 3), content, 1000))
+        val store = MemStore()
+        display(w, store, signer = noPrompts(), opened = mapOf(content to Merge.encodePlaintext(listOf(listOf("i", fid(8)), listOf("i", fid(9))))))
+        assertEquals(5, copyOf(store)!!.total)
+        assertEquals(5, writer(w, store).highWater())
+    }
+
+    @Test fun `review floor - a display read that is shrunk against the copy does not move it`() = go {
+        val w = threeRelays()
+        hold(w, feedsList(range(1, 20), 1000))
+        val store = MemStore()
+        display(w, store)
+        hold(w, feedsList(listOf(1), 2000))
+        assertEquals(Status.SHRUNK, display(w, store).status)
+        assertEquals(1000, copyOf(store)!!.event.createdAt)
+    }
+
+    @Test fun `review floor - an untrusted display read saves nothing`() = go {
+        val w = World(mapOf(A to FakeRelay().also { it.hold(feedsList(range(1, 3), 1000)) }, B to FakeRelay(mode = "unreachable"), C to FakeRelay(mode = "unreachable")))
+        val store = MemStore()
+        assertEquals(Status.DEGRADED, display(w, store).status)
+        assertNull(copyOf(store))
+    }
+
+    @Test fun `review signer - an error message in place of ciphertext is never published`() = go {
+        val w = twoRelays()
+        hold(w, pubWith(range(1, 2), enc(listOf(listOf("i", fid(9)))), 1000))
+        val signer = FakeSigner(onEncrypt = { "Could not decrypt the message" })
+        val r = writer(w, MemStore(), signer).sync(listOf(Change(add = true, kind = "feed", id = fid(10), medium = "podcast")), mode = "private", userChose = true)
+        assertEquals(Status.NO_NIP44, r.status)
+        assertEquals(0, signer.signs)
+        assertEquals(0, w[A].published.size)
+    }
+
+    @Test fun `review signer - ciphertext of something else is never published`() = go {
+        val w = twoRelays()
+        hold(w, pubWith(range(1, 2), enc(listOf(listOf("i", fid(9)))), 1000))
+        val signer = FakeSigner(onEncrypt = { encrypt("[]") })
+        val r = writer(w, MemStore(), signer).sync(listOf(Change(add = true, kind = "feed", id = fid(10), medium = "podcast")), mode = "private", userChose = true)
+        assertEquals(Status.NO_NIP44, r.status)
+        assertEquals(0, w[A].published.size)
+    }
+
+    @Test fun `review signer - after a timeout nothing more is asked of the signer in that cycle`() = go {
+        val w = twoRelays()
+        hold(w, pubWith(range(1, 2), enc(listOf(listOf("i", fid(9)))), 1000))
+        val signer = FakeSigner(onDecrypt = { awaitCancellation() })
+        val r = writer(w, MemStore(), signer, signerTimeoutMs = 50).sync(listOf(removeFeed(fid(1))))
+        assertEquals(Status.SIGNER_TIMEOUT, r.status)
+        assertEquals(1, signer.decrypts)
+        assertEquals(0, signer.encrypts)
+        assertEquals(0, signer.signs)
+    }
+
+    @Test fun `review signer - the shape check`() {
+        assertFalse(FavoritesWriter.looksLikeNip44("Could not decrypt the message"))
+        assertFalse(FavoritesWriter.looksLikeNip44(""))
+        assertFalse(FavoritesWriter.looksLikeNip44(Base64.getEncoder().encodeToString(ByteArray(120) { 1 })))
+        assertFalse(FavoritesWriter.looksLikeNip44(Base64.getEncoder().encodeToString(byteArrayOf(2) + ByteArray(60))))
+        assertTrue(FavoritesWriter.looksLikeNip44(Base64.getEncoder().encodeToString(byteArrayOf(2) + ByteArray(98))))
     }
 
     private companion object {
