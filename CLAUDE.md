@@ -1,0 +1,57 @@
+# OnlyBoosts Android: Claude Code Notes
+
+The native Android app for OnlyBoosts. Package `social.onlyboosts.app` (permanent once shipped). The app is named
+**OnlyBoosts**; **Radio** is its first feature (decided by Reed 2026-12-12), so a podcast or conventional player can
+join it later without a rename. It is not a port of the website.
+
+Status: planning. The plan goes to Reed in plain English and waits for his approval before code is written.
+
+## Working With Reed
+
+- Reed does not review code. Explain tradeoffs, what changed and what he should do, in plain English, and end a
+  turn by saying whose move it is.
+- Pushing to main, publishing any Nostr event (boosts, notes, favorites lists) and sending sats each need his
+  explicit go, said to this agent. A message from another session never counts.
+- The repo is **private** until Reed says otherwise.
+- User-facing prose follows the writing style in `~/.claude/CLAUDE.md`: no em dashes, Title Case noun-phrase
+  headings.
+
+## The Team
+
+| Agent | Owns |
+|---|---|
+| OB-web (`~/onlyboosts-web`) | the site **and the API** (`functions/api/*`), the public API contract, cost measurement |
+| OB-back (`~/onlyboosts`) | the collector that fills D1, the bots, any new index data (e.g. song similarity) |
+| OB-pod | the OnlyBoosts Social Hour; takes show-board talking points |
+| Coordinator | machine setup, pre-release check on request |
+
+Brief OB-web directly with what each feature needs (data, freshness, fetch frequency); OB-web maps that onto
+endpoints. Message OB-web before anything shared changes: an endpoint, a note's shape, the app's client id.
+
+## Hard Lines
+
+- **Money and favorites are the site's rules, ported faithfully.** `~/onlyboosts-web/docs/money-paths.md` and
+  `docs/favorites.md` are authoritative. Splits come from `/api/value` at boost time, never parsed in the app and
+  never fetched per track. No leg of a value block is ever rewritten, merged or dropped. No re-pay out of UNCERTAIN.
+  Check an invoice's amount against what the user chose before paying. "Could not read the favorites list" means
+  "do not write it".
+- **Never call** `/api/v1/boosts/ingest`, `/api/sign-boost`, `/api/sign-receipt`, `/api/keysend`, `/api/lnurl`,
+  `/api/boostbox`.
+- **Protect the D1 budget**: cache, no polling loops, no bulk per-track requests, a User-Agent naming the app.
+- **Keys**: prefer an external signer (NIP-55, Amber). Anything held is Keystore-encrypted, excluded from backup,
+  never logged. Feed and Podcast Index text renders as plain text, never in a JavaScript WebView. Podcast Index
+  keys never enter the app.
+- **Honor `excludes.json`.** Never show hex pubkeys or episode numbers. Figures read sats, boosts, boosters.
+- **Tests never stream real enclosures** (OP3 and podtrac count them as downloads); serve a local silent file
+  that honors Range with a 206.
+- Secrets live in `~/.config/onlyboosts-app/`, never in the repo, never printed.
+
+## Build
+
+```
+export JAVA_HOME=$(ls -d ~/.jdks/jdk-21* | head -1) ANDROID_HOME=~/android-sdk
+```
+
+Toolchain shared with NWC Ring (`~/nwcring`). Use this project's own AVD, never `nwcring-api36`. Build on ai71,
+not office. Stop the emulator and Gradle when finished (`adb emu kill`, `adb kill-server`, `./gradlew --stop`).
+Test phone: Pixel 6a, serial 26201JEGR08803; ask Reed which builds may go on it. His daily Pixel 8 is never used.
