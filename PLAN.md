@@ -10,6 +10,7 @@ This document records the decisions Reed has made about the app and the plan for
 | 1a | The radio plays songs only: a live stream is left out, and anything over **20 minutes** is skipped once and never picked again, with the next song on the chart taking its place. Live-event recordings may get their own category later. | 2026-12-12 |
 | 1b | Three separate actions while a song plays: **Favorite**, **Don't Recommend**, **Boost**. Never "thumbs up" or "thumbs down", and boosting never favorites a song (or the reverse). | 2026-12-12 |
 | 1c | **For You**: from the first favorite, the radio mixes in music recommended from the listener's favorites (the site's `/api/v1/recommend`), leaning on it more than the chart as the list grows. The exact mix is to be proposed. | 2026-12-12 |
+| 1d | **Don't Recommend on a favorite** asks whether to remove it from Favorites as well. **Play Less Often expires** (a week, a month or forever were Reed's options); proposed: no question at tap, a month by default, changeable in the list. | 2026-12-12 |
 | 2 | Package name `social.onlyboosts.app`. It is permanent once the app ships. | 2026-12-12 |
 | 3 | The repository `ReedBTC/onlyboosts-app` is private until Reed says otherwise. | 2026-12-12 |
 | 4 | Debug builds may go on the Pixel 6a test phone. Reed's daily phone is never used. | 2026-12-12 |
