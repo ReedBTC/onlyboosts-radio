@@ -1,5 +1,29 @@
 package social.onlyboosts.app.ui
 
+import kotlin.math.roundToInt
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import coil3.toBitmap
+import coil3.request.allowHardware
+import coil3.request.SuccessResult
+import coil3.request.ImageRequest
+import coil3.SingletonImageLoader
+import androidx.palette.graphics.Palette
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
@@ -258,7 +282,27 @@ private fun NowPlayingScreen(
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
 ) {
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    val tint = rememberArtTint(np.artUrl)
+    val top by animateColorAsState(tint ?: NowPlayingBase, tween(600), label = "tint")
+    val density = LocalDensity.current
+    val dismissPx = with(density) { 160.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    val drag = remember { Animatable(0f) }
+    // Swipe down to close, the way every music app's full player closes.
+    val dragState = rememberDraggableState { delta -> scope.launch { drag.snapTo((drag.value + delta).coerceAtLeast(0f)) } }
+    MaterialTheme(colorScheme = NowPlayingColors, typography = MaterialTheme.typography) {
+    Surface(
+        Modifier.fillMaxSize()
+            .offset { IntOffset(0, drag.value.roundToInt()) }
+            .draggable(
+                dragState, Orientation.Vertical,
+                onDragStopped = { velocity ->
+                    if (drag.value > dismissPx || velocity > 2500f) onClose() else drag.animateTo(0f)
+                },
+            ),
+        color = NowPlayingBase,
+    ) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, NowPlayingBase))))
         Column(
             Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -322,6 +366,7 @@ private fun NowPlayingScreen(
             }
             Spacer(Modifier.height(32.dp))
         }
+    }
     }
 }
 
@@ -469,4 +514,35 @@ fun FavoriteCards(vm: AccountViewModel) {
             dismissButton = { TextButton(onClick = { vm.answerCard(false) }) { Text("Not Now") } },
         )
     }
+}
+
+private val NowPlayingBase = Color(0xFF0E1114)
+
+/** Now Playing is dark whatever the system theme, with the artwork's color behind it. */
+private val NowPlayingColors = darkColorScheme(
+    primary = Color(0xFF4CC9F5),
+    onPrimary = Color(0xFF00283A),
+    secondary = Color(0xFF8AD8F7),
+    background = NowPlayingBase,
+    surface = NowPlayingBase,
+    onBackground = Color(0xFFF2F5F7),
+    onSurface = Color(0xFFF2F5F7),
+    onSurfaceVariant = Color(0xFFB5BEC7),
+    surfaceVariant = Color(0xFF2A3138),
+)
+
+/** A dark color from the artwork, or null until it is known. */
+@Composable
+private fun rememberArtTint(url: String?): Color? {
+    val context = LocalContext.current
+    var color by remember(url) { mutableStateOf<Color?>(null) }
+    LaunchedEffect(url) {
+        if (url == null) return@LaunchedEffect
+        val request = ImageRequest.Builder(context).data(url).size(128).allowHardware(false).build()
+        val bitmap = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap() ?: return@LaunchedEffect
+        val palette = withContext(Dispatchers.Default) { Palette.from(bitmap).generate() }
+        val swatch = palette.darkVibrantSwatch ?: palette.vibrantSwatch ?: palette.darkMutedSwatch ?: palette.dominantSwatch
+        color = swatch?.let { lerp(Color(it.rgb), NowPlayingBase, 0.45f) }
+    }
+    return color
 }

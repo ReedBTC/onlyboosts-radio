@@ -80,6 +80,7 @@ dependencies {
     implementation(libs.media3.exoplayer.hls) // a few chart entries are live-event streams
     implementation(libs.media3.session)
     implementation(libs.coil.compose)
+    implementation(libs.androidx.palette)
     implementation(libs.coil.network.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
