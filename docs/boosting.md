@@ -1,0 +1,54 @@
+# Boosting (Stage 4)
+
+Planned 2026-12-12; awaiting Reed's approval. `~/onlyboosts-web/docs/money-paths.md` is the authority; this file
+records what OB-web settled for the app on 2026-12-12.
+
+## The Value Call
+
+`GET /api/value?podcastGuid=<feed guid>&feedUrl=<feed url>&guid=<item guid>`, once per boost, never per play. Not
+`song=` (that is a song inside an episode's time split and needs `at=`). Answer: `{ level, source, value: { model,
+recipients } }` or `{ value: null }` when nothing is payable. Cached 600 s at the edge.
+
+## The Note
+
+Match `buildExternalNoteTemplate` (`login-widget/src/lib/externalBoostagram.js`, main). Tags, in order:
+
+- `t boost`, `t podcast`, `t boostagram`, `t value4value`
+- `client <app name>`
+- `i podcast:guid:<feed guid>`, `k podcast:guid`
+- `i podcast:item:guid:<item guid>`, `k podcast:item:guid`
+- `amount <msats>`, the figure `resolveNoteFigure` returns and nothing else
+
+No second song pair, no `r`, no `q` (no summary receipt), no `p` beyond mentions. Body: banner URL; `⚡Just boosted N
+sats 📱 via <app name>`; `⚠️ x of y splits paid` only under the 90% floor; `💬 "<message>"` if any; blank line;
+`🎙️ <feed title> • <track title>`. The site's ingest and sign-boost validators pin the site's own client and will
+refuse this note, correctly.
+
+## Client Id
+
+The collector slugifies the NIP-89 `client` tag (`"OnlyBoosts Radio"` → `onlyboosts-radio`); nothing must be
+registered. A display label needs Reed's OK on the name, then OB-web briefs OB-back (`clients.py` DISPLAY_NAMES,
+`client-label.js`, `APP_CLIENTS` in `year-charts.js`). Not aliased to `onlyboosts`.
+
+## Keysend Upgrade
+
+The app may read `/.well-known/keysend/<name>` and `/.well-known/lnurlp/<name>` directly. Port `keysendLookup.js`
+exactly: strict pubkey, routing pair whole or not at all, `LNURL_ONLY_DOMAINS = ['fountain.fm']` exact-or-parent,
+the wallet asked first, a clean decline falls back to the invoice, the invoice amount checked before paying.
+
+## What The App Does Not Have
+
+- No BoostBox (tier two lost); never call tardbox or `/api/boostbox`.
+- No summary receipt, so Fountain shows no figure.
+- No site-signed note: **v1 notes are for a signed-in member only**.
+- No edge ingest: boosts appear on the collector's cadence, about two minutes.
+
+## Boost Amounts
+
+Read-only in v1: `boostAmounts` from `onlyboosts:settings`, cleaned per the contract, else the defaults
+[100, 333, 420, 2100, 3333, 6969]. Do not write the settings event until OB-web says `boost-amounts` is on main.
+
+## Boosted Songs In The Pool
+
+`GET /api/v1/boosts?booster=<pubkey>&since=<last fetch>&limit=200`, paging on `next_cursor`, at most once a day per
+member. Keep only items whose feeds are known music. Joining the pool is Reed's call.
