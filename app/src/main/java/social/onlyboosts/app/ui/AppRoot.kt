@@ -343,12 +343,6 @@ private fun NowPlayingScreen(
                 Text(np.album, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(8.dp))
-            // A fixed slot for messages, so one appearing never moves anything else.
-            Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.Center) {
-                favorite.message?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
             figuresLine(np)?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
             }
@@ -372,7 +366,13 @@ private fun NowPlayingScreen(
                     Icon(Icons.Filled.SkipNext, contentDescription = "Skip", modifier = Modifier.size(36.dp))
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(8.dp))
+            // A fixed slot for messages, right above the buttons that make them, so one appearing never moves anything else.
+            Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.Center) {
+                favorite.message?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
             actions()
             Spacer(Modifier.height(16.dp))
         }
