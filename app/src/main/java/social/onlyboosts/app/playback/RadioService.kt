@@ -39,6 +39,7 @@ import social.onlyboosts.app.MainActivity
 import social.onlyboosts.app.R
 import social.onlyboosts.app.data.ChartRepository
 import social.onlyboosts.app.data.Song
+import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.radio.Shuffler
 import social.onlyboosts.app.radio.SongPool
 
@@ -66,6 +67,10 @@ class RadioService : MediaLibraryService() {
     private lateinit var lastPlayed: LastPlayed
     private val shuffler = Shuffler()
     private var pool: List<Song> = emptyList()
+
+    /** What is playing: the radio (chart plus favorites) or the member's favorites alone. */
+    enum class Mode { RADIO, FAVORITES }
+    private var mode = Mode.RADIO
     private var appending = false
     private var networkRetryDelayMs = NETWORK_RETRY_START_MS
 
@@ -129,9 +134,10 @@ class RadioService : MediaLibraryService() {
      * song played is still in the pool, it comes first, at the point where it stopped.
      */
     private suspend fun freshStart(resume: Boolean): Pair<MediaSession.MediaItemsWithStartPosition?, String?> {
-        val result = chart.chart()
-        if (result is ChartRepository.Result.Failed) return null to result.reason
-        pool = SongPool.build((result as ChartRepository.Result.Ok).songs)
+        when (val built = buildPool()) {
+            null -> {}
+            else -> return null to built
+        }
         val pass = shuffler.nextPass(pool, unavailable = unavailable.current()).toMutableList()
         if (pass.isEmpty()) return null to "There's nothing to play right now. Try again later."
         var startPosition = 0L
@@ -147,13 +153,30 @@ class RadioService : MediaLibraryService() {
         return MediaSession.MediaItemsWithStartPosition(pass.map { it.toMediaItem() }, 0, startPosition) to null
     }
 
-    /** Starts the radio, or resumes it if it is only paused. Returns null on success. */
-    private suspend fun startRadio(): String? {
-        if (player.mediaItemCount > 0) {
+    /** Rebuilds [pool] for the current [mode]. Returns a reason when there is nothing to build it from. */
+    private suspend fun buildPool(): String? {
+        val favorites = FavoritesRepository.savedSongs(this)
+        if (mode == Mode.FAVORITES) {
+            pool = favorites
+            return if (pool.isEmpty()) "No favorite songs to play yet." else null
+        }
+        val result = chart.chart()
+        if (result is ChartRepository.Result.Failed) {
+            pool = favorites
+            return if (pool.isEmpty()) result.reason else null
+        }
+        pool = SongPool.build((result as ChartRepository.Result.Ok).songs, favorites)
+        return null
+    }
+
+    /** Starts [newMode], or resumes it if it is only paused. Returns null on success. */
+    private suspend fun start(newMode: Mode): String? {
+        if (player.mediaItemCount > 0 && newMode == mode) {
             if (player.playbackState == Player.STATE_IDLE) player.prepare()
             player.play()
             return null
         }
+        mode = newMode
         val (start, failure) = freshStart(resume = false)
         if (start == null) return failure
         player.setMediaItems(start.mediaItems, start.startIndex, start.startPositionMs)
@@ -169,8 +192,8 @@ class RadioService : MediaLibraryService() {
         appending = true
         scope.launch {
             try {
-                // The chart may have been refreshed; rebuild the pool from the latest copy.
-                (chart.chart() as? ChartRepository.Result.Ok)?.let { pool = SongPool.build(it.songs) }
+                // The chart or the favorites may have changed; rebuild the pool from the latest copies.
+                buildPool()
                 val last = player.getMediaItemAt(player.mediaItemCount - 1).mediaId
                 val pass = shuffler.nextPass(pool, unavailable = unavailable.current(), lastPlayedId = last)
                 player.addMediaItems(pass.map { it.toMediaItem() })
@@ -273,6 +296,7 @@ class RadioService : MediaLibraryService() {
         ): MediaSession.ConnectionResult {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                 .add(SessionCommand(COMMAND_START_RADIO, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_START_FAVORITES, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(commands)
@@ -285,11 +309,13 @@ class RadioService : MediaLibraryService() {
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> = scope.future {
-            if (customCommand.customAction != COMMAND_START_RADIO) {
-                return@future SessionResult(SessionError.ERROR_NOT_SUPPORTED)
+            val wanted = when (customCommand.customAction) {
+                COMMAND_START_RADIO -> Mode.RADIO
+                COMMAND_START_FAVORITES -> Mode.FAVORITES
+                else -> return@future SessionResult(SessionError.ERROR_NOT_SUPPORTED)
             }
             val failure = try {
-                startRadio()
+                start(wanted)
             } catch (e: Exception) {
                 "Something went wrong starting the radio. Try again."
             }
@@ -336,6 +362,7 @@ class RadioService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            mode = Mode.RADIO
             freshStart(resume = false).first ?: throw IllegalStateException("Radio unavailable")
         }
 
@@ -352,6 +379,7 @@ class RadioService : MediaLibraryService() {
 
     companion object {
         const val COMMAND_START_RADIO = "social.onlyboosts.app.START_RADIO"
+        const val COMMAND_START_FAVORITES = "social.onlyboosts.app.START_FAVORITES"
         const val EXTRA_FAILURE = "failure"
         const val EXTRA_SATS = "sats"
         const val EXTRA_BOOSTS = "boosts"
@@ -381,10 +409,10 @@ private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
             .setIsPlayable(true)
             .setExtras(
                 Bundle().apply {
-                    putLong(RadioService.EXTRA_SATS, sats)
-                    putInt(RadioService.EXTRA_BOOSTS, boosts)
-                    putInt(RadioService.EXTRA_BOOSTERS, boosters)
-                    putInt(RadioService.EXTRA_RANK, rank)
+                    sats?.let { putLong(RadioService.EXTRA_SATS, it) }
+                    boosts?.let { putInt(RadioService.EXTRA_BOOSTS, it) }
+                    boosters?.let { putInt(RadioService.EXTRA_BOOSTERS, it) }
+                    rank?.let { putInt(RadioService.EXTRA_RANK, it) }
                 },
             )
             .build(),

@@ -1,0 +1,231 @@
+package social.onlyboosts.app.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import social.onlyboosts.app.favorites.FavoritesRepository
+import social.onlyboosts.app.nostr.AmberSigner
+
+@Composable
+fun AccountScreen(vm: AccountViewModel) {
+    val account by vm.account.collectAsStateWithLifecycle()
+    val profile by vm.profile.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == Activity.RESULT_OK) vm.onLoginResult(r.data)
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        val acct = account
+        if (acct == null) {
+            Icon(Icons.Outlined.Person, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.secondary)
+            Spacer(Modifier.height(16.dp))
+            Text("Log In With Nostr", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Your favorites come with you from OnlyBoosts and the other apps that share them. " +
+                    "The app logs in through Amber, which keeps your key; the app never sees it.",
+                textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(24.dp))
+            if (vm.signers().isNotEmpty()) {
+                Button(onClick = { login.launch(vm.loginIntent()) }) { Text("Log In With Amber") }
+            } else {
+                Button(onClick = {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AmberSigner.GET_AMBER_URL)))
+                }) { Text("Get Amber") }
+                Spacer(Modifier.height(8.dp))
+                Text("Install Amber, add your key to it, then come back here.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            message?.let { Spacer(Modifier.height(12.dp)); Text(it, color = MaterialTheme.colorScheme.error) }
+        } else {
+            Box(Modifier.size(96.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Person, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.secondary)
+                profile?.picture?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(profile?.name ?: "Logged in", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(acct.npub.take(16) + "…" + acct.npub.takeLast(8), fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(24.dp))
+            OutlinedButton(onClick = vm::logOut) { Text("Log Out") }
+        }
+    }
+}
+
+@Composable
+fun FavoritesScreen(vm: AccountViewModel, onPlay: () -> Unit, onGoToAccount: () -> Unit) {
+    val state by vm.favorites.collectAsStateWithLifecycle()
+    val decrypt = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == Activity.RESULT_OK) vm.onDecryptResult(r.data)
+    }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        when (val s = state) {
+            FavoritesState.LoggedOut -> Centered {
+                Icon(Icons.Outlined.FavoriteBorder, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.secondary)
+                Spacer(Modifier.height(16.dp))
+                Text("Favorites", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text("Log in to see the songs, albums and artists you've favorited.", textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = onGoToAccount) { Text("Log In") }
+            }
+            FavoritesState.Loading -> Centered {
+                CircularProgressIndicator()
+                Spacer(Modifier.height(16.dp))
+                Text("Reading your favorites from the relays", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            is FavoritesState.Failed -> Centered {
+                Text(s.message, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { vm.refreshFavorites() }) { Text("Try Again") }
+            }
+            is FavoritesState.Loaded -> FavoritesList(
+                s.snapshot,
+                onShuffle = onPlay,
+                onRefresh = { vm.refreshFavorites() },
+                onUnlock = { s.snapshot.lockedCiphertext?.let { ct -> vm.decryptIntent(ct)?.let { decrypt.launch(it) } } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FavoritesList(
+    snap: FavoritesRepository.Snapshot,
+    onShuffle: () -> Unit,
+    onRefresh: () -> Unit,
+    onUnlock: () -> Unit,
+) {
+    LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Favorites", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = onRefresh) { Text("Refresh") }
+            }
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = onShuffle, enabled = snap.playable.isNotEmpty()) {
+                Icon(Icons.Filled.Shuffle, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (snap.playable.isEmpty()) "Nothing to Play Yet" else "Shuffle ${snap.playable.size} Songs")
+            }
+            if (!snap.trusted) {
+                Spacer(Modifier.height(12.dp))
+                Note("Not enough relays answered, so this may not be your newest list. Refresh to read it again.")
+            }
+            if (snap.lockedCiphertext != null) {
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Lock, null, tint = MaterialTheme.colorScheme.secondary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Part of your list is private.", modifier = Modifier.weight(1f))
+                    TextButton(onClick = onUnlock) { Text("Open With Amber") }
+                }
+            }
+            if (!snap.found && snap.trusted) {
+                Spacer(Modifier.height(24.dp))
+                Note("You haven't favorited anything yet. Favorites you add on OnlyBoosts or another app that shares them will show up here.")
+            }
+        }
+        section("Songs", snap.songs)
+        section("Albums", snap.albums)
+        section("Artists", snap.artists)
+        if (snap.otherCount > 0) {
+            item {
+                Spacer(Modifier.height(16.dp))
+                Note("${snap.otherCount} podcast ${if (snap.otherCount == 1) "favorite stays" else "favorites stay"} on your list; this app shows music only.")
+            }
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.section(title: String, rows: List<FavoritesRepository.Row>) {
+    if (rows.isEmpty()) return
+    item {
+        Spacer(Modifier.height(20.dp))
+        Text("$title (${rows.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+    }
+    items(rows, key = { title + it.key }) { row ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.secondaryContainer)) {
+                row.image?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                row.subtitle?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun Centered(content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) { content() }
+}

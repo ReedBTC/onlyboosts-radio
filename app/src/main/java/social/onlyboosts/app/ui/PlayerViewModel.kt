@@ -70,14 +70,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun playRadio() {
-        val c = controller ?: run { startWhenConnected = true; return }
-        startWhenConnected = false
+    fun playRadio() = start(RadioService.COMMAND_START_RADIO)
+
+    fun playFavorites() = start(RadioService.COMMAND_START_FAVORITES)
+
+    private fun start(command: String) {
+        val c = controller ?: run { if (command == RadioService.COMMAND_START_RADIO) startWhenConnected = true; return }
+        if (command == RadioService.COMMAND_START_RADIO) startWhenConnected = false
         if (_ui.value.starting) return
         _ui.update { it.copy(starting = true, message = null) }
         viewModelScope.launch {
             val result = runCatching {
-                c.sendCustomCommand(SessionCommand(RadioService.COMMAND_START_RADIO, Bundle.EMPTY), Bundle.EMPTY).await()
+                c.sendCustomCommand(SessionCommand(command, Bundle.EMPTY), Bundle.EMPTY).await()
             }
             val session = result.getOrNull()
             val failure = when {
@@ -120,10 +124,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 artist = m.artist?.toString().orEmpty(),
                 album = m.albumTitle?.toString().orEmpty(),
                 artUrl = m.artworkUri?.toString(),
-                sats = extras?.getLong(RadioService.EXTRA_SATS),
-                boosts = extras?.getInt(RadioService.EXTRA_BOOSTS),
-                boosters = extras?.getInt(RadioService.EXTRA_BOOSTERS),
-                rank = extras?.getInt(RadioService.EXTRA_RANK)?.takeIf { r -> r > 0 },
+                sats = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_SATS) }?.getLong(RadioService.EXTRA_SATS),
+                boosts = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_BOOSTS) }?.getInt(RadioService.EXTRA_BOOSTS),
+                boosters = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_BOOSTERS) }?.getInt(RadioService.EXTRA_BOOSTERS),
+                rank = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_RANK) }?.getInt(RadioService.EXTRA_RANK)?.takeIf { r -> r > 0 },
             )
         }
         _ui.update {

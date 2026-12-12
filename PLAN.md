@@ -113,4 +113,12 @@ The first real publish from the app waits for Reed's go. The design is reviewed 
 ### Stage 2 In Two Steps
 
 1. **Read only**: log in, the Favorites tab, Shuffle Favorites, favorites in the radio. Nothing is published.
-2. **Writing**: the heart and removing favorites, after OB-web's review and Reed's go.
+2. **Writing**: the heart and removing favorites, built to `docs/favorites-writer.md` (OB-web's review). Tested on a
+   throwaway npub first. **The Coordinator reviews all of it before Reed uses it with his own key** (Reed,
+   2026-12-12). It includes the minimum way out of a refusal, Keep N and Not now.
+
+### Later: Recovering A List
+
+Reed (2026-12-12): the website's tools for recovering a favorites list that went wrong elsewhere come to the app
+too, as their own phase, so the app can never be the thing that leaves a member stuck: the shrink card's entry-by-
+entry comparison, Put back, and the download of an earlier version.

@@ -16,10 +16,11 @@ data class Song(
     val album: String,
     val artUrl: String?,
     val audioUrl: String,
-    val sats: Long,
-    val boosts: Int,
-    val boosters: Int,
-    val rank: Int,
+    /** The index's figures; null for a song the index has no figures for (a favorite it hasn't seen boosted). */
+    val sats: Long? = null,
+    val boosts: Int? = null,
+    val boosters: Int? = null,
+    val rank: Int? = null,
 ) {
     val id: String get() = idOf(albumGuid, itemGuid)
 

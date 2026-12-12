@@ -85,5 +85,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.guava)
 
+    implementation(libs.okhttp)
+    implementation(libs.secp256k1.android)
+
     testImplementation(libs.junit)
+    testImplementation(libs.secp256k1.jvm)
 }

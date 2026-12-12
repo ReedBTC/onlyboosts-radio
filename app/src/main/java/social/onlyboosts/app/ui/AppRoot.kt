@@ -79,7 +79,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 
 @OptIn(UnstableApi::class)
 @Composable
-fun AppRoot(vm: PlayerViewModel = viewModel()) {
+fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = viewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Radio) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
@@ -107,15 +107,13 @@ fun AppRoot(vm: PlayerViewModel = viewModel()) {
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when (tab) {
                     Tab.Radio -> RadioScreen(ui, onPlay = { if (ui.nowPlaying == null) vm.playRadio() else nowPlayingOpen = true })
-                    Tab.Favorites -> Placeholder(
-                        Icons.Outlined.FavoriteBorder, "Favorites",
-                        "Your favorite songs, albums and artists will be here once you can log in with Nostr. You'll be able to edit them and shuffle them.",
+                    Tab.Favorites -> FavoritesScreen(
+                        accountVm,
+                        onPlay = { vm.playFavorites(); nowPlayingOpen = true },
+                        onGoToAccount = { tab = Tab.Account },
                     )
                     Tab.Playlists -> Placeholder(Icons.AutoMirrored.Outlined.QueueMusic, "Playlists", "Coming soon.")
-                    Tab.Account -> Placeholder(
-                        Icons.Outlined.Person, "Account",
-                        "Logging in with Nostr comes next. Your settings and your Don't Recommend list will live here.",
-                    )
+                    Tab.Account -> AccountScreen(accountVm)
                 }
             }
         }

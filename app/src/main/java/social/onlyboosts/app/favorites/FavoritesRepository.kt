@@ -1,0 +1,208 @@
+package social.onlyboosts.app.favorites
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.putJsonArray
+import social.onlyboosts.app.data.ChartRepository
+import social.onlyboosts.app.data.FeedReader
+import social.onlyboosts.app.data.Song
+import social.onlyboosts.app.nostr.RelayReader
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Reads the member's favorites, names them, and finds the songs they hold. Read only: nothing here publishes.
+ */
+class FavoritesRepository(private val context: Context) {
+    private val json = Json { ignoreUnknownKeys = true }
+    private val feeds = FeedReader(context)
+
+    data class Row(val key: String, val title: String, val subtitle: String?, val image: String?)
+
+    data class Snapshot(
+        /** False when too few relays answered: what is shown may be stale, and nothing would ever be written on it. */
+        val trusted: Boolean,
+        val found: Boolean,
+        val songs: List<Row>,
+        val albums: List<Row>,
+        val artists: List<Row>,
+        /** Podcast-side favorites: kept on the list, not shown in a music app. */
+        val otherCount: Int,
+        /** The private part this phone has not opened yet (the member can open it with the signer). */
+        val lockedCiphertext: String?,
+        /** Everything playable: favorite songs plus every song of each favorite album. */
+        val playable: List<Song>,
+    )
+
+    @Serializable
+    private data class ResolveRow(
+        val title: String? = null,
+        val image: String? = null,
+        val artwork: String? = null,
+        val medium: String? = null,
+        val feed: String? = null,
+    )
+
+    @Serializable
+    private data class ResolveAnswer(
+        val feeds: Map<String, ResolveRow> = emptyMap(),
+        val items: Map<String, ResolveRow> = emptyMap(),
+        val publishers: Map<String, ResolveRow> = emptyMap(),
+    )
+
+    /**
+     * [decryptInBackground] opens a private half without a prompt, or returns null. [privatePlaintext], when given,
+     * is a private half the member already opened on screen.
+     */
+    suspend fun load(
+        pubkey: String,
+        decryptInBackground: suspend (String) -> String?,
+        privatePlaintext: String? = null,
+    ): Snapshot = coroutineScope {
+        val writeRelays = RelayReader.writeRelays(pubkey)
+        val read = RelayReader.readNewest(pubkey, 10333, extraRelays = writeRelays, waitWhenEmpty = true)
+        val ev = read.event
+        var list = ev?.let { FavoritesList.fromTags(it.tags) } ?: FavoritesList.EMPTY
+        var locked: String? = null
+        if (ev != null && ev.content.isNotBlank()) {
+            val plain = privatePlaintext ?: decryptInBackground(ev.content)
+            val priv = plain?.let { FavoritesList.fromPrivatePlaintext(it) }
+            if (priv != null) list += priv else locked = ev.content
+        }
+
+        val names = resolve(list)
+        fun medium(row: ResolveRow?, hint: String?) = row?.medium ?: hint
+        val musicFeeds = list.feeds.filter { medium(names.feeds[it.feedGuid], it.mediumHint) == "music" }
+        val musicItems = list.items.filter { medium(names.items["${it.feedGuid}|${it.itemGuid}"], it.mediumHint) == "music" }
+        val other = list.size - musicFeeds.size - musicItems.size - list.publishers.size
+
+        // Audio comes from each feed's own RSS: one fetch per feed, four at a time.
+        val feedUrls = (musicFeeds.map { it.feedGuid to names.feeds[it.feedGuid]?.feed } +
+            musicItems.map { it.feedGuid to (names.items["${it.feedGuid}|${it.itemGuid}"]?.feed ?: names.feeds[it.feedGuid]?.feed) })
+            .filter { it.second != null }.distinctBy { it.first }
+        val gate = Semaphore(4)
+        val rss = feedUrls.map { (guid, url) -> async { guid to gate.withPermit { feeds.read(url!!) } } }
+            .awaitAll().toMap()
+
+        fun songOf(feedGuid: String, item: FeedReader.Item, feed: FeedReader.Feed) = Song(
+            itemGuid = item.guid, albumGuid = feedGuid, title = item.title, artist = feed.author,
+            album = feed.title, artUrl = item.image ?: feed.image, audioUrl = item.audioUrl,
+        )
+
+        val playable = buildList {
+            for (it in musicItems) {
+                val feed = rss[it.feedGuid] ?: continue
+                feed.items.firstOrNull { i -> i.guid == it.itemGuid }?.let { i -> add(songOf(it.feedGuid, i, feed)) }
+            }
+            for (f in musicFeeds) {
+                val feed = rss[f.feedGuid] ?: continue
+                feed.items.forEach { i -> add(songOf(f.feedGuid, i, feed)) }
+            }
+        }.distinctBy { it.id }
+        saveForRadio(playable)
+
+        Snapshot(
+            trusted = read.trusted,
+            found = ev != null,
+            songs = musicItems.map {
+                val row = names.items["${it.feedGuid}|${it.itemGuid}"]
+                val feed = rss[it.feedGuid]
+                Row("${it.feedGuid}|${it.itemGuid}", row?.title ?: feed?.items?.firstOrNull { i -> i.guid == it.itemGuid }?.title ?: "Unknown song",
+                    feed?.author?.takeIf { a -> a.isNotBlank() } ?: feed?.title, row?.artwork ?: row?.image ?: feed?.image)
+            },
+            albums = musicFeeds.map {
+                val row = names.feeds[it.feedGuid]
+                val feed = rss[it.feedGuid]
+                Row(it.feedGuid, row?.title ?: feed?.title ?: "Unknown album", feed?.author?.takeIf { a -> a.isNotBlank() },
+                    row?.artwork ?: row?.image ?: feed?.image)
+            },
+            artists = list.publishers.map {
+                val row = names.publishers[it.publisherGuid]
+                Row(it.publisherGuid, row?.title ?: "Unknown artist", null, row?.artwork ?: row?.image)
+            },
+            otherCount = other.coerceAtLeast(0),
+            lockedCiphertext = locked,
+            playable = playable,
+        )
+    }
+
+    /** POST /api/v1/favorites/resolve, chunked to its caps (500 feeds, 500 items, 100 publishers). */
+    private suspend fun resolve(list: FavoritesList): ResolveAnswer = withContext(Dispatchers.IO) {
+        val feedsOut = mutableMapOf<String, ResolveRow>()
+        val itemsOut = mutableMapOf<String, ResolveRow>()
+        val pubsOut = mutableMapOf<String, ResolveRow>()
+        val feedChunks = list.feeds.map { it.feedGuid }.chunked(500)
+        val itemChunks = list.items.chunked(500)
+        val pubChunks = list.publishers.map { it.publisherGuid }.chunked(100)
+        val rounds = maxOf(feedChunks.size, itemChunks.size, pubChunks.size)
+        for (i in 0 until rounds) {
+            val body = buildJsonObject {
+                putJsonArray("feeds") { feedChunks.getOrNull(i)?.forEach { add(it) } }
+                putJsonArray("items") { itemChunks.getOrNull(i)?.forEach { addJsonArray { add(it.feedGuid); add(it.itemGuid) } } }
+                putJsonArray("publishers") { pubChunks.getOrNull(i)?.forEach { add(it) } }
+            }.toString()
+            val answer = try { post(RESOLVE_URL, body) } catch (e: Exception) { null } ?: continue
+            val a = try { json.decodeFromString<ResolveAnswer>(answer) } catch (e: Exception) { continue }
+            feedsOut += a.feeds; itemsOut += a.items; pubsOut += a.publishers
+        }
+        ResolveAnswer(feedsOut, itemsOut, pubsOut)
+    }
+
+    private fun post(url: String, body: String): String? {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 30_000
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("User-Agent", ChartRepository.USER_AGENT)
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            return if (conn.responseCode == 200) conn.inputStream.bufferedReader().use { it.readText() } else null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun saveForRadio(songs: List<Song>) {
+        val file = File(context.filesDir, FAVORITE_SONGS_FILE)
+        val tmp = File(file.path + ".tmp")
+        tmp.writeText(json.encodeToString(ListSerializer(Song.serializer()), songs))
+        tmp.renameTo(file)
+    }
+
+    companion object {
+        const val RESOLVE_URL = "https://onlyboosts.social/api/v1/favorites/resolve"
+        const val FAVORITE_SONGS_FILE = "favorite-songs.json"
+
+        /** The favorite songs the last read found, for the radio's pool. Empty when logged out or never read. */
+        fun savedSongs(context: Context): List<Song> = try {
+            Json { ignoreUnknownKeys = true }.decodeFromString(
+                ListSerializer(Song.serializer()),
+                File(context.filesDir, FAVORITE_SONGS_FILE).readText(),
+            )
+        } catch (e: Exception) {
+            emptyList()
+        }
+
+        fun clearSaved(context: Context) {
+            File(context.filesDir, FAVORITE_SONGS_FILE).delete()
+        }
+    }
+}
