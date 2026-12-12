@@ -127,12 +127,15 @@ its branch `boost-amounts` (`assets/js/account-settings.js`, `scripts/test-accou
 
 - **Top-level keys allowed:** theme, favoritesMode, updatedAt, boostAmounts, web, app. Any other key makes the site
   refuse the whole event. App-only settings go under `app`, which the site carries untouched.
-- **Size and content:** plaintext 8 KB or less; never a `nostr+walletconnect` or `nsec1` string, nor anything
-  secret.
-- **boostAmounts:** 1 to 4 distinct ascending whole numbers, 21 to 5,000,000. A list with any invalid value is
+- **Size and content:** plaintext 8 KB or less. **No secret of any kind** in `app` or `web` (or anywhere): no
+  private key in any form, no Cashu token, no seed words, no wallet connection string. The site passes `app` and
+  `web` whole and any page script can read them; its `nostr+walletconnect`/`nsec1` check is only a backstop.
+- **boostAmounts:** 1 to 12 distinct ascending whole numbers (the site's gate lets up to 16 through and keeps 12), 21 to 5,000,000. A list with any invalid value is
   ignored whole, and the defaults [420, 2100, 3333, 6969] apply.
 - **Reading and carrying:** read with waitWhenEmpty before writing; never write over a copy that could not be read
   or opened; carry unknown keys.
 - **Merging:** the device that changed a key wins, key by key, never the whole object.
 - **Timestamps:** updatedAt = max(now, newest updatedAt + 1); created_at likewise.
 - **Signing:** only a press writes, never opening the app.
+- **Before signing any of the three events** (favorites, a private list, settings): the content must pass the NIP-44
+  v2 shape check (`FavoritesWriter.looksLikeNip44`, matching the site's isNip44Payload).

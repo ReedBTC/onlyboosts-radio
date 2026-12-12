@@ -637,12 +637,18 @@ class FavoritesWriter(val deps: Deps) {
 
         fun forgetOpenedHalves() = synchronized(opened) { opened.clear() }
 
-        /** A NIP-44 v2 payload by its shape: base64, version byte 2, at least 99 bytes (nonce, padded text, MAC). */
+        /**
+         * A NIP-44 v2 payload by its shape, as the site's isNip44Payload (favorites-sync.js, boost-amounts): standard
+         * padded base64, at least 132 characters (99 bytes: version, nonce, padded text, MAC), version byte 2.
+         */
         fun looksLikeNip44(payload: String): Boolean {
-            if (payload.isEmpty() || payload.startsWith("#")) return false
+            if (payload.length < 132 || payload.length % 4 != 0) return false
+            if (!NIP44_SHAPE.matches(payload)) return false
             val bytes = try { java.util.Base64.getDecoder().decode(payload) } catch (e: IllegalArgumentException) { return false }
             return bytes.size >= 99 && bytes[0] == 2.toByte()
         }
+
+        private val NIP44_SHAPE = Regex("^[A-Za-z0-9+/]+={0,2}$")
 
         /**
          * [ciphertext] is NIP-44 and, where the signer opens it without a prompt, opens back to [plaintext].
