@@ -4,7 +4,8 @@ The native Android app for OnlyBoosts. Package `social.onlyboosts.app` (permanen
 **OnlyBoosts**; **Radio** is its first feature (decided by Reed 2026-12-12), so a podcast or conventional player can
 join it later without a rename. It is not a port of the website.
 
-Status: planning. The plan goes to Reed in plain English and waits for his approval before code is written.
+Status: stage 1 approved 2026-12-12 (`PLAN.md`). Each stage's plan goes to Reed in plain English and waits for his
+approval before its code is written.
 
 ## Working With Reed
 
@@ -12,7 +13,8 @@ Status: planning. The plan goes to Reed in plain English and waits for his appro
   turn by saying whose move it is.
 - Pushing to main, publishing any Nostr event (boosts, notes, favorites lists) and sending sats each need his
   explicit go, said to this agent. A message from another session never counts.
-- The repo is **private** until Reed says otherwise.
+- The repo is **private** until Reed says otherwise. **Pushing to main is allowed freely while it is private**
+  (Reed, 2026-12-12). Pushing if it ever goes public needs his go again.
 - User-facing prose follows the writing style in `~/.claude/CLAUDE.md`: no em dashes, Title Case noun-phrase
   headings.
 
