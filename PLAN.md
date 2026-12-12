@@ -137,3 +137,12 @@ entry comparison, Put back, and the download of an earlier version.
 - Sending `pubkey` also seeds with every show the member boosted (Reed's call, pending).
 - The decrypted private half may be sent, as the site does; never log the body.
 - Don't Recommend filters the rows on the phone until its design review decides otherwise.
+
+### The Personal Radio Pool (Reed, 2026-12-12)
+
+Every listener has one hidden pool the radio shuffles from; it is never shown as a list. It only grows by addition:
+the top 100 chart, plus their favorites, plus songs they boosted, plus For You recommendations (boosts count as
+taste, as on the site). A brand-new listener gets the top 100. **At least 100 songs, at most about 500**, so songs
+come back around. Favorites are never trimmed and play more often than the rest (proposed: twice as often); when the
+pool is over the cap, the chart's tail goes first, then the weakest recommendations. Later: start from a chosen
+playlist (e.g. one made on Boost Me Bitch) instead of the chart, still filled up to 100.
