@@ -125,3 +125,15 @@ The first real publish from the app waits for Reed's go. The design is reviewed 
 Reed (2026-12-12): the website's tools for recovering a favorites list that went wrong elsewhere come to the app
 too, as their own phase, so the app can never be the thing that leaves a member stuck: the shrink card's entry-by-
 entry comparison, Put back, and the download of an earlier version.
+
+### For You: Notes From OB-web (2026-12-12)
+
+- `POST /api/v1/recommend` with `limit: 50`; use the `music` list only. Seeds: every music favorite's album guid
+  (a favorited song seeds its album). Call on login, at most once per 10 minutes after a favorite changes, otherwise
+  daily; cache 24 h; never per track. Roughly 5 to 10 thousand D1 rows per call.
+- Feed URLs for recommended albums: one `POST /api/v1/favorites/resolve` per refresh (`feeds`, cap 500).
+- One seed returns at most 20 albums, and an album with fewer than three boosters returns none, so the chart fills in
+  when `music` is empty.
+- Sending `pubkey` also seeds with every show the member boosted (Reed's call, pending).
+- The decrypted private half may be sent, as the site does; never log the body.
+- Don't Recommend filters the rows on the phone until its design review decides otherwise.
