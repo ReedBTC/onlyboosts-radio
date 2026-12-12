@@ -1,0 +1,193 @@
+package social.onlyboosts.app.boost
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * Every pure boost rule, against vectors the website's SHIPPED JavaScript produced
+ * (`tools/boost-vectors/gen.mjs` over `~/onlyboosts-web` main). The site is the authority on money, so a
+ * difference here is the port's bug.
+ */
+class BoostRulesTest {
+    private val v: JsonObject = Json.parseToJsonElement(
+        javaClass.classLoader!!.getResource("boost-vectors.json")!!.readText(),
+    ).jsonObject
+
+    private fun arr(k: String) = v[k]!!.jsonArray.map { it.jsonObject }
+    private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
+    private fun JsonObject.s(k: String) = this[k].str() ?: ""
+
+    @Test fun distributeMatchesTheSite() {
+        for (c in arr("distribute")) {
+            val weights = c["weights"]!!.jsonArray.map { it.jsonPrimitive.double }
+            val got = BoostRules.distributeSats(c["total"]!!.jsonPrimitive.long, weights, c["totalWeight"]!!.jsonPrimitive.double)
+            assertEquals(c.toString(), c["sats"]!!.jsonArray.map { it.jsonPrimitive.long }, got)
+            assertEquals(c["total"]!!.jsonPrimitive.long, got.sum())
+        }
+    }
+
+    @Test fun noteFigureMatchesTheSite() {
+        for (c in arr("figure")) {
+            val a = c["args"]!!.jsonObject
+            fun l(k: String) = a[k]!!.jsonPrimitive.long
+            val r = BoostRules.resolveNoteFigure(
+                l("paidSats"), l("intendedSats"), l("legsPaid"), l("legsTotal"), l("unconfirmedSats"), l("legsUnconfirmed"),
+                l("walletPaidSats"), a["attested"]!!.jsonPrimitive.boolean, a["donation"]!!.jsonPrimitive.boolean, a.s("choice"),
+            )
+            val e = c["res"]!!.jsonObject
+            assertEquals(c.toString(), BoostRules.NoteFigure(
+                e["eligible"]!!.jsonPrimitive.boolean, e["full"]!!.jsonPrimitive.boolean, e["sats"]!!.jsonPrimitive.long,
+                e["short"]!!.jsonPrimitive.boolean, e["landedSats"]!!.jsonPrimitive.long, e["landedLegs"]!!.jsonPrimitive.long,
+            ), r)
+        }
+    }
+
+    @Test fun textRulesMatchTheSite() {
+        for (c in arr("clip")) {
+            assertEquals(c.s("out"), BoostRules.clipMessage(c.s("t")))
+            assertEquals(c["bytes"]!!.jsonPrimitive.long.toInt(), BoostRules.utf8Bytes(c.s("t")))
+        }
+        for (c in arr("sender")) assertEquals(c.toString(), c.s("out"), BoostRules.sanitizeSenderName(c.s("t")))
+        for (c in arr("comment")) {
+            assertEquals(c.toString(), c.s("out"), Boostagram.lnurlComment(c.s("msg"), c["allowed"]!!.jsonPrimitive.long.toInt()))
+        }
+    }
+
+    @Test fun gifRulesMatchTheSite() {
+        val g = v["gif"]!!.jsonObject
+        for (c in g["withGif"]!!.jsonArray.map { it.jsonObject }) assertEquals(c.s("out"), Boostagram.withGif(c.s("t"), c.s("u")))
+        for (c in g["splitGif"]!!.jsonArray.map { it.jsonObject }) {
+            val o = c["out"]!!.jsonObject
+            assertEquals(o.s("text") to o.s("gifUrl"), Boostagram.splitGif(c.s("m")))
+        }
+        for (c in g["imeta"]!!.jsonArray.map { it.jsonObject }) {
+            val gj = c["gif"]!!.jsonObject
+            val gif = Boostagram.Gif(gj.s("url"), gj["width"]!!.jsonPrimitive.long.toInt(), gj["height"]!!.jsonPrimitive.long.toInt(), gj.s("format"))
+            val want = (c["out"] as? JsonArray)?.map { it.jsonPrimitive.content }
+            assertEquals(want, Boostagram.gifImetaTag(gif, c.s("url")))
+        }
+        for (c in g["slice"]!!.jsonArray.map { it.jsonObject }) {
+            assertEquals(c.s("out"), Boostagram.sliceWholeUrls(c.s("t"), c["n"]!!.jsonPrimitive.long.toInt()))
+        }
+    }
+
+    @Test fun boostagramAndTlvMatchTheSite() {
+        for (c in arr("boostagram")) {
+            val a = c["args"]!!.jsonObject
+            val args = Boostagram.Args(
+                legMsats = a["legMsats"]!!.jsonPrimitive.long, totalMsats = a["totalMsats"]!!.jsonPrimitive.long,
+                message = a.s("message"), senderName = a.s("senderName"), senderPubkey = a.s("senderPubkey"),
+                showTitle = a.s("showTitle"), episodeTitle = a.s("episodeTitle"), podcastGuid = a.s("podcastGuid"),
+                itemGuid = a.s("itemGuid"), feedUrl = a.s("feedUrl"), boostLink = a.s("boostLink"),
+                recipientName = a.s("recipientName"), boostUuid = a.s("boostUuid"), ts = a["ts"]?.jsonPrimitive?.doubleOrNull,
+            )
+            // The site's app_name is "OnlyBoosts"; the app's own differs by design and nowhere else.
+            val json = Boostagram.build(args, appName = "OnlyBoosts")
+            assertEquals(c.s("json"), json)
+            fun tlv(k: String) = c[k]!!.jsonArray.map { val o = it.jsonObject; Boostagram.Tlv(o["type"]!!.jsonPrimitive.long, o.s("value")) }
+            assertEquals(tlv("tlv"), Boostagram.toTlv(json, "696969", "abc123"))
+            assertEquals(tlv("tlvNoPair"), Boostagram.toTlv(json, null, null))
+        }
+    }
+
+    @Test fun noteMatchesTheSiteWithTheAppsOwnName() {
+        for (c in arr("note")) {
+            val a = c["args"]!!.jsonObject
+            val gj = a["gif"] as? JsonObject
+            val gif = gj?.let { Boostagram.Gif(it.s("url"), it["width"]!!.jsonPrimitive.long.toInt(), it["height"]!!.jsonPrimitive.long.toInt(), it.s("format")) }
+            val n = Boostagram.note(
+                sats = a["paidSats"]!!.jsonPrimitive.long, legsPaid = a["legsPaid"]!!.jsonPrimitive.long, legsTotal = a["legsTotal"]!!.jsonPrimitive.long,
+                message = a.s("message"), showTitle = a.s("showTitle"), episodeTitle = a.s("episodeTitle"),
+                podcastGuid = a.s("podcastGuid"), itemGuid = a.s("itemGuid"), gif = gif,
+                mentionPubkeys = (a["mentionPubkeys"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: emptyList(),
+                client = "onlyboosts.social", via = "onlyboosts.social",
+            )
+            assertEquals(c.s("content"), n.content)
+            assertEquals(c["tags"]!!.jsonArray.map { t -> t.jsonArray.map { it.jsonPrimitive.content } }, n.tags)
+        }
+        // And the app's own strings are exactly the two OB-web agreed to.
+        val app = Boostagram.note(100, 1, 1, "", "Album", "Song", "fg", "ig")
+        assertEquals("⚡Just boosted 100 sats 📱 via OnlyBoosts Radio", app.content.lines()[1])
+        assertEquals(listOf("client", "OnlyBoosts Radio"), app.tags[4])
+    }
+
+    @Test fun bolt11MatchesTheSite() {
+        for (c in arr("bolt11")) {
+            assertEquals(c.toString(), c["hash"].str(), Bolt11.paymentHash(c.s("inv")))
+            assertEquals(c.toString(), (c["amount"] as? JsonPrimitive)?.doubleOrNull?.toLong(), Bolt11.amountMsats(c.s("inv")))
+        }
+    }
+
+    @Test fun declinesAndLimitsMatchTheSite() {
+        for (c in arr("decline")) {
+            assertEquals(c.toString(), c["clean"]!!.jsonPrimitive.boolean, BoostRules.isCleanDecline(c.s("m")))
+            assertEquals(c.toString(), c["cleanPayment"]!!.jsonPrimitive.boolean, BoostRules.isCleanPaymentDecline(c.s("m")))
+            assertEquals(c.toString(), c.s("friendly"), BoostRules.friendlyError(c.s("m")))
+        }
+        for (c in arr("limits")) {
+            val m = c["meta"]!!.jsonObject
+            val e = BoostRules.sendableLimit(m["minSendable"]?.jsonPrimitive?.doubleOrNull, m["maxSendable"]?.jsonPrimitive?.doubleOrNull, c["sats"]!!.jsonPrimitive.long)
+            assertEquals(c.toString(), c["kind"].str(), e?.kind)
+            assertEquals(c.toString(), c["text"].str(), e?.message)
+        }
+    }
+
+    @Test fun lookupClassifiersMatchTheSite() {
+        for (c in arr("lookup")) {
+            val r = c["r"] as? JsonObject
+            val got = BoostRules.classifyLookup(r?.get("state").str(), r?.get("settled_at")?.jsonPrimitive?.doubleOrNull, r?.get("preimage").str(), r != null)
+            assertEquals(c.toString(), c.s("out"), got)
+        }
+        for (c in arr("lookupErr")) {
+            val e = c["e"]!!.jsonObject
+            assertEquals(c.toString(), c.s("out"), BoostRules.classifyLookupError(e["code"].str(), e["message"].str()))
+        }
+        for (c in arr("keysendSupport")) {
+            val m = (c["m"] as? JsonArray)?.map { it.jsonPrimitive.content }
+            assertEquals(c.s("out"), BoostRules.keysendSupportOf(m))
+        }
+    }
+
+    @Test fun keysendRulesMatchTheSite() {
+        for (c in arr("keysendDoc")) {
+            val d = c["d"] as? JsonObject
+            fun entry(o: JsonObject) = KeysendRules.Entry((o["customKey"] as? JsonPrimitive)?.content, (o["customValue"] as? JsonPrimitive)?.content)
+            val got = d?.let {
+                val pk = (it["pubkey"] ?: it["destination"] ?: it["nodeId"]).str()
+                KeysendRules.parse(it["status"].str(), pk, (it["customData"] as? JsonArray)?.map { e -> entry(e.jsonObject) }, entry(it))
+            }
+            val want = (c["out"] as? JsonObject)?.let { KeysendRules.Target(it.s("pubkey"), it["customKey"].str(), it["customValue"].str()) }
+            assertEquals(c.toString(), want, got)
+        }
+        for (c in arr("nodePubkey")) assertEquals(c.toString(), c["out"].str(), KeysendRules.nodePubkeyOf(c.s("a")))
+        for (c in arr("lnurlOnly")) assertEquals(c.toString(), c["out"]!!.jsonPrimitive.boolean, KeysendRules.isLnurlOnlyAddress(c.s("a")))
+        for (c in arr("lud16")) assertEquals(c.toString(), c["ok"]!!.jsonPrimitive.boolean, KeysendRules.LUD16_RE.matches(c.s("a")))
+    }
+
+    @Test fun amountRulesMatchTheSite() {
+        val a = v["amounts"]!!.jsonObject
+        for (c in a["clean"]!!.jsonArray.map { it.jsonObject }) {
+            val want = (c["out"] as? JsonArray)?.map { it.jsonPrimitive.long }
+            assertEquals(c.toString(), want, BoostAmounts.cleanJson(c["v"]))
+        }
+        for (c in a["add"]!!.jsonArray.map { it.jsonObject }) {
+            val o = c["out"]!!.jsonObject
+            val want: BoostAmounts.AddResult = o["error"].str()?.let { BoostAmounts.Refused(it) }
+                ?: BoostAmounts.Added(o["amounts"]!!.jsonArray.map { it.jsonPrimitive.long })
+            assertEquals(c.toString(), want, BoostAmounts.add(c["l"]!!.jsonArray.map { it.jsonPrimitive.long }, c.s("t")))
+        }
+    }
+}
