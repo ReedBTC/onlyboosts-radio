@@ -40,3 +40,6 @@ captures/
 
 # --- Gradle's own reports ---
 /build/
+
+# --- Release APKs are build output, never committed ---
+zapstore/*.apk

@@ -315,6 +315,20 @@ private fun NowPlayingScreen(
     onSeek: (Long) -> Unit,
 ) {
     val tint = rememberArtTint(np.artUrl)
+    // Now Playing is always dark: light status and navigation bar icons while it is open, whatever the phone's theme.
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(view) {
+        val window = (view.context as? android.app.Activity)?.window
+        val bars = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+        val wasLight = bars?.isAppearanceLightStatusBars
+        val wasLightNav = bars?.isAppearanceLightNavigationBars
+        bars?.isAppearanceLightStatusBars = false
+        bars?.isAppearanceLightNavigationBars = false
+        onDispose {
+            wasLight?.let { bars.isAppearanceLightStatusBars = it }
+            wasLightNav?.let { bars.isAppearanceLightNavigationBars = it }
+        }
+    }
     val top by animateColorAsState(tint ?: NowPlayingBase, tween(600), label = "tint")
     val density = LocalDensity.current
     val dismissPx = with(density) { 160.dp.toPx() }

@@ -1,0 +1,71 @@
+# Zapstore listing for OnlyBoosts Radio. DRAFT: nothing has been published.
+#
+# `zsp publish -q` (run from this directory) reads this file, takes the package id, version and signing certificate
+# from the APK named in release_source, uploads the media and signs the release events. The publishing identity is
+# Reed's main Nostr account, set as SIGN_WITH in Reed's own environment, never in this file. Publishing needs Reed's
+# explicit go, and zsp's one-time setup (which links the APK signing certificate to that account) is his to run.
+
+repository: https://github.com/ReedBTC/onlyboosts-app
+
+# The signed release APK, copied here at release time (the build writes app/build/outputs/apk/release/app-release.apk).
+release_source: ./zapstore/OnlyBoostsRadio.apk
+
+name: OnlyBoosts Radio
+summary: The most-boosted value-for-value music on OnlyBoosts, as a radio you press play on.
+
+description: |
+  OnlyBoosts Radio plays the top 100 songs on OnlyBoosts from the past year, shuffled, with your favorites mixed in.
+  It is meant for a listener who has no value-for-value music saved and does not know where to start: install it
+  and press play.
+
+  While a song plays there are four actions: Favorite, Don't Recommend, Play Less Often and Boost. Don't Recommend
+  takes the song out of the rotation and the next song on the chart takes its place, so the radio becomes more
+  specific rather than smaller. Play Less Often keeps the song but brings it up half as often for a month.
+
+  Boosting follows the OnlyBoosts website's payment rules. The splits come from the song's own value block at the
+  moment you boost; each split is paid and confirmed separately; a split that fails can be retried, and a declined
+  invoice can be paid from another wallet. The app connects to your wallet with Nostr Wallet Connect (NIP-47), and
+  no Nostr account is required to boost.
+
+  Logging in is through Amber (NIP-55); the app never holds your Nostr key. Favorites are the shared Podcasting 2.0
+  list (kind 10333), so they come with you from OnlyBoosts and the other apps that use it. Don't Recommend is a
+  NIP-44 encrypted list readable only by you; Play Less Often stays on the phone. A boost made while logged in posts
+  a note tagged to the song (NIP-73), which is what places it in the OnlyBoosts feeds and totals.
+
+  The wallet connection is stored encrypted with the Android Keystore and excluded from backups. The app needs a
+  network connection, and it streams each song from the artist's own host. It plays music only.
+
+# Reed's decision, to be confirmed when the repository goes public (NWC Keys and Boost Me Bitch use MIT).
+license: MIT
+website: https://onlyboosts.social
+
+icon: ./zapstore/icon.png
+images:
+  - ./zapstore/01-radio.png
+  - ./zapstore/02-now-playing.png
+  - ./zapstore/03-boost.png
+  - ./zapstore/04-boost-sent.png
+
+release_notes: ./CHANGELOG.md
+
+tags:
+  - music
+  - radio
+  - value4value
+  - podcasting-2.0
+  - lightning
+  - nostr
+  - boost
+
+# Read off the code: 01, 19 (npub), 04 and 44 (NWC payloads, private lists), 47 (NWC), 55 (Amber), 65 (the
+# member's write relays), 73 (podcast tags on boost notes), 78 (Don't Recommend, kind 30078).
+supported_nips:
+  - "01"
+  - "04"
+  - "19"
+  - "44"
+  - "47"
+  - "55"
+  - "65"
+  - "73"
+  - "78"

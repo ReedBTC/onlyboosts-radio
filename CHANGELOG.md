@@ -1,0 +1,18 @@
+# Changelog
+
+## 1.0.0
+
+The first release.
+
+- **Radio.** The top 100 songs on OnlyBoosts from the past year, shuffled without repeats, with your favorites
+  mixed in. It plays in the background and on the lock screen, works with Bluetooth controls and Android Auto, and
+  skips a song whose host does not answer.
+- **Song Actions.** Favorite, Don't Recommend, Play Less Often and Boost, under every song.
+- **Favorites.** Your Podcasting 2.0 favorites list (kind 10333), read and edited with the same rules as the
+  OnlyBoosts website, and played on its own from the Favorites tab.
+- **Boosting.** Nostr Wallet Connect, with the website's payment rules: splits from the song's value block at boost
+  time, each confirmed separately, Retry for a failed split, and another wallet for a declined invoice. A boost
+  interrupted by the app closing comes back on the next launch, and nothing in it is paid twice.
+- **Log In.** Through Amber; the app never holds your Nostr key.
+
+Not in this release: playlists, a For You tab, casting, GIFs in boosts and @mentions.
