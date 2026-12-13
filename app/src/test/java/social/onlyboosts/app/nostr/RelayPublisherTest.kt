@@ -77,6 +77,15 @@ class RelayPublisherTest {
         assertEquals(listOf(RelayStatus.OK), r.relays.map { it.status })
     }
 
+    @Test fun `a boost note our relay alone took is posted, since the collector scans that relay`() = runBlocking {
+        assertEquals(emptyList<String>(), social.onlyboosts.app.ui.AmberNoteSink.UNREAD)
+        val ob = "wss://relay.onlyboosts.social"
+        val w = world(mapOf(ob to FakeRelay(), "wss://b.example" to FakeRelay(reject = "no")))
+        val r = RelayPublisher.publish(ev, listOf(ob, "wss://b.example"), unread = social.onlyboosts.app.ui.AmberNoteSink.UNREAD,
+            timeoutMs = 2000, graceMs = 10, connect = w)
+        assertTrue(r.landed)
+    }
+
     @Test fun `any other relay's OK still lands and starts the grace period`() = runBlocking {
         val w = world(mapOf("wss://a.example" to FakeRelay(), "wss://b.example" to FakeRelay(okDelayMs = 1500)))
         val r = RelayPublisher.publish(ev, listOf("wss://a.example", "wss://b.example"), timeoutMs = 4000, graceMs = 10, connect = w)

@@ -291,10 +291,18 @@ class AmberNoteSink(private val app: Application, private val acct: Account) : N
 
     override suspend fun publish(event: NostrEvent): Boolean {
         val own = try { RelayReader.writeRelays(acct.pubkey) } catch (e: Exception) { emptyList() }
-        return RelayPublisher.publish(event, (PUBLISH_RELAYS + own).distinct()).landed
+        return RelayPublisher.publish(event, (PUBLISH_RELAYS + own).distinct(), unread = UNREAD).landed
     }
 
     companion object {
+        /**
+         * Relays whose OK alone does not post a boost note: none. Unlike a favorites list or a profile, a boost note
+         * only OnlyBoosts' own relay took is indexed on the collector's next scan (OB-back put the relay in its
+         * CORE_RELAYS, 2026-12-13), as the site's publishSignedKindOne counts it (ob-v456). ⚠️ That is a coupling:
+         * if the collector stops scanning that relay, this goes back to [RelayPublisher.UNREAD_RELAYS].
+         */
+        val UNREAD = emptyList<String>()
+
         /**
          * The site's PUBLISH_RELAYS for boost notes (OB-web, 2026-12-12), with OnlyBoosts' own relay first (OB-back,
          * 2026-12-13). That relay takes a kind 1 only when it is a podcast boost: an `i` tag naming a podcast or item

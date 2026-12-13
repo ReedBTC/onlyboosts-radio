@@ -57,7 +57,7 @@ the floor) and **Not now**. Put back and the downloads may wait.
 
 ## Publishing
 
-relay.onlyboosts.social (OnlyBoosts' own relay, first; publish only, not in the read set, and its OK alone neither
+relay.onlyboosts.social (OnlyBoosts' own relay, first; publish only, not in the read set, and for a list its OK alone neither
 lands a publish nor starts the grace period, as on the site), nos.lol, relay.damus.io, relay.primal.net,
 relay.ditto.pub, relay.snort.social, plus NIP-65 write relays; return
 1.5 s after the first `OK true`. NIP-44 through Amber only, never NIP-04; a signer without NIP-44 is
