@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import social.onlyboosts.app.account.Account
+import social.onlyboosts.app.downloads.Downloads
 import social.onlyboosts.app.account.AccountStore
 import social.onlyboosts.app.account.Profile
 import social.onlyboosts.app.data.ForYouRepository
@@ -308,6 +309,12 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         return _writing.value && acct.signerPackage != AmberSigner.VIEW_ONLY && snap.trusted && snap.lockedCiphertext == null
     }
 
+    /** Downloaded Favorites: the switch, with the list as last read so turning it on starts at once. */
+    fun setDownloads(on: Boolean) =
+        Downloads.setOn(app, on, (favorites.value as? FavoritesState.Loaded)?.snapshot)
+
+    fun setDownloadsOnMobileData(on: Boolean) = Downloads.setMobileData(app, on)
+
     fun toggleFavorite(songId: String) {
         whyNot()?.let { _message.value = it; return }
         val (albumGuid, itemGuid) = songId.split('\n').takeIf { it.size == 2 } ?: return
@@ -437,6 +444,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         // Logging out of Nostr disconnects the wallet too (Reed, 2026-12-13); a wallet connected with no login stays.
         social.onlyboosts.app.wallet.WalletConnection.disconnect(app)
         FavoritesRepository.clearSaved(app)
+        Downloads.clear(app)
         forYou.clear()
         sessionKeeps.clear()
         // Writing is switched on per person: the next account to log in starts read-only (Coordinator's review).
@@ -481,6 +489,9 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
             // a fresh install still has something to compare against. Never prompts the signer.
             if (snap?.relayRead != null && acct.signerPackage != AmberSigner.VIEW_ONLY) {
                 try { writer(acct).observe(snap.relayRead, snap.writeRelays, snap.opened) } catch (e: Exception) {}
+            }
+            if (snap != null) {
+                try { Downloads.sync(app, snap) } catch (e: Exception) {}
             }
             if (snap != null && snap.trusted) {
                 val changed = favoritesChanged

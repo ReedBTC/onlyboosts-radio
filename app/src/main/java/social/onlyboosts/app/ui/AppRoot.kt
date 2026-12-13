@@ -2,6 +2,8 @@ package social.onlyboosts.app.ui
 
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.filled.DownloadDone
+import social.onlyboosts.app.downloads.Downloads
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -181,8 +183,10 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
         ) {
             ui.nowPlaying?.let { np ->
                 val played by vm.history.collectAsStateWithLifecycle()
+                val downloaded by Downloads.done.collectAsStateWithLifecycle()
                 NowPlayingScreen(
                     np, ui,
+                    downloaded = np.id in downloaded,
                     favorite = favoriteState(accountVm, np.id),
                     actions = { SongActions(accountVm, np, favoriteState(accountVm, np.id), onBoost = { boostVm.open(np) }) },
                     history = { close ->
@@ -322,6 +326,8 @@ private fun MiniPlayer(np: NowPlaying, ui: PlayerUi, onOpen: () -> Unit, onToggl
 private fun NowPlayingScreen(
     np: NowPlaying,
     ui: PlayerUi,
+    /** The song is on this phone (Downloaded Favorites). */
+    downloaded: Boolean,
     favorite: HeartState,
     actions: @Composable () -> Unit,
     /** The Recently Played sheet; it calls its argument to close. */
@@ -398,6 +404,13 @@ private fun NowPlayingScreen(
             Text(np.artist, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (np.album.isNotBlank() && np.album != np.title) {
                 Text(np.album, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (downloaded) {
+                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.DownloadDone, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(4.dp))
+                    Text("On this phone", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
             }
             Spacer(Modifier.height(8.dp))
             figuresLine(np)?.let {

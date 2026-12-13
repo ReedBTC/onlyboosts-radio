@@ -51,6 +51,8 @@ class FavoritesRepository(private val context: Context) {
         val playable: List<Song>,
         /** Every song on the list (either half, any medium), as "feedGuid|itemGuid". */
         val itemKeys: Set<String> = emptySet(),
+        /** Every album or show on the list (either half, any medium), straight from the list: no lookup involved. */
+        val feedKeys: Set<String> = emptySet(),
         /** Album guids of every music favorite (a favorited song seeds its album): For You's seeds. */
         val seedAlbums: List<String> = emptyList(),
         /** The relay read behind what is shown, and the write relays it used: the writer keeps it as its floor. */
@@ -156,6 +158,7 @@ class FavoritesRepository(private val context: Context) {
             },
             otherCount = other.coerceAtLeast(0),
             itemKeys = list.items.mapTo(HashSet()) { "${it.feedGuid}|${it.itemGuid}" },
+            feedKeys = list.feeds.mapTo(HashSet()) { it.feedGuid },
             seedAlbums = (musicFeeds.map { it.feedGuid } + musicItems.map { it.feedGuid }).distinct(),
             relayRead = read,
             writeRelays = writeRelays,

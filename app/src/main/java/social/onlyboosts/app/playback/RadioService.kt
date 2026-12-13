@@ -17,6 +17,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import social.onlyboosts.app.downloads.Downloads
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -92,8 +94,13 @@ class RadioService : MediaLibraryService() {
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(ChartRepository.USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
+        // Through the downloads' cache, read-only: a downloaded song plays from the phone, and streaming never fills it.
+        val dataSource = CacheDataSource.Factory()
+            .setCache(Downloads.cache(this))
+            .setUpstreamDataSourceFactory(DefaultDataSource.Factory(this, http))
+            .setCacheWriteDataSinkFactory(null)
         player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -147,7 +154,7 @@ class RadioService : MediaLibraryService() {
             null -> {}
             else -> return null to built
         }
-        val pass = shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), twice = twice).toMutableList()
+        val pass = nextPass(lastPlayedId = null).toMutableList()
         if (pass.isEmpty()) return null to "There's nothing to play right now. Try again later."
         var startPosition = 0L
         if (resume) {
@@ -229,13 +236,51 @@ class RadioService : MediaLibraryService() {
                 // The chart or the favorites may have changed; rebuild the pool from the latest copies.
                 buildPool()
                 val last = player.getMediaItemAt(player.mediaItemCount - 1).mediaId
-                val pass = shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = last, twice = twice)
+                val pass = nextPass(lastPlayedId = last)
                 player.addMediaItems(pass.map { it.toMediaItem() })
                 trimHistory()
             } finally {
                 appending = false
             }
         }
+    }
+
+    /**
+     * The next shuffled pass. With no connection and songs downloaded, only those: the pool's downloaded songs, or every
+     * downloaded song when none of the pool is (they are all favorites, so none plays twice).
+     */
+    private fun nextPass(lastPlayedId: String?): List<Song> {
+        if (isOnline()) {
+            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, twice = twice)
+        }
+        val local = Downloads.songs()
+        if (local.isEmpty()) {
+            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, twice = twice)
+        }
+        val ids = local.mapTo(HashSet()) { it.id }
+        val offline = pool.filter { it.id in ids }.ifEmpty { local }
+        return shuffler.nextPass(offline, playLessOften = lessOftenIds(), lastPlayedId = lastPlayedId)
+    }
+
+    /**
+     * The connection is gone and this song isn't downloaded: drop what can't play offline and go on with downloaded
+     * songs. False when nothing is downloaded (or this song is), so the usual wait-and-retry applies.
+     */
+    private fun continueOffline(): Boolean {
+        val have = Downloads.done.value
+        if (have.isEmpty() || player.currentMediaItem?.mediaId in have) return false
+        val current = player.currentMediaItemIndex
+        for (i in player.mediaItemCount - 1 downTo current + 1) {
+            if (player.getMediaItemAt(i).mediaId !in have) player.removeMediaItem(i)
+        }
+        if (player.mediaItemCount - 1 == current) {
+            player.addMediaItems(nextPass(lastPlayedId = player.currentMediaItem?.mediaId).map { it.toMediaItem() })
+        }
+        if (player.mediaItemCount - 1 == current) return false
+        player.removeMediaItem(current)
+        player.prepare()
+        player.play()
+        return true
     }
 
     /** Keeps the playlist from growing forever over a long day of listening; keeps some history for Previous. */
@@ -273,6 +318,7 @@ class RadioService : MediaLibraryService() {
 
         override fun onPlayerError(error: PlaybackException) {
             if (!isOnline() || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT) {
+                if (!isOnline() && continueOffline()) return
                 retryAfterNetworkLoss()
             } else {
                 skipDeadSong()
@@ -280,7 +326,6 @@ class RadioService : MediaLibraryService() {
         }
     }
 
-    /** Once the player knows the length: a live stream or anything over 20 minutes is skipped and never picked again. */
     /** The song playing now joins the history, unless it is about to be skipped as a non-song. */
     private fun recordPlayed() {
         val item = player.currentMediaItem ?: return
@@ -305,7 +350,10 @@ class RadioService : MediaLibraryService() {
         )
     }
 
-    /** Skips the item playing now if it turns out not to be a song (live, or far too long). True when it did. */
+    /**
+     * Once the player knows the length: a live stream or anything over 20 minutes is skipped and never picked again.
+     * True when it skipped.
+     */
     private fun skipIfNotASong(): Boolean {
         val id = player.currentMediaItem?.mediaId ?: return false
         val duration = player.duration
@@ -486,6 +534,9 @@ class RadioService : MediaLibraryService() {
 @UnstableApi
 private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
     .setMediaId(id)
+    // The downloads are keyed by song, so a downloaded song is found whatever its address (and under DebugAudio,
+    // where every song shares one address, one download never stands in for another).
+    .setCustomCacheKey(id)
     .setUri(DebugAudio.url ?: audioUrl)
     .setMediaMetadata(
         MediaMetadata.Builder()

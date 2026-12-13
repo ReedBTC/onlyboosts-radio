@@ -31,6 +31,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Surface
+import social.onlyboosts.app.downloads.Downloads
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
@@ -182,6 +187,10 @@ fun FavoritesScreen(vm: AccountViewModel, onPlay: () -> Unit, onGoToAccount: () 
             }
             is FavoritesState.Loaded -> FavoritesList(
                 s.snapshot,
+                downloads = Downloads.status.collectAsStateWithLifecycle().value,
+                downloaded = Downloads.done.collectAsStateWithLifecycle().value,
+                onDownloads = vm::setDownloads,
+                onMobileData = vm::setDownloadsOnMobileData,
                 onShuffle = onPlay,
                 onRefresh = { vm.refreshFavorites() },
                 onUnlock = { s.snapshot.lockedCiphertext?.let { ct -> vm.decryptIntent(ct)?.let { decrypt.launch(it) } } },
@@ -193,6 +202,10 @@ fun FavoritesScreen(vm: AccountViewModel, onPlay: () -> Unit, onGoToAccount: () 
 @Composable
 private fun FavoritesList(
     snap: FavoritesRepository.Snapshot,
+    downloads: Downloads.Status,
+    downloaded: Set<String>,
+    onDownloads: (Boolean) -> Unit,
+    onMobileData: (Boolean) -> Unit,
     onShuffle: () -> Unit,
     onRefresh: () -> Unit,
     onUnlock: () -> Unit,
@@ -209,6 +222,8 @@ private fun FavoritesList(
                 Spacer(Modifier.width(8.dp))
                 Text(if (snap.playable.isEmpty()) "Nothing to Play Yet" else "Shuffle ${snap.playable.size} Songs")
             }
+            Spacer(Modifier.height(12.dp))
+            DownloadsCard(downloads, onDownloads, onMobileData)
             if (!snap.trusted) {
                 Spacer(Modifier.height(12.dp))
                 Note("Not enough relays answered, so this may not be your newest list. Refresh to read it again.")
@@ -227,7 +242,7 @@ private fun FavoritesList(
                 Note("You haven't favorited anything yet. Favorites you add on OnlyBoosts or another app that shares them will show up here.")
             }
         }
-        section("Songs", snap.songs)
+        section("Songs", snap.songs) { it.key.replace('|', '\n') in downloaded }
         section("Albums", snap.albums)
         section("Artists", snap.artists)
         if (snap.otherCount > 0) {
@@ -239,7 +254,12 @@ private fun FavoritesList(
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.section(title: String, rows: List<FavoritesRepository.Row>) {
+private fun androidx.compose.foundation.lazy.LazyListScope.section(
+    title: String,
+    rows: List<FavoritesRepository.Row>,
+    /** Rows on this phone get the downloaded mark. */
+    isDownloaded: (FavoritesRepository.Row) -> Boolean = { false },
+) {
     if (rows.isEmpty()) return
     item {
         Spacer(Modifier.height(20.dp))
@@ -259,7 +279,59 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(title: String
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            if (isDownloaded(row)) {
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Filled.DownloadDone, contentDescription = "Downloaded", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            }
         }
+    }
+}
+
+/** Downloaded Favorites: one switch, what it has done, and whether mobile data may be used. */
+@Composable
+private fun DownloadsCard(st: Downloads.Status, onSet: (Boolean) -> Unit, onMobileData: (Boolean) -> Unit) {
+    var confirmOff by remember { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (st.on) Icons.Filled.DownloadDone else Icons.Outlined.Download, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Download Favorites", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(Downloads.describe(st), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = st.on, onCheckedChange = { if (it) onSet(true) else confirmOff = true })
+            }
+            if (st.on) {
+                Row(Modifier.padding(start = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Use Mobile Data", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(checked = st.mobileData, onCheckedChange = onMobileData)
+                }
+                Text(
+                    "Songs download while the app is open or playing.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 36.dp),
+                )
+            }
+        }
+    }
+    if (confirmOff) {
+        AlertDialog(
+            onDismissRequest = { confirmOff = false },
+            title = { Text("Remove Downloads?") },
+            text = {
+                Text(
+                    if (st.done > 0) "The ${st.done} ${if (st.done == 1) "song" else "songs"} downloaded to this phone will be removed. " +
+                        "Turning this back on downloads them again."
+                    else "Nothing more will download.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirmOff = false; onSet(false) }) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { confirmOff = false }) { Text("Keep") } },
+        )
     }
 }
 

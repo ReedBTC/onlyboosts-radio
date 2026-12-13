@@ -172,6 +172,11 @@ non-song never appears. Kept on the phone only, across restarts. Built and on ma
 - The files come from each artist's own host, as streaming does, so the OnlyBoosts server is not involved. Each
   download counts once in the artist's download stats, as a podcast app's would; later plays from the phone do not.
 - Built on Media3's download manager. Tests download only the local silent file, never a real song.
+- Built 2026-12-13. As built: turning the switch off asks first, then removes every download (no separate button).
+  There is no download service, so songs download while the app is open or the radio is playing and resume the next
+  time either starts. A download is removed only on a trusted read with its private half open that no longer holds
+  the song or its album; a failed feed fetch or an untrusted read never deletes anything. Each download's cover art
+  is cached too. Logging out removes the downloads.
 
 ### The Home Tab
 
