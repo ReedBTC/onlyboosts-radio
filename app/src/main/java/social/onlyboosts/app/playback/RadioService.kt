@@ -253,6 +253,10 @@ class RadioService : MediaLibraryService() {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             networkRetryDelayMs = NETWORK_RETRY_START_MS
             saveLastPlayed()
+            // A song that follows on by itself never leaves READY or stops playing, so neither callback below
+            // fires for it: the non-song check and the history entry happen here as well.
+            if (player.playbackState == Player.STATE_READY && skipIfNotASong()) return
+            if (player.isPlaying) recordPlayed()
             topUpIfNeeded()
         }
 
@@ -301,14 +305,16 @@ class RadioService : MediaLibraryService() {
         )
     }
 
-    private fun skipIfNotASong() {
-        val id = player.currentMediaItem?.mediaId ?: return
+    /** Skips the item playing now if it turns out not to be a song (live, or far too long). True when it did. */
+    private fun skipIfNotASong(): Boolean {
+        val id = player.currentMediaItem?.mediaId ?: return false
         val duration = player.duration
         val notASong = player.isCurrentMediaItemLive || (duration != C.TIME_UNSET && SongRules.isTooLong(duration))
-        if (!notASong) return
+        if (!notASong) return false
         notSongs.mark(id)
         pool = pool.filter { it.id != id }
         removeCurrentAndContinue()
+        return true
     }
 
     /** The phone lost its connection: keep the song and try again, waiting longer each time. */
