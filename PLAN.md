@@ -44,6 +44,7 @@ The details below were approved by Reed on 2026-12-12:
 2. **Log in and Favorites.** Log in with an external signer (Amber), view, edit and shuffle favorites, and the heart works. Favorites join the pool.
 3. **A personal radio.** Don't Recommend and Play Less Often, saved privately on Nostr and shared with the website.
 4. **Boosting.** It follows the website's payment rules exactly. It requires Reed's go before any sats move, and a decision on how the app's boosts are labeled in the OnlyBoosts index.
+5. **Before Zapstore.** Downloaded favorites, a Home tab, and radio settings. Proposed 2026-12-13; waiting for Reed's approval. (Plan at the end.)
 
 ## Stage 1: The Radio Plays
 
@@ -147,3 +148,38 @@ taste, as on the site). A brand-new listener gets the top 100. **At least 100 so
 come back around. Favorites are never trimmed and play more often than the rest (proposed: twice as often); when the
 pool is over the cap, the chart's tail goes first, then the weakest recommendations. Later: start from a chosen
 playlist (e.g. one made on Boost Me Bitch) instead of the chart, still filled up to 100.
+
+## Stage 5: Before Zapstore (Proposed)
+
+Reed's requests of 2026-12-13, from his first day with the release build on his own phone. Nothing here is built
+until he approves it.
+
+### Downloaded Favorites
+
+- One switch on the Favorites tab, Download Favorites. While it is on, every favorite is kept on the phone, a new
+  favorite downloads when it is hearted, and a song that is unhearted is removed.
+- Wi-Fi only by default, with a setting to allow mobile data.
+- A small downloaded mark beside each song that is on the phone, in Favorites and on Now Playing.
+- The space used is shown, with a button to remove all downloads.
+- A downloaded song plays from the phone everywhere, radio included. With no connection, the radio keeps playing
+  from the downloaded songs alone.
+- The files come from each artist's own host, as streaming does, so the OnlyBoosts server is not involved. Each
+  download counts once in the artist's download stats, as a podcast app's would; later plays from the phone do not.
+- Built on Media3's download manager. Tests download only the local silent file, never a real song.
+
+### The Home Tab
+
+- The Radio tab becomes Home, and the radio is the first thing on it.
+- The radio card is redesigned: a mosaic of album covers from the listener's own radio, a line saying what it plays,
+  a large play button, and the song playing now while it plays.
+- Screenshots go to Reed for approval before the design is final.
+
+### Radio Settings
+
+- On the Home tab, under the radio card.
+- How often favorites play: as often as other songs, twice as often (today's behavior), or three times as often.
+- What the radio starts from: the top 100 of the past year (today's behavior), another chart period where the API
+  offers one, or favorites only. A chosen playlist joins this list once Playlists exist.
+- Kept on the phone only at first. Following the account to the website would go through `onlyboosts:settings`,
+  under OB-web's read-merge-write rules.
+
