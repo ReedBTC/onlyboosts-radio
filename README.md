@@ -9,6 +9,17 @@ A music station that plays continuously: the top 100 songs on OnlyBoosts from th
 favorites mixed in. There is no queue to manage; you press play and let it run. Under every song are four actions:
 Favorite, Don't Recommend, Play Less Often and Boost.
 
+The Home tab holds the radio and its settings: the chart it starts from (past year, past month or all time, or your
+favorites only) and how often favorites play (as often as any other song, twice as often, or three times as often).
+The settings are kept on the phone. The player lists the last ten songs played, each with Favorite and Boost.
+
+## Downloads
+
+Download Favorites, on the Favorites tab, keeps every favorite song on the phone so the radio and Shuffle Favorites
+play with no connection. It uses Wi-Fi unless Use Mobile Data is on, and songs download while the app is open or
+the radio is playing. A song leaves the phone only after a trusted read of your favorites list no longer holds it;
+a list that could not be read never deletes anything.
+
 ## Boosting
 
 Boosts pay through Nostr Wallet Connect and follow the OnlyBoosts website's payment rules exactly: the splits come

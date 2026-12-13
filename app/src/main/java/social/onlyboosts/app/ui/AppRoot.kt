@@ -176,7 +176,8 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
                         LaunchedEffect(favCount, settings.start) { vm.loadCovers() }
                         HomeScreen(
                             ui, settings, covers, favoritesCount = favCount, loggedIn = acct != null,
-                            onPlay = { if (ui.nowPlaying == null) vm.playRadio(); nowPlayingOpen = true },
+                            // While Shuffle Favorites plays, the card switches to the radio.
+                            onPlay = { if (ui.nowPlaying == null || ui.shufflingFavorites) vm.playRadio(); nowPlayingOpen = true },
                             onStart = vm::setRadioStart,
                             onTimes = vm::setFavoriteTimes,
                         )
@@ -276,7 +277,8 @@ private fun HomeScreen(
         Spacer(Modifier.height(28.dp))
         Text("Radio Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(
-            "A change is heard from the next song.",
+            if (ui.shufflingFavorites) "Shuffle Favorites is playing; these apply the next time the radio plays."
+            else "A change is heard from the next song.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(16.dp))
@@ -362,7 +364,7 @@ private fun RadioCard(ui: PlayerUi, covers: List<String>, line: String, onPlay: 
             Text("OnlyBoosts Radio", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(2.dp))
             Text(line, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.92f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-            ui.nowPlaying?.let { np ->
+            ui.nowPlaying?.takeUnless { ui.shufflingFavorites }?.let { np ->
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
@@ -381,7 +383,8 @@ private fun RadioCard(ui: PlayerUi, covers: List<String>, line: String, onPlay: 
         ) {
             when {
                 ui.starting -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = BrandDd)
-                ui.nowPlaying != null -> Icon(Icons.Filled.GraphicEq, contentDescription = "Now Playing", tint = BrandDd, modifier = Modifier.size(32.dp))
+                ui.nowPlaying != null && !ui.shufflingFavorites ->
+                    Icon(Icons.Filled.GraphicEq, contentDescription = "Now Playing", tint = BrandDd, modifier = Modifier.size(32.dp))
                 else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play Radio", tint = BrandDd, modifier = Modifier.size(40.dp))
             }
         }

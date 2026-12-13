@@ -7,6 +7,10 @@ The first release.
 - **Radio.** The top 100 songs on OnlyBoosts from the past year, shuffled without repeats, with your favorites
   mixed in. It plays in the background and on the lock screen, works with Bluetooth controls and Android Auto, and
   skips a song whose host does not answer.
+- **Radio Settings.** On the Home tab: start from the past year, past month or all time, or your favorites only,
+  and play favorites as often as other songs, twice as often or three times as often.
+- **Recently Played.** The last ten songs, from the player, each with Favorite and Boost.
+- **Download Favorites.** Your favorite songs kept on the phone, to play with no connection.
 - **Song Actions.** Favorite, Don't Recommend, Play Less Often and Boost, under every song.
 - **Favorites.** Your Podcasting 2.0 favorites list (kind 10333), read and edited with the same rules as the
   OnlyBoosts website, and played on its own from the Favorites tab.

@@ -55,6 +55,8 @@ data class PlayerUi(
     val positionMs: Long = 0,
     /** Null when the length isn't known, as with a live-event stream. */
     val durationMs: Long? = null,
+    /** Shuffle Favorites, not the radio, is what is playing (or paused). */
+    val shufflingFavorites: Boolean = false,
 )
 
 /** The screens' side of the radio: a MediaController connected to [RadioService]. */
@@ -71,7 +73,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             val token = SessionToken(app, ComponentName(app, RadioService::class.java))
-            val c = MediaController.Builder(app, token).buildAsync().await()
+            val c = MediaController.Builder(app, token)
+                .setListener(object : MediaController.Listener {
+                    override fun onExtrasChanged(controller: MediaController, extras: Bundle) = refresh()
+                })
+                .buildAsync().await()
             controller = c
             c.addListener(object : Player.Listener {
                 override fun onEvents(player: Player, events: Player.Events) = refresh()
@@ -204,6 +210,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 nowPlaying = now,
                 positionMs = c.currentPosition.coerceAtLeast(0),
                 durationMs = c.duration.takeIf { d -> d != C.TIME_UNSET && d > 0 && !c.isCurrentMediaItemLive },
+                shufflingFavorites = now != null && c.sessionExtras.getBoolean(RadioService.EXTRA_SHUFFLING_FAVORITES),
             )
         }
     }

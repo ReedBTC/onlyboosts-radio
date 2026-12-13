@@ -31,6 +31,8 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -85,6 +87,13 @@ class RadioService : MediaLibraryService() {
     /** What is playing: the radio (chart plus favorites) or the member's favorites alone. */
     enum class Mode { RADIO, FAVORITES }
     private var mode = Mode.RADIO
+    private val settingsLock = Mutex()
+
+    /** Sets [mode] and tells the screens, so Home can say when Shuffle Favorites, not the radio, is playing. */
+    private fun setMode(m: Mode) {
+        mode = m
+        session?.setSessionExtras(Bundle().apply { putBoolean(EXTRA_SHUFFLING_FAVORITES, m == Mode.FAVORITES) })
+    }
     private var appending = false
     private var networkRetryDelayMs = NETWORK_RETRY_START_MS
 
@@ -212,7 +221,7 @@ class RadioService : MediaLibraryService() {
             player.play()
             return null
         }
-        mode = newMode
+        setMode(newMode)
         val (start, failure) = freshStart(resume = false)
         if (start == null) return failure
         player.setMediaItems(start.mediaItems, start.startIndex, start.startPositionMs)
@@ -225,11 +234,12 @@ class RadioService : MediaLibraryService() {
      * The radio settings changed: rebuild the pool, and replace everything after the song playing now with a fresh
      * pass, so the change is heard from the next song. Shuffle Favorites doesn't use the settings.
      */
-    private suspend fun settingsChanged() {
-        if (player.mediaItemCount == 0 || mode != Mode.RADIO) return
+    private suspend fun settingsChanged() = settingsLock.withLock {
+        // One change at a time, so quick taps end on the last choice rather than whichever pool finished building last.
+        if (player.mediaItemCount == 0 || mode != Mode.RADIO) return@withLock
         buildPool()
         // Nothing to switch to (the chart unreachable with no copy on the phone): the queue stays as it is.
-        val pass = nextPass(lastPlayedId = player.currentMediaItem?.mediaId).ifEmpty { return }
+        val pass = nextPass(lastPlayedId = player.currentMediaItem?.mediaId).ifEmpty { return@withLock }
         val current = player.currentMediaItemIndex
         if (player.mediaItemCount > current + 1) player.removeMediaItems(current + 1, player.mediaItemCount)
         player.addMediaItems(pass.map { it.toMediaItem() })
@@ -430,7 +440,7 @@ class RadioService : MediaLibraryService() {
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle("OnlyBoosts Radio")
-                .setSubtitle("The top 100 songs of the past year, shuffled")
+                .setSubtitle("Top songs on OnlyBoosts and your favorites, shuffled")
                 .setIsBrowsable(false).setIsPlayable(true)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
                 .setArtworkUri("android.resource://$packageName/${R.drawable.ic_mark}".toUri())
@@ -522,7 +532,7 @@ class RadioService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
-            mode = Mode.RADIO
+            setMode(Mode.RADIO)
             freshStart(resume = false).first ?: throw IllegalStateException("Radio unavailable")
         }
 
@@ -548,6 +558,8 @@ class RadioService : MediaLibraryService() {
         const val EXTRA_BOOSTERS = "boosters"
         const val EXTRA_RANK = "rank"
         const val EXTRA_RANK_RANGE = "rank_range"
+        /** Session extra: true while Shuffle Favorites, not the radio, is playing. */
+        const val EXTRA_SHUFFLING_FAVORITES = "shuffling_favorites"
         const val EXTRA_FEED_URL = "feed_url"
         private const val ROOT_ID = "root"
         private const val RADIO_ID = "radio"

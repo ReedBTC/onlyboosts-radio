@@ -1,21 +1,24 @@
 package social.onlyboosts.app.data
 
 import android.content.Context
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import social.onlyboosts.app.BuildConfig
+import java.util.concurrent.ConcurrentHashMap
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * The OnlyBoosts song chart for the past year, ranked by chart rank.
+ * The OnlyBoosts song chart for one period (past year unless the radio settings choose another), ranked by chart rank.
  *
  * The OnlyBoosts server has a monthly read budget, so the chart is kept on the phone and fetched
- * again at most every [MAX_AGE_MS], and only when the radio asks for it. A stale copy is always
+ * again at most every [MAX_AGE_MS], and only when the radio or the Home card's covers ask for it. A stale copy is always
  * preferred to no music: if the server cannot be reached, the last copy is used however old it is.
  */
 class ChartRepository(context: Context, private val range: String = "1y") {
@@ -28,7 +31,13 @@ class ChartRepository(context: Context, private val range: String = "1y") {
         data class Failed(val reason: String) : Result
     }
 
-    suspend fun chart(): Result = withContext(Dispatchers.IO) {
+    /**
+     * One fetch per period at a time, app-wide: Home's covers and the radio can ask at once, and the second asker then
+     * finds the first one's fresh copy instead of fetching again.
+     */
+    suspend fun chart(): Result = locks.computeIfAbsent(range) { Mutex() }.withLock { load() }
+
+    private suspend fun load(): Result = withContext(Dispatchers.IO) {
         val cached = readCache()
         if (cached != null && System.currentTimeMillis() - cached.fetchedAt < MAX_AGE_MS) {
             return@withContext Result.Ok(cached.songs)
@@ -125,6 +134,7 @@ class ChartRepository(context: Context, private val range: String = "1y") {
     )
 
     companion object {
+        private val locks = ConcurrentHashMap<String, Mutex>()
         const val MAX_AGE_MS = 6 * 60 * 60 * 1000L
         const val USER_AGENT = "OnlyBoostsAndroid/${BuildConfig.VERSION_NAME}"
 
