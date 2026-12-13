@@ -1114,7 +1114,10 @@ class FavoritesWriterTest {
 
     @Test fun `the publish set covers every relay BMB and StableKraft read that accepts the kind`() {
         assertEquals(
-            listOf("wss://nos.lol", "wss://relay.damus.io", "wss://relay.primal.net", "wss://relay.ditto.pub", "wss://relay.snort.social"),
+            listOf(
+                "wss://relay.onlyboosts.social",
+                "wss://nos.lol", "wss://relay.damus.io", "wss://relay.primal.net", "wss://relay.ditto.pub", "wss://relay.snort.social",
+            ),
             FavoritesWriter.PUBLISH_RELAYS,
         )
         assertFalse("wss://theforest.nostr1.com" in FavoritesWriter.PUBLISH_RELAYS)

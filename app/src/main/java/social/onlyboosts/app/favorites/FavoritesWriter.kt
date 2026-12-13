@@ -620,7 +620,12 @@ class FavoritesWriter(val deps: Deps) {
     }
 
     companion object {
+        /**
+         * OnlyBoosts' own relay first (OB-back, 2026-12-13; it takes kind 10333 and kind 30078 under an `onlyboosts:`
+         * d tag), then the site's set. Publish only: the read set and its quorum stay the site's.
+         */
         val PUBLISH_RELAYS = listOf(
+            RelayReader.ONLYBOOSTS_RELAY,
             "wss://nos.lol", "wss://relay.damus.io", "wss://relay.primal.net", "wss://relay.ditto.pub", "wss://relay.snort.social",
         )
         const val SHRINK_MIN = 3

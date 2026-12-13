@@ -14,7 +14,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import social.onlyboosts.app.ui.AmberNoteSink
 
 /**
  * Every pure boost rule, against vectors the website's SHIPPED JavaScript produced
@@ -122,6 +124,24 @@ class BoostRulesTest {
         val app = Boostagram.note(100, 1, 1, "", "Album", "Song", "fg", "ig")
         assertEquals("⚡Just boosted 100 sats 📱 via OnlyBoosts Radio", app.content.lines()[1])
         assertEquals(listOf("client", "OnlyBoosts Radio"), app.tags[4])
+    }
+
+    /**
+     * relay.onlyboosts.social refuses a kind 1 that is not a podcast boost (OB-back, 2026-12-13): it needs an `i` tag
+     * starting `podcast:item:guid:` or `podcast:guid:`, plus a boost `t` tag or an `amount` tag. A change to the note's
+     * shape that loses either fails here, not silently at the relay.
+     */
+    @Test fun boostNotePassesOurRelaysPolicy() {
+        fun passes(tags: List<List<String>>): Boolean {
+            val guid = tags.any { it.size >= 2 && it[0] == "i" && (it[1].startsWith("podcast:item:guid:") || it[1].startsWith("podcast:guid:")) }
+            val boostT = tags.any { it.size >= 2 && it[0] == "t" && it[1] in setOf("boost", "boostagram", "value4value") }
+            val amount = tags.any { it.size >= 2 && it[0] == "amount" }
+            return guid && (boostT || amount)
+        }
+        assertTrue(passes(Boostagram.note(100, 1, 1, "", "Album", "Song", "fg", "ig").tags))
+        assertTrue(passes(Boostagram.note(100, 1, 2, "hi", "Album", "", "", "ig").tags))
+        assertTrue(passes(Boostagram.note(21, 1, 1, "", "Album", "Song", "fg", "").tags))
+        assertEquals("wss://relay.onlyboosts.social", AmberNoteSink.PUBLISH_RELAYS.first())
     }
 
     @Test fun bolt11MatchesTheSite() {
