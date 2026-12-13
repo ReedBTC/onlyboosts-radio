@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun debugBoost(intent: Intent?) {
         val ids = intent?.getStringExtra("debug_boost")?.split('|')?.takeIf { it.size == 2 } ?: return
+        intent.getStringExtra("debug_fake_wallet")?.let { boosts.debugFakes = social.onlyboosts.app.ui.DebugBoostFakes(it) }
         boosts.open(social.onlyboosts.app.ui.NowPlaying(
             id = ids[0] + "\n" + ids[1], title = intent.getStringExtra("debug_title") ?: "Song",
             artist = "", album = intent.getStringExtra("debug_album") ?: "Album", artUrl = null,

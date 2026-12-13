@@ -29,7 +29,7 @@ fun interface HttpGet {
 
 /** The real one, over OkHttp, with the app's User-Agent and a streamed cap. Never logs a URL (they carry amounts and comments). */
 object OkHttpGet : HttpGet {
-    private val base = OkHttpClient.Builder().followRedirects(true).build()
+    private val base = OkHttpClient.Builder().followRedirects(true).followSslRedirects(false).build()
     override suspend fun get(url: String, capBytes: Int, timeoutMs: Long): HttpGet.Response = withContext(Dispatchers.IO) {
         val client = base.newBuilder().callTimeout(timeoutMs, TimeUnit.MILLISECONDS).build()
         val req = Request.Builder().url(url).header("User-Agent", ChartRepository.USER_AGENT).header("Accept", "application/json").build()

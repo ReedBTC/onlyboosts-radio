@@ -337,6 +337,11 @@ private fun ProgressPhase(session: BoostSession, onDone: () -> Unit) {
     var checkStart by remember { mutableLongStateOf(0L) }
     LaunchedEffect(s.checking.isNotEmpty()) { checkStart = if (s.checking.isNotEmpty()) System.currentTimeMillis() else 0L }
 
+    if (session.recovered) {
+        Text("Your last boost", fontWeight = FontWeight.Bold)
+        Muted("The app closed while this boost was being sent. Here is where each split stood; any that were going out are being checked with your wallet. Nothing will be sent again.")
+        Spacer(Modifier.height(8.dp))
+    }
     if (s.phase == BoostPhase.SENDING) {
         Text("Sending your boost", fontWeight = FontWeight.Bold)
         Muted("Keep this window open.")
@@ -600,6 +605,7 @@ fun WalletDialog(vm: BoostViewModel) {
     val error by vm.walletError.collectAsStateWithLifecycle()
     // Never saved across a rotation: it is a spending credential.
     var text by remember { mutableStateOf("") }
+    var scanNote by remember { mutableStateOf("") }
     Dialog(onDismissRequest = { vm.closeWalletSheet() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         OnlyBoostsTheme {
             Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp).imePadding(), shape = RoundedCornerShape(20.dp)) {
@@ -629,11 +635,15 @@ fun WalletDialog(vm: BoostViewModel) {
                             clip?.getItemAt(0)?.coerceToText(context)?.toString()?.let { text = it.trim() }
                         }, Modifier.weight(1f)) { Text("Paste") }
                         OutlinedButton(onClick = {
+                            scanNote = ""
                             GmsBarcodeScanning.getClient(context).startScan().addOnSuccessListener { b ->
                                 b.rawValue?.let { text = it.trim() }
+                            }.addOnFailureListener {
+                                scanNote = "The scanner could not open on this phone. Copy the string from your wallet and press Paste instead."
                             }
                         }, Modifier.weight(1f)) { Text("Scan") }
                     }
+                    if (scanNote.isNotEmpty()) { Spacer(Modifier.height(8.dp)); Text(scanNote, style = MaterialTheme.typography.bodySmall) }
                     if (error.isNotEmpty()) { Spacer(Modifier.height(8.dp)); Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     Spacer(Modifier.height(12.dp))
                     Button(

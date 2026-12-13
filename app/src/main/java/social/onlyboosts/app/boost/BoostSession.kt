@@ -106,6 +106,8 @@ class BoostSession(
 
     @Volatile var boost: BoostIdentity? = null; private set
     private var payStarted = false
+    /** Brought back from the journal after the app was killed: look only, never pay (the message is gone too). */
+    var recovered = false; private set
     private var autoShared = false
     private val qrLock = HashSet<Int>()
     private class Presigned(val event: NostrEvent, val sats: Long, val legs: Long)
@@ -138,6 +140,25 @@ class BoostSession(
     }
 
     private fun setLeg(leg: Leg) = updateLeg(leg.index) { leg }
+
+    /**
+     * The boost the journal held when the app was killed, shown as it stood: splits that were going out are
+     * UNCERTAIN (never re-payable), and the watch asks the wallet about each one. No note: the pre-signed one
+     * died with the process, and a recovered boost may be hours old.
+     */
+    fun restore(rec: BoostJournal.Record) {
+        if (payStarted) return
+        payStarted = true
+        recovered = true
+        boost = BoostIdentity(rec.uuid, rec.totalSats, totalWeight)
+        val legs = rec.legs.sortedBy { it.index }.map { e ->
+            Leg(e.index, recipients[e.index], e.sats, LegStatus.valueOf(e.status), paymentHash = e.paymentHash, verifyUrl = e.verifyUrl,
+                viaQr = e.viaQr, selfReported = e.selfReported, noInvoice = e.noInvoice,
+                error = if (e.status == LegStatus.UNCERTAIN.name) "The app closed while this was being paid. Check your wallet before sending anything again; this may already have gone through." else null)
+        }
+        _state.update { it.copy(phase = BoostPhase.DONE, legs = legs) }
+        scope.launch { watchUnconfirmed() }
+    }
 
     // ── The press ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -243,7 +264,7 @@ class BoostSession(
     /** ⚠️ FAILED ONLY. Not once an invoice for it is, or may be, in another wallet; not when its own limits refuse the amount. */
     fun canRetry(i: Int): Boolean {
         val l = _state.value.legs.getOrNull(i) ?: return false
-        return l.status == LegStatus.FAILED && l.qr == null && l.unpayable == null && !noteLocked() &&
+        return !recovered && l.status == LegStatus.FAILED && l.qr == null && l.unpayable == null && !noteLocked() &&
             i !in _state.value.repaying && i !in qrLock
     }
 
@@ -301,6 +322,7 @@ class BoostSession(
 
     /** The other-wallet offer: shown for a split that failed again on Retry, with an address, and an invoice was ever possible. */
     fun canOfferQr(i: Int): Boolean {
+        if (recovered) return false
         val l = _state.value.legs.getOrNull(i) ?: return false
         return l.status == LegStatus.FAILED && i in _state.value.retried && !l.noInvoice && recipients[i].type == "lnaddress" && l.unpayable == null
     }
@@ -310,6 +332,7 @@ class BoostSession(
      * ⚠️ FROM HERE ON THIS SPLIT CAN NEVER BE RETRIED: the app cannot know whether a wallet it never saw paid it.
      */
     fun requestQr(i: Int) {
+        if (recovered) return
         val leg = _state.value.legs.getOrNull(i) ?: return
         if (recipients[i].type != "lnaddress" || leg.status != LegStatus.FAILED || leg.qr != null) return
         if (noteLocked() || i in _state.value.repaying || i in qrLock) return

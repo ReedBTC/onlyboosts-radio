@@ -69,10 +69,16 @@ class BoostViewModel(private val app: Application) : AndroidViewModel(app) {
     val formError = MutableStateFlow("")
     val amounts = MutableStateFlow(BoostAmounts.DEFAULTS)
     private var pendingForm: BoostForm? = null
+    /** Debug builds only, from an adb extra: a pretend wallet, Lightning server and signer (see [DebugBoostFakes]). */
+    var debugFakes: DebugBoostFakes? = null
     private var lnurlCache: Map<String, Lnurl.Meta?> = emptyMap()
 
     init {
-        viewModelScope.launch { WalletConnection.load(app) }
+        Boosts.journalFile = File(app.noBackupFilesDir, BoostJournal.FILE_NAME)
+        viewModelScope.launch {
+            WalletConnection.load(app)
+            recoverLastBoost()
+        }
         viewModelScope.launch {
             // Resume a boost that was waiting for a wallet, as the site's modal does when its wallet lands.
             WalletConnection.status.collect { s ->
@@ -87,11 +93,33 @@ class BoostViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private val account: Account? get() = AccountStore.account.value
 
+    /**
+     * After the app was killed mid-boost: the journal's splits come back on screen, the ones that were going out
+     * as unconfirmed, and the wallet is asked about each. Looks only; nothing is paid.
+     */
+    private fun recoverLastBoost() {
+        if (Boosts.active.value != null) return
+        val rec = BoostJournal(Boosts.journalFile ?: return).recover() ?: return
+        val recipients = rec.legs.sortedBy { it.index }.mapIndexed { n, e ->
+            if (e.index != n) return
+            social.onlyboosts.app.boost.Recipient(e.name, e.type, e.address, 1.0, null, null)
+        }
+        val wallet = WalletConnection.wallet ?: LookOnlyWallet
+        val session = BoostSession(
+            engine = BoostEngine(wallet), notes = NoNotes, recipients = recipients, totalWeight = recipients.size.toDouble(),
+            meta = BoostMeta(rec.showTitle, rec.songTitle, "", "", ""), noteRoute = NoteRoute.NONE, message = "", gif = null,
+            senderName = "", senderPubkey = "",
+        )
+        val t = BoostTarget("", "", rec.songTitle, "", rec.showTitle, null)
+        Boosts.begin(session, t)
+        session.restore(rec)
+        target.value = t
+    }
+
     fun open(np: NowPlaying) {
-        // A boost still paying is shown again, whichever song is playing now: it is the one in progress.
-        val active = Boosts.active.value
-        if (active != null && active.paying()) { target.value = Boosts.target; return }
-        if (active != null) Boosts.dismiss()
+        // A boost not yet closed with Done or ✕ is shown again, whichever song is playing now: its results must
+        // never be thrown away unseen.
+        if (Boosts.active.value != null) { target.value = Boosts.target; return }
         val parts = np.id.split('\n')
         if (parts.size != 2) return
         val t = BoostTarget(parts[0], parts[1], np.title, np.artist, np.album, np.artUrl, np.feedUrl)
@@ -141,7 +169,7 @@ class BoostViewModel(private val app: Application) : AndroidViewModel(app) {
         if (BoostRules.utf8Bytes(form.message) > BoostRules.MAX_MESSAGE_BYTES) {
             formError.value = "Your message is over the ${BoostRules.MAX_MESSAGE_BYTES} a boost can carry. Shorten it to send it."; return
         }
-        if (!WalletConnection.status.value.connected || WalletConnection.wallet == null) {
+        if (debugFakes == null && (!WalletConnection.status.value.connected || WalletConnection.wallet == null)) {
             pendingForm = form
             awaitingWallet.value = true
             walletSheet.value = true
@@ -153,23 +181,24 @@ class BoostViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun start(form: BoostForm) {
         val t = target.value ?: return
         val ready = splits.value as? SplitsState.Ready ?: return
-        val w = WalletConnection.wallet ?: return
+        val fakes = debugFakes
+        val w = fakes?.wallet ?: WalletConnection.wallet ?: return
         if (Boosts.active.value != null) return
         val acct = account
         val signedIn = acct != null
         val usingProfile = signedIn && !form.anonymous
         val canSign = acct != null && acct.signerPackage != AmberSigner.VIEW_ONLY
-        val route = if (usingProfile && canSign && !form.privateBoost) NoteRoute.DONOR else NoteRoute.NONE
+        val route = if (usingProfile && (canSign || fakes != null) && !form.privateBoost) NoteRoute.DONOR else NoteRoute.NONE
         val senderName = if (usingProfile) (Boosts.profileName ?: "") else BoostRules.sanitizeSenderName(form.fromName).ifEmpty { Boostagram.DEFAULT_SENDER_NAME }
         val meta = BoostMeta(showTitle = t.album, episodeTitle = t.title, podcastGuid = t.albumGuid, itemGuid = t.itemGuid, feedUrl = t.feedUrl ?: "")
-        val journal = BoostJournal(File(app.noBackupFilesDir, BoostJournal.FILE_NAME))
+        val journal = BoostJournal(Boosts.journalFile ?: File(app.noBackupFilesDir, BoostJournal.FILE_NAME))
         val session = BoostSession(
-            engine = BoostEngine(w),
-            notes = if (acct != null) AmberNoteSink(app, acct) else NoNotes,
+            engine = if (fakes != null) BoostEngine(w, Lnurl(fakes.http), social.onlyboosts.app.boost.KeysendLookup(fakes.http)) else BoostEngine(w),
+            notes = fakes?.notes ?: if (acct != null) AmberNoteSink(app, acct) else NoNotes,
             recipients = ready.splits.recipients, totalWeight = ready.splits.totalWeight, meta = meta,
             noteRoute = route, message = BoostRules.jsTrim(form.message), gif = null,
             senderName = senderName, senderPubkey = if (usingProfile) acct!!.pubkey else "",
-            lnurlCache = lnurlCache,
+            lnurlCache = if (fakes != null) emptyMap() else lnurlCache,
             journal = { b, legs -> journal.write(b, meta, legs) },
         )
         Boosts.begin(session, t)
@@ -216,15 +245,29 @@ object Boosts {
     @Volatile var profileName: String? = null
 
     @Volatile var target: BoostTarget? = null; private set
+    @Volatile var journalFile: File? = null
 
     fun begin(s: BoostSession, t: BoostTarget) { target = t; active.value = s }
 
-    /** The window was closed with nothing still paying: its watches stop and nothing more is posted. */
+    /**
+     * Closed with Done or ✕, nothing still paying: its watches stop, nothing more is posted, and the journal is
+     * cleared (the booster has seen how it ended). Only a boost cut off by the app being killed comes back.
+     */
     fun dismiss() {
         active.value?.close()
         active.value = null
         target = null
+        journalFile?.let { BoostJournal(it).clear() }
     }
+}
+
+/** A recovered boost with no wallet connected: every lookup is "unknown", and it can never pay. */
+private object LookOnlyWallet : social.onlyboosts.app.boost.BoostWallet {
+    override suspend fun payInvoice(invoice: String): String? = throw IllegalStateException("no wallet")
+    override suspend fun payKeysend(amountMsat: Long, pubkey: String, preimageHex: String, tlv: List<Boostagram.Tlv>): String? = throw IllegalStateException("no wallet")
+    override suspend fun lookup(paymentHash: String) = "unknown"
+    override suspend fun canKeysend() = false
+    override fun noteKeysendUnsupported() {}
 }
 
 private object NoNotes : NoteSink {
