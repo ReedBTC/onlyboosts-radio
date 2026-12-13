@@ -57,6 +57,7 @@ the floor) and **Not now**. Put back and the downloads may wait.
 
 ## Publishing
 
-nos.lol, relay.damus.io, relay.primal.net, relay.ditto.pub, relay.snort.social, plus NIP-65 write relays; return
+relay.onlyboosts.social (OnlyBoosts' own relay, first; publish only, not in the read set), nos.lol, relay.damus.io,
+relay.primal.net, relay.ditto.pub, relay.snort.social, plus NIP-65 write relays; return
 1.5 s after the first `OK true`. NIP-44 through Amber only, never NIP-04; a signer without NIP-44 is
 read-and-carry. No client tag on the list (not in the spec, and it would publish which app a member uses).

@@ -295,8 +295,13 @@ class AmberNoteSink(private val app: Application, private val acct: Account) : N
     }
 
     companion object {
-        /** The site's PUBLISH_RELAYS for boost notes (OB-web, 2026-12-12). */
+        /**
+         * The site's PUBLISH_RELAYS for boost notes (OB-web, 2026-12-12), with OnlyBoosts' own relay first (OB-back,
+         * 2026-12-13). That relay takes a kind 1 only when it is a podcast boost: an `i` tag naming a podcast or item
+         * guid, plus the boost `t` tags or an `amount` tag. [Boostagram.note] always writes both.
+         */
         val PUBLISH_RELAYS = listOf(
+            RelayReader.ONLYBOOSTS_RELAY,
             "wss://nos.lol", "wss://relay.ditto.pub", "wss://relay.mostr.pub", "wss://relay.primal.net",
             "wss://relay.fountain.fm", "wss://chadf.nostr1.com", "wss://podtards.com", "wss://relay.wavlake.com",
         )
