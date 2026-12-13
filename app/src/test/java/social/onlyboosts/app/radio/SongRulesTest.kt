@@ -1,5 +1,6 @@
 package social.onlyboosts.app.radio
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,9 +52,39 @@ class PoolShapeTest {
 
     @Test fun favoritesPlayTwiceAPass() {
         val pool = (1..20).map { song(it) }
-        val pass = Shuffler(kotlin.random.Random(7)).nextPass(pool, twice = setOf(pool[0].id, pool[1].id))
+        val pass = Shuffler(kotlin.random.Random(7)).nextPass(pool, favorites = setOf(pool[0].id, pool[1].id))
         assertTrue(pass.size == 22)
         assertTrue(pass.count { it.id == pool[0].id } == 2)
         assertTrue(pass.zipWithNext().none { (a, b) -> a.id == b.id })
+    }
+
+    @Test fun rankLineNamesTheChartPeriod() {
+        assertEquals("past 365 days", RadioSettings.rankLabel(null))
+        assertEquals("past 365 days", RadioSettings.rankLabel("1y"))
+        assertEquals("past 30 days", RadioSettings.rankLabel("1m"))
+        assertEquals("all time", RadioSettings.rankLabel("all"))
+    }
+
+    @Test fun favoritesPlayOnceTwiceOrThreeTimesAPassAsSet() {
+        val pool = (1..30).map { song(it) }
+        val favs = pool.take(5).mapTo(HashSet()) { it.id }
+        for (seed in 1..50) {
+            for (times in 1..3) {
+                val pass = Shuffler(kotlin.random.Random(seed)).nextPass(pool, favorites = favs, favoriteTimes = times, lastPlayedId = pool[0].id)
+                assertTrue(pass.size == 30 + 5 * (times - 1))
+                for (f in favs) assertTrue(pass.count { it.id == f } == times)
+                assertTrue(pool.drop(5).all { s -> pass.count { it.id == s.id } == 1 })
+                assertTrue(pass.zipWithNext().none { (a, b) -> a.id == b.id })
+                assertTrue(pass.first().id != pool[0].id)
+                if (times == 3) {
+                    // Spread out: each favorite once in each third of the pass.
+                    val third = pass.size / 3.0
+                    for (f in favs) {
+                        val parts = pass.withIndex().filter { it.value.id == f }.map { (it.index / third).toInt() }.toSet()
+                        assertTrue("seed $seed: $f in parts $parts", parts.size >= 2)
+                    }
+                }
+            }
+        }
     }
 }

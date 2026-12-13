@@ -12,13 +12,18 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import social.onlyboosts.app.data.ChartRepository
+import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.playback.PlayHistory
+import social.onlyboosts.app.radio.RadioSettings
 import social.onlyboosts.app.playback.Played
 import social.onlyboosts.app.playback.RadioService
 
@@ -34,6 +39,8 @@ data class NowPlaying(
     val boosters: Int?,
     val rank: Int?,
     val feedUrl: String? = null,
+    /** The chart period [rank] is for (the API's `range`). */
+    val rankRange: String? = null,
 )
 
 fun Played.toNowPlaying() = NowPlaying(id, title, artist, album, artUrl, sats, boosts, boosters, rank, feedUrl)
@@ -82,6 +89,46 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun playRadio() = start(RadioService.COMMAND_START_RADIO)
 
     fun playFavorites() = start(RadioService.COMMAND_START_FAVORITES)
+
+    /** The radio settings, and the covers for the Home tab's radio card (from what is already on the phone). */
+    val radioSettings: StateFlow<RadioSettings.Settings> = RadioSettings.settings.also { RadioSettings.load(app) }
+    private val _covers = MutableStateFlow<List<String>>(emptyList())
+    val covers: StateFlow<List<String>> = _covers
+    /** Favorites on the phone from the last read, for Home while a fresh read is still loading. */
+    private val _savedFavorites = MutableStateFlow(0)
+    val savedFavorites: StateFlow<Int> = _savedFavorites
+
+    fun setRadioStart(start: RadioSettings.Start) {
+        if (RadioSettings.settings.value.start == start) return
+        RadioSettings.setStart(getApplication(), start)
+        settingsChanged()
+    }
+
+    fun setFavoriteTimes(times: Int) {
+        if (RadioSettings.settings.value.favoriteTimes == times) return
+        RadioSettings.setFavoriteTimes(getApplication(), times)
+        settingsChanged()
+    }
+
+    private fun settingsChanged() {
+        controller?.sendCustomCommand(SessionCommand(RadioService.COMMAND_SETTINGS_CHANGED, Bundle.EMPTY), Bundle.EMPTY)
+    }
+
+    /**
+     * Six covers for the radio card: favorites for Favorites Only, otherwise the chart period's top songs. The chart
+     * comes from the phone's copy when it is fresh (it is fetched at most every six hours, like the radio's own).
+     */
+    fun loadCovers() {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val start = RadioSettings.settings.value.start
+            val favorites = withContext(Dispatchers.IO) { FavoritesRepository.savedSongs(app) }
+            _savedFavorites.value = favorites.size
+            val songs = if (start == RadioSettings.Start.FAVORITES && favorites.isNotEmpty()) favorites.shuffled()
+            else (ChartRepository(app, start.range ?: RadioSettings.Start.YEAR.range!!).chart() as? ChartRepository.Result.Ok)?.songs.orEmpty()
+            _covers.value = songs.mapNotNull { it.artUrl }.distinct().take(COVERS)
+        }
+    }
 
     /** Tells the radio its lists changed; [skipCurrent] also skips the song playing now. */
     fun listsChanged(skipCurrent: Boolean) {
@@ -146,6 +193,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 boosters = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_BOOSTERS) }?.getInt(RadioService.EXTRA_BOOSTERS),
                 rank = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_RANK) }?.getInt(RadioService.EXTRA_RANK)?.takeIf { r -> r > 0 },
                 feedUrl = extras?.getString(RadioService.EXTRA_FEED_URL),
+                rankRange = extras?.getString(RadioService.EXTRA_RANK_RANGE),
             )
         }
         _ui.update {
@@ -158,6 +206,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 durationMs = c.duration.takeIf { d -> d != C.TIME_UNSET && d > 0 && !c.isCurrentMediaItemLive },
             )
         }
+    }
+
+    private companion object {
+        const val COVERS = 6
     }
 
     override fun onCleared() {

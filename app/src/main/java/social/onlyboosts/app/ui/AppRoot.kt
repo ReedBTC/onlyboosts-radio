@@ -74,7 +74,6 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -94,6 +93,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import social.onlyboosts.app.radio.RadioSettings
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableStateOf
@@ -119,7 +125,7 @@ import coil3.compose.AsyncImage
 import social.onlyboosts.app.R
 
 private enum class Tab(val label: String, val icon: ImageVector) {
-    Radio("Radio", Icons.Filled.Radio),
+    Home("Home", Icons.Filled.Home),
     Favorites("Favorites", Icons.Outlined.FavoriteBorder),
     Playlists("Playlists", Icons.AutoMirrored.Outlined.QueueMusic),
     Account("Account", Icons.Outlined.Person),
@@ -129,7 +135,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 @Composable
 fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = viewModel(), boostVm: BoostViewModel = viewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableStateOf(Tab.Radio) }
+    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
 
     FavoriteCards(accountVm)
@@ -157,7 +163,24 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when (tab) {
                     // Play Radio opens the full player straight away (Reed, 2026-12-12).
-                    Tab.Radio -> RadioScreen(ui, onPlay = { if (ui.nowPlaying == null) vm.playRadio(); nowPlayingOpen = true })
+                    Tab.Home -> {
+                        val settings by vm.radioSettings.collectAsStateWithLifecycle()
+                        val covers by vm.covers.collectAsStateWithLifecycle()
+                        val favState by accountVm.favorites.collectAsStateWithLifecycle()
+                        val acct by accountVm.account.collectAsStateWithLifecycle()
+                        val saved by vm.savedFavorites.collectAsStateWithLifecycle()
+                        val favCount = when {
+                            acct == null -> 0
+                            else -> (favState as? FavoritesState.Loaded)?.snapshot?.playable?.size ?: saved
+                        }
+                        LaunchedEffect(favCount, settings.start) { vm.loadCovers() }
+                        HomeScreen(
+                            ui, settings, covers, favoritesCount = favCount, loggedIn = acct != null,
+                            onPlay = { if (ui.nowPlaying == null) vm.playRadio(); nowPlayingOpen = true },
+                            onStart = vm::setRadioStart,
+                            onTimes = vm::setFavoriteTimes,
+                        )
+                    }
                     Tab.Favorites -> FavoritesScreen(
                         accountVm,
                         onPlay = { vm.playFavorites(); nowPlayingOpen = true },
@@ -221,59 +244,146 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
     if (walletOpen && boostOpen == null) WalletDialog(boostVm)
 }
 
+/**
+ * Home (Reed, 2026-12-13): the radio first, as a card made from its own covers, then the radio's settings. More of
+ * the app can join this tab later.
+ */
 @Composable
-private fun RadioScreen(ui: PlayerUi, onPlay: () -> Unit) {
+private fun HomeScreen(
+    ui: PlayerUi,
+    settings: RadioSettings.Settings,
+    covers: List<String>,
+    favoritesCount: Int,
+    loggedIn: Boolean,
+    onPlay: () -> Unit,
+    onStart: (RadioSettings.Start) -> Unit,
+    onTimes: (Int) -> Unit,
+) {
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(20.dp),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.ic_mark), contentDescription = null, modifier = Modifier.size(36.dp))
             Spacer(Modifier.width(10.dp))
-            Text("OnlyBoosts Radio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("OnlyBoosts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(24.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(Brush.linearGradient(listOf(Brand, BrandDd)))
-                .clickable(onClick = onPlay)
-                .padding(24.dp),
-        ) {
-            Column {
-                Text("Radio", style = MaterialTheme.typography.headlineLarge, color = Color.White, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "The top 100 songs on OnlyBoosts from the past year, shuffled. Press play and let it run.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White.copy(alpha = 0.92f),
+        Spacer(Modifier.height(20.dp))
+        RadioCard(ui, covers, radioLine(settings, favoritesCount), onPlay)
+        ui.message?.let {
+            Spacer(Modifier.height(12.dp))
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        }
+        Spacer(Modifier.height(28.dp))
+        Text("Radio Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            "A change is heard from the next song.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(16.dp))
+        Text("Start From", style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RadioSettings.Start.entries.forEach { st ->
+                val enabled = st != RadioSettings.Start.FAVORITES || favoritesCount > 0
+                FilterChip(
+                    selected = settings.start == st, enabled = enabled, onClick = { onStart(st) },
+                    label = { Text(if (st.range != null) "Top 100, ${st.label}" else st.label) },
                 )
-                Spacer(Modifier.height(20.dp))
-                Button(
-                    onClick = onPlay,
-                    enabled = ui.connected && !ui.starting,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = BrandDd),
-                ) {
-                    if (ui.starting) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = BrandDd)
-                    } else {
-                        Icon(if (ui.nowPlaying != null) Icons.Filled.GraphicEq else Icons.Filled.PlayArrow, contentDescription = null)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        val favoritesOnly = settings.start == RadioSettings.Start.FAVORITES && favoritesCount > 0
+        Text("How Often Favorites Play", style = MaterialTheme.typography.labelLarge)
+        Text(
+            "Compared with any other song on the radio.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RadioSettings.TIMES.forEach { n ->
+                FilterChip(
+                    selected = settings.favoriteTimes == n, enabled = favoritesCount > 0 && !favoritesOnly, onClick = { onTimes(n) },
+                    label = { Text(if (n == 1) "Normal" else "${n}x") },
+                )
+            }
+        }
+        val note = when {
+            !loggedIn -> "Log in on the Account tab to add your favorites to the radio."
+            favoritesCount == 0 -> "Favorite songs to add them to the radio."
+            favoritesOnly -> "With favorites only, every song is a favorite."
+            else -> null
+        }
+        note?.let {
+            Spacer(Modifier.height(4.dp))
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** What the radio plays, in a line, for the card. */
+internal fun radioLine(settings: RadioSettings.Settings, favoritesCount: Int): String {
+    val pool = settings.start.pool
+    return when {
+        settings.start == RadioSettings.Start.FAVORITES && favoritesCount > 0 ->
+            "Only your $favoritesCount favorite ${if (favoritesCount == 1) "song" else "songs"}, shuffled."
+        settings.start == RadioSettings.Start.FAVORITES -> "The top 100 songs of the past year, shuffled, until you have favorites."
+        favoritesCount > 0 -> "Your $favoritesCount favorite ${if (favoritesCount == 1) "song" else "songs"} and $pool, shuffled."
+        else -> pool.replaceFirstChar { it.uppercase() } + ", shuffled. Press play and let it run."
+    }
+}
+
+/** The radio, as a card made from its own covers: what it plays, what is playing, and one big button. */
+@Composable
+private fun RadioCard(ui: PlayerUi, covers: List<String>, line: String, onPlay: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(1.2f).clip(RoundedCornerShape(28.dp))
+            .background(Brush.linearGradient(listOf(Brand, BrandDd)))
+            .clickable(onClick = onPlay),
+    ) {
+        if (covers.isNotEmpty()) {
+            Column(Modifier.matchParentSize()) {
+                repeat(2) { r ->
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                        repeat(3) { c ->
+                            val url = covers.getOrNull((r * 3 + c) % covers.size)
+                            AsyncImage(url, contentDescription = null, modifier = Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop)
+                        }
                     }
-                    Spacer(Modifier.width(8.dp))
+                }
+            }
+        }
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(0f to BrandDd.copy(alpha = 0.05f), 0.35f to BrandDd.copy(alpha = 0.35f), 0.7f to BrandDd.copy(alpha = 0.9f), 1f to BrandDd),
+            ),
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 100.dp, bottom = 20.dp)) {
+            Text("RADIO", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f), letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+            Text("OnlyBoosts Radio", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(2.dp))
+            Text(line, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.92f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            ui.nowPlaying?.let { np ->
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        when {
-                            ui.starting -> "Starting"
-                            ui.nowPlaying != null -> "Now Playing"
-                            else -> "Play Radio"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
+                        "${np.title} · ${np.artist}", style = MaterialTheme.typography.labelLarge, color = Color.White,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
-        ui.message?.let {
-            Spacer(Modifier.height(16.dp))
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(20.dp).size(64.dp).clip(CircleShape).background(Color.White)
+                .clickable(enabled = ui.connected && !ui.starting, onClick = onPlay),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                ui.starting -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = BrandDd)
+                ui.nowPlaying != null -> Icon(Icons.Filled.GraphicEq, contentDescription = "Now Playing", tint = BrandDd, modifier = Modifier.size(32.dp))
+                else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play Radio", tint = BrandDd, modifier = Modifier.size(40.dp))
+            }
         }
     }
 }
@@ -418,7 +528,7 @@ private fun NowPlayingScreen(
             }
             np.rank?.let {
                 Text(
-                    "No. $it on the OnlyBoosts song chart, past 365 days",
+                    "No. $it on the OnlyBoosts song chart, ${social.onlyboosts.app.radio.RadioSettings.rankLabel(np.rankRange)}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

@@ -18,9 +18,9 @@ import java.net.URL
  * again at most every [MAX_AGE_MS], and only when the radio asks for it. A stale copy is always
  * preferred to no music: if the server cannot be reached, the last copy is used however old it is.
  */
-class ChartRepository(context: Context) {
+class ChartRepository(context: Context, private val range: String = "1y") {
 
-    private val cacheFile = File(context.filesDir, "chart-1y.json")
+    private val cacheFile = File(context.filesDir, "chart-$range.json")
     private val json = Json { ignoreUnknownKeys = true }
 
     sealed interface Result {
@@ -44,7 +44,7 @@ class ChartRepository(context: Context) {
     }
 
     private fun fetch(): List<Song> {
-        val conn = URL(CHART_URL).openConnection() as HttpURLConnection
+        val conn = URL(chartUrl(range)).openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 20_000
@@ -59,7 +59,7 @@ class ChartRepository(context: Context) {
     }
 
     internal fun parse(body: String): List<Song> =
-        json.decodeFromString<ApiPage>(body).episodes.mapNotNull { it.toSong() }
+        json.decodeFromString<ApiPage>(body).episodes.mapNotNull { it.toSong(range) }
 
     private fun readCache(): CachedChart? = try {
         if (cacheFile.isFile) json.decodeFromString<CachedChart>(cacheFile.readText()) else null
@@ -91,7 +91,7 @@ class ChartRepository(context: Context) {
         val boosters: Int = 0,
         val rank: Int = 0,
     ) {
-        fun toSong(): Song? {
+        fun toSong(range: String): Song? {
             val show = show ?: return null
             val itemGuid = guid ?: return null
             val albumGuid = show.guid ?: return null
@@ -108,6 +108,7 @@ class ChartRepository(context: Context) {
                 boosts = boosts,
                 boosters = boosters,
                 rank = rank,
+                rankRange = range,
                 feedUrl = show.feed?.takeIf { it.startsWith("https://") || it.startsWith("http://") },
             )
         }
@@ -127,8 +128,9 @@ class ChartRepository(context: Context) {
         const val MAX_AGE_MS = 6 * 60 * 60 * 1000L
         const val USER_AGENT = "OnlyBoostsAndroid/${BuildConfig.VERSION_NAME}"
 
-        // 200 rows leaves room to backfill the top 100 after removals (Don't Recommend, stage 3).
-        const val CHART_URL =
-            "https://onlyboosts.social/api/v1/episodes?medium=music&sort=chart&range=1y&limit=200"
+        // 200 rows leaves room to backfill the top 100 after removals (Don't Recommend, stage 3). `range` is one of
+        // the API's 1w, 1m, 1y, all; the radio offers 1m, 1y and all (RadioSettings).
+        fun chartUrl(range: String) =
+            "https://onlyboosts.social/api/v1/episodes?medium=music&sort=chart&range=$range&limit=200"
     }
 }

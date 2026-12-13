@@ -184,6 +184,9 @@ non-song never appears. Kept on the phone only, across restarts. Built and on ma
 - The radio card is redesigned: a mosaic of album covers from the listener's own radio, a line saying what it plays,
   a large play button, and the song playing now while it plays.
 - Screenshots go to Reed for approval before the design is final.
+- Built 2026-12-13, awaiting Reed's look. The card shows six covers: the chosen chart period's top songs, or the
+  listener's favorites for Favorites Only. They come from the chart copy the radio already keeps (fetched at most
+  every six hours), so Home adds no requests of its own beyond the first fetch of a newly chosen period.
 
 ### Radio Settings
 
@@ -193,4 +196,9 @@ non-song never appears. Kept on the phone only, across restarts. Built and on ma
   offers one, or favorites only. A chosen playlist joins this list once Playlists exist.
 - Kept on the phone only at first. Following the account to the website would go through `onlyboosts:settings`,
   under OB-web's read-merge-write rules.
+- Built 2026-12-13. Periods offered: past year, past month, all time (the API also has a past week, but it holds only
+  about 50 songs, too few for a radio). A change replaces the songs queued after the one playing, so it is heard
+  from the next song. With three times, a favorite plays once in each third of a pass. Favorites Only with no
+  favorites (logged out, or none yet) plays the past year's chart. The rank line on Now Playing names the period
+  the song's rank is for.
 

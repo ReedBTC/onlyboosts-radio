@@ -21,6 +21,8 @@ data class Song(
     val boosts: Int? = null,
     val boosters: Int? = null,
     val rank: Int? = null,
+    /** The chart period [rank] is for (the API's `range`: 1m, 1y, all). */
+    val rankRange: String? = null,
     /** The album's RSS address, when known: OnlyBoosts' value lookup needs it for feeds Podcast Index can't find by guid. */
     val feedUrl: String? = null,
 ) {

@@ -44,8 +44,8 @@ object SongPool {
 
 /**
  * Plays the pool in passes: every song once per pass, in a fresh order each pass. A Play Less
- * Often song sits out every other pass. A song is never played twice in a row across a pass
- * boundary.
+ * Often song sits out every other pass. A favorite plays [favoriteTimes] times a pass, once in
+ * each part of it. A song is never played twice in a row, within a pass or across its start.
  */
 class Shuffler(private val random: Random = Random.Default) {
     private var pass = 0
@@ -55,8 +55,9 @@ class Shuffler(private val random: Random = Random.Default) {
         playLessOften: Set<String> = emptySet(),
         unavailable: Set<String> = emptySet(),
         lastPlayedId: String? = null,
-        /** Played twice a pass, the second play in the other half of the pass from the first. */
-        twice: Set<String> = emptySet(),
+        /** Played [favoriteTimes] times a pass, once in each of that many parts of it. */
+        favorites: Set<String> = emptySet(),
+        favoriteTimes: Int = 2,
     ): List<Song> {
         val thisPass = pass++
         val songs = pool
@@ -68,14 +69,37 @@ class Shuffler(private val random: Random = Random.Default) {
             val swapWith = 1 + random.nextInt(songs.size - 1)
             songs[0] = songs[swapWith].also { songs[swapWith] = songs[0] }
         }
-        if (twice.isEmpty() || songs.size < 4) return songs
-        // The second play of each favorite goes into the other half of the pass from its first.
-        val half = songs.size / 2
-        val seconds = songs.withIndex().filter { it.value.id in twice }.map { it }
-        val out = songs.toMutableList()
-        for ((i, song) in seconds.sortedByDescending { it.index }) {
-            val target = if (i < half) half + random.nextInt(songs.size - half + 1) else random.nextInt(half + 1)
-            out.add(target.coerceAtMost(out.size), song)
+        if (favorites.isEmpty() || favoriteTimes <= 1 || songs.size < 2 * favoriteTimes) return songs
+        // The pass in [favoriteTimes] parts; a favorite's extra plays go one into each part it isn't already in.
+        val parts = favoriteTimes
+        val n = songs.size
+        fun partOf(i: Int) = i * parts / n
+        val buckets = List(parts) { mutableListOf<Song>() }
+        songs.forEachIndexed { i, s -> buckets[partOf(i)].add(s) }
+        songs.forEachIndexed { i, s ->
+            if (s.id !in favorites) return@forEachIndexed
+            val own = partOf(i)
+            for (b in 0 until parts) if (b != own) buckets[b].add(random.nextInt(buckets[b].size + 1), s)
+        }
+        return separateRepeats(buckets.flatten(), lastPlayedId)
+    }
+
+    /** Moves a song that would play twice in a row (or right after [lastPlayedId]) to a place where it doesn't. */
+    private fun separateRepeats(list: List<Song>, lastPlayedId: String?): List<Song> {
+        val out = list.toMutableList()
+        fun clash(i: Int) = out[i].id == (if (i == 0) lastPlayedId else out[i - 1].id) ||
+            (i + 1 < out.size && out[i].id == out[i + 1].id)
+        for (i in out.indices) {
+            if (!clash(i)) continue
+            val j = (out.indices).shuffled(random).firstOrNull { j ->
+                j != i && run {
+                    out[i] = out[j].also { out[j] = out[i] }
+                    val fine = !clash(i) && !clash(j)
+                    out[i] = out[j].also { out[j] = out[i] }
+                    fine
+                }
+            } ?: continue
+            out[i] = out[j].also { out[j] = out[i] }
         }
         return out
     }

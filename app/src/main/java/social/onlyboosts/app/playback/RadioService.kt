@@ -46,6 +46,7 @@ import social.onlyboosts.app.dontrecommend.ListsCache
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.radio.Shuffler
 import social.onlyboosts.app.radio.SongPool
+import social.onlyboosts.app.radio.RadioSettings
 import social.onlyboosts.app.radio.SongRules
 
 /**
@@ -67,14 +68,17 @@ class RadioService : MediaLibraryService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val handler = Handler(Looper.getMainLooper())
 
-    private lateinit var chart: ChartRepository
     private lateinit var unavailable: UnavailableSongs
     private lateinit var notSongs: NotSongs
     private lateinit var lastPlayed: LastPlayed
     private val shuffler = Shuffler()
     private var pool: List<Song> = emptyList()
-    /** Favorites play twice a pass on the radio (not in Shuffle Favorites, where everything is a favorite). */
-    private var twice: Set<String> = emptySet()
+    /**
+     * Favorites play [favoriteTimes] times a pass on the radio (RadioSettings; not in Shuffle Favorites or Favorites
+     * Only, where everything is a favorite).
+     */
+    private var favoriteIds: Set<String> = emptySet()
+    private var favoriteTimes = RadioSettings.DEFAULT_TIMES
     private var lessOften: (Song) -> Boolean = { false }
     private fun lessOftenIds() = pool.filter(lessOften).mapTo(HashSet()) { it.id }
 
@@ -86,7 +90,6 @@ class RadioService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
-        chart = ChartRepository(this)
         unavailable = UnavailableSongs(this)
         notSongs = NotSongs(this)
         lastPlayed = LastPlayed(this)
@@ -182,12 +185,15 @@ class RadioService : MediaLibraryService() {
         // favorited by itself never does (the member chose it).
         val chosen = FavoritesRepository.chosenSongIds(this)
         val favorites = FavoritesRepository.savedSongs(this).filter { isSong(it) && (it.id in chosen || !lists.excludesSong(it)) }
-        twice = emptySet()
-        if (mode == Mode.FAVORITES) {
+        favoriteIds = emptySet()
+        val settings = RadioSettings.load(this)
+        favoriteTimes = settings.favoriteTimes
+        if (mode == Mode.FAVORITES || (settings.start == RadioSettings.Start.FAVORITES && favorites.isNotEmpty())) {
             pool = favorites
             return if (pool.isEmpty()) "No favorite songs to play yet." else null
         }
-        val result = chart.chart()
+        // Favorites Only with no favorites (logged out, or none yet) plays the year's chart.
+        val result = ChartRepository(this, settings.start.range ?: RadioSettings.Start.YEAR.range!!).chart()
         if (result is ChartRepository.Result.Failed) {
             pool = favorites
             return if (pool.isEmpty()) result.reason else null
@@ -195,7 +201,7 @@ class RadioService : MediaLibraryService() {
         // A chart entry that is not a song is left out, and the next one on the chart takes its place.
         val forYou = ForYouRepository.savedSongs(this)
         pool = SongPool.build((result as ChartRepository.Result.Ok).songs, favorites, excluded = { !recommendable(it) }, forYou = forYou)
-        twice = favorites.mapTo(HashSet()) { it.id }
+        favoriteIds = favorites.mapTo(HashSet()) { it.id }
         return null
     }
 
@@ -213,6 +219,20 @@ class RadioService : MediaLibraryService() {
         player.prepare()
         player.play()
         return null
+    }
+
+    /**
+     * The radio settings changed: rebuild the pool, and replace everything after the song playing now with a fresh
+     * pass, so the change is heard from the next song. Shuffle Favorites doesn't use the settings.
+     */
+    private suspend fun settingsChanged() {
+        if (player.mediaItemCount == 0 || mode != Mode.RADIO) return
+        buildPool()
+        // Nothing to switch to (the chart unreachable with no copy on the phone): the queue stays as it is.
+        val pass = nextPass(lastPlayedId = player.currentMediaItem?.mediaId).ifEmpty { return }
+        val current = player.currentMediaItemIndex
+        if (player.mediaItemCount > current + 1) player.removeMediaItems(current + 1, player.mediaItemCount)
+        player.addMediaItems(pass.map { it.toMediaItem() })
     }
 
     /** Don't Recommend or Play Less Often changed: rebuild the pool and drop upcoming songs that left it. */
@@ -251,11 +271,11 @@ class RadioService : MediaLibraryService() {
      */
     private fun nextPass(lastPlayedId: String?): List<Song> {
         if (isOnline()) {
-            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, twice = twice)
+            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, favorites = favoriteIds, favoriteTimes = favoriteTimes)
         }
         val local = Downloads.songs()
         if (local.isEmpty()) {
-            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, twice = twice)
+            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, favorites = favoriteIds, favoriteTimes = favoriteTimes)
         }
         val ids = local.mapTo(HashSet()) { it.id }
         val offline = pool.filter { it.id in ids }.ifEmpty { local }
@@ -428,6 +448,7 @@ class RadioService : MediaLibraryService() {
                 .add(SessionCommand(COMMAND_START_RADIO, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_START_FAVORITES, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_LISTS_CHANGED, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_SETTINGS_CHANGED, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(commands)
@@ -442,6 +463,10 @@ class RadioService : MediaLibraryService() {
         ): ListenableFuture<SessionResult> = scope.future {
             if (customCommand.customAction == COMMAND_LISTS_CHANGED) {
                 listsChanged()
+                return@future SessionResult(SessionResult.RESULT_SUCCESS)
+            }
+            if (customCommand.customAction == COMMAND_SETTINGS_CHANGED) {
+                settingsChanged()
                 return@future SessionResult(SessionResult.RESULT_SUCCESS)
             }
             val wanted = when (customCommand.customAction) {
@@ -516,11 +541,13 @@ class RadioService : MediaLibraryService() {
         const val COMMAND_START_RADIO = "social.onlyboosts.app.START_RADIO"
         const val COMMAND_START_FAVORITES = "social.onlyboosts.app.START_FAVORITES"
         const val COMMAND_LISTS_CHANGED = "social.onlyboosts.app.LISTS_CHANGED"
+        const val COMMAND_SETTINGS_CHANGED = "social.onlyboosts.app.SETTINGS_CHANGED"
         const val EXTRA_FAILURE = "failure"
         const val EXTRA_SATS = "sats"
         const val EXTRA_BOOSTS = "boosts"
         const val EXTRA_BOOSTERS = "boosters"
         const val EXTRA_RANK = "rank"
+        const val EXTRA_RANK_RANGE = "rank_range"
         const val EXTRA_FEED_URL = "feed_url"
         private const val ROOT_ID = "root"
         private const val RADIO_ID = "radio"
@@ -553,6 +580,7 @@ private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
                     boosts?.let { putInt(RadioService.EXTRA_BOOSTS, it) }
                     boosters?.let { putInt(RadioService.EXTRA_BOOSTERS, it) }
                     rank?.let { putInt(RadioService.EXTRA_RANK, it) }
+                    rankRange?.let { putString(RadioService.EXTRA_RANK_RANGE, it) }
                     feedUrl?.let { putString(RadioService.EXTRA_FEED_URL, it) }
                 },
             )
