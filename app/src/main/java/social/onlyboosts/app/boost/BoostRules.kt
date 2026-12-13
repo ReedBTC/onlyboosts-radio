@@ -108,6 +108,25 @@ object BoostRules {
     private val JS_SPACES = Regex("[$JS_SPACE]+")
     private val JS_TRIM = Regex("^[$JS_SPACE]+|[$JS_SPACE]+$")
     fun jsTrim(s: String) = s.replace(JS_TRIM, "")
+
+    private val JS_DECIMAL = Regex("^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?$")
+    private val JS_RADIX = Regex("^0([xXoObB])([0-9a-fA-F]+)$")
+
+    /**
+     * JavaScript's `Number(text)`: trimmed, empty is 0, `0x`/`0o`/`0b` integers, signed Infinity, plain decimals;
+     * anything else NaN. Kotlin's own parser differs both ways ("5d" passes it, "0x10" fails it), and a split weight
+     * read differently from the site would pay a different set of recipients.
+     */
+    fun jsNumber(text: String): Double {
+        val t = jsTrim(text)
+        if (t.isEmpty()) return 0.0
+        when (t) { "Infinity", "+Infinity" -> return Double.POSITIVE_INFINITY; "-Infinity" -> return Double.NEGATIVE_INFINITY }
+        JS_RADIX.find(t)?.let { m ->
+            val radix = when (m.groupValues[1].lowercase()) { "x" -> 16; "o" -> 8; else -> 2 }
+            return m.groupValues[2].toBigIntegerOrNull(radix)?.toDouble() ?: Double.NaN
+        }
+        return if (JS_DECIMAL.matches(t)) t.toDouble() else Double.NaN
+    }
     fun jsTrimEnd(s: String) = s.replace(Regex("[$JS_SPACE]+$"), "")
 
     /** A typed "From" name: no line breaks, no 📱 (the collector's `via` marker), 40 characters. */

@@ -15980,5 +15980,171 @@
     }
    }
   ]
- }
+ },
+ "value": [
+  {
+   "body": "{\"value\":{\"recipients\":[{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":50},{\"name\":\" Node \",\"type\":\"node\",\"address\":\" 03abababababababababababababababababababababababababababababababab \",\"split\":50,\"customKey\":\"696969\",\"customValue\":\"xyz\"}]},\"level\":\"episode\"}",
+   "out": {
+    "level": "episode",
+    "totalWeight": 100,
+    "recipients": [
+     {
+      "name": "A",
+      "type": "lnaddress",
+      "address": "a@b.com",
+      "splitWeight": 50,
+      "customKey": null,
+      "customValue": null
+     },
+     {
+      "name": "Node",
+      "type": "node",
+      "address": "03abababababababababababababababababababababababababababababababab",
+      "splitWeight": 50,
+      "customKey": "696969",
+      "customValue": "xyz"
+     }
+    ]
+   }
+  },
+  {
+   "body": "{\"value\":{\"recipients\":[{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":\"18\"},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":\" 80 \"},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":\"0x10\"},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":\"1e1\"},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":\"5d\"},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":\"\"},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":\"abc\"},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":\"-3\"},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":0},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":0.5},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":\"Infinity\"},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":\".5\"},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":\"5.\"},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":\"+7\"},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":\"1_0\"}]}}",
+   "out": {
+    "level": "feed",
+    "totalWeight": 137,
+    "recipients": [
+     {
+      "name": "A",
+      "type": "lnaddress",
+      "address": "a@b.com",
+      "splitWeight": 18,
+      "customKey": null,
+      "customValue": null
+     },
+     {
+      "name": "A",
+      "type": "lnaddress",
+      "address": "a@b.com",
+      "splitWeight": 80,
+      "customKey": null,
+      "customValue": null
+     },
+     {
+      "name": "A",
+      "type": "lnaddress",
+      "address": "a@b.com",
+      "splitWeight": 16,
+      "customKey": null,
+      "customValue": null
+     },
+     {
+      "name": "A",
+      "type": "lnaddress",
+      "address": "a@b.com",
+      "splitWeight": 10,
+      "customKey": null,
+      "customValue": null
+     },
+     {
+      "name": "A",
+      "type": "lnaddress",
+      "address": "a@b.com",
+      "splitWeight": 0.5,
+      "customKey": null,
+      "customValue": null
+     },
+     {
+      "name": "A",
+      "type": "lnaddress",
+      "address": "a@b.com",
+      "splitWeight": 0.5,
+      "customKey": null,
+      "customValue": null
+     },
+     {
+      "name": "A",
+      "type": "lnaddress",
+      "address": "a@b.com",
+      "splitWeight": 5,
+      "customKey": null,
+      "customValue": null
+     },
+     {
+      "name": "A",
+      "type": "lnaddress",
+      "address": "a@b.com",
+      "splitWeight": 7,
+      "customKey": null,
+      "customValue": null
+     }
+    ]
+   }
+  },
+  {
+   "body": "{\"value\":{\"recipients\":[{\"name\":\"A\",\"type\":\"keysend\",\"address\":\"a@b.com\",\"split\":50},{\"name\":\"A\",\"type\":\"Node\",\"address\":\"a@b.com\",\"split\":50},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"   \",\"split\":50},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"\",\"split\":50},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":50,\"customKey\":\"696969\"},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":50,\"customKey\":\"\",\"customValue\":\"v\"},{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":50,\"customKey\":7,\"customValue\":\"v\"}]}}",
+   "out": {
+    "level": "feed",
+    "totalWeight": 150,
+    "recipients": [
+     {
+      "name": "A",
+      "type": "lnaddress",
+      "address": "a@b.com",
+      "splitWeight": 50,
+      "customKey": null,
+      "customValue": null
+     },
+     {
+      "name": "A",
+      "type": "lnaddress",
+      "address": "a@b.com",
+      "splitWeight": 50,
+      "customKey": null,
+      "customValue": null
+     },
+     {
+      "name": "A",
+      "type": "lnaddress",
+      "address": "a@b.com",
+      "splitWeight": 50,
+      "customKey": "7",
+      "customValue": "v"
+     }
+    ]
+   }
+  },
+  {
+   "body": "{\"value\":{\"recipients\":[]}}",
+   "out": null
+  },
+  {
+   "body": "{\"value\":null,\"reason\":\"feed not found in Podcast Index\"}",
+   "out": null
+  },
+  {
+   "body": "{\"value\":{\"recipients\":[{\"name\":\"A\",\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":0}]}}",
+   "out": null
+  },
+  {
+   "body": "{\"value\":{\"recipients\":[{\"type\":\"lnaddress\",\"address\":\"a@b.com\",\"split\":50}]},\"level\":\"\"}",
+   "out": {
+    "level": "feed",
+    "totalWeight": 50,
+    "recipients": [
+     {
+      "name": "",
+      "type": "lnaddress",
+      "address": "a@b.com",
+      "splitWeight": 50,
+      "customKey": null,
+      "customValue": null
+     }
+    ]
+   }
+  },
+  {
+   "body": "{}",
+   "out": null
+  }
+ ]
 }

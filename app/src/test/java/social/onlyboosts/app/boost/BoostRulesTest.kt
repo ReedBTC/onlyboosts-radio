@@ -190,4 +190,27 @@ class BoostRulesTest {
             assertEquals(c.toString(), want, BoostAmounts.add(c["l"]!!.jsonArray.map { it.jsonPrimitive.long }, c.s("t")))
         }
     }
+
+    @Test fun valueSplitsMatchTheSite() {
+        for (c in arr("value")) {
+            val got = ValueApi.parse(c.s("body"))
+            val want = c["out"] as? JsonObject
+            if (want == null) { assertEquals(c.toString(), null, got); continue }
+            assertEquals(c.toString(), want.s("level"), got!!.level)
+            assertEquals(c.toString(), want["totalWeight"]!!.jsonPrimitive.double, got.totalWeight, 0.0)
+            val wr = want["recipients"]!!.jsonArray.map { it.jsonObject }
+            assertEquals(c.toString(), wr.size, got.recipients.size)
+            wr.zip(got.recipients).forEach { (w, r) ->
+                assertEquals(c.toString(), listOf(w.s("name"), w.s("type"), w.s("address"), w["customKey"].str(), w["customValue"].str()),
+                    listOf(r.name, r.type, r.address, r.customKey, r.customValue))
+                assertEquals(c.toString(), w["splitWeight"]!!.jsonPrimitive.double, r.splitWeight, 0.0)
+            }
+        }
+    }
+
+    @Test fun numbersReadAsJavaScriptReadsThem() {
+        val cases = mapOf("" to 0.0, " 5 " to 5.0, "0x10" to 16.0, "0b11" to 3.0, "1e2" to 100.0, ".5" to 0.5, "5." to 5.0, "+7" to 7.0, "-Infinity" to Double.NEGATIVE_INFINITY)
+        cases.forEach { (t, n) -> assertEquals(t, n, BoostRules.jsNumber(t), 0.0) }
+        listOf("5d", "5f", "abc", "1_0", "0x", "-0x10", "NaN", "1e", "..5").forEach { assert(BoostRules.jsNumber(it).isNaN()) { it } }
+    }
 }

@@ -6,6 +6,7 @@ import androidx.activity.result.ActivityResultLauncher
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Lets code outside the activity ask the signer on screen: MainActivity registers its launcher here, and
@@ -13,6 +14,13 @@ import kotlinx.coroutines.sync.withLock
  * ask on (the app is in the background) or the member declined.
  */
 object SignerPrompts {
+    /**
+     * How long one prompt may stay unanswered. Past it the request counts as declined and its late answer is
+     * dropped (by id), so a signer that never comes back cannot hold the one-at-a-time lock and stall every later
+     * signature: a boost's note, a favorites save.
+     */
+    const val ANSWER_MS = 180_000L
+
     private var launcher: ActivityResultLauncher<Intent>? = null
     private var pending: CompletableDeferred<Intent?>? = null
     private var pendingId: String? = null
@@ -47,7 +55,7 @@ object SignerPrompts {
         pendingId = intent.getStringExtra("id") ?: return null
         try {
             l.launch(intent)
-            d.await()
+            withTimeoutOrNull(ANSWER_MS) { d.await() }
         } catch (e: Exception) {
             null
         } finally {

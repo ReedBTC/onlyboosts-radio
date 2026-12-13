@@ -62,7 +62,7 @@ object ValueApi {
     private fun JsonObject.str(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
     /** JavaScript's Number(x) for a JSON number or a numeric string. */
     private fun JsonObject.num(k: String): Double? = (this[k] as? JsonPrimitive)?.let { p ->
-        if (p.isString) BoostRules.jsTrim(p.content).let { if (it.isEmpty()) 0.0 else it.toDoubleOrNull() } else p.doubleOrNull
+        if (p.isString) BoostRules.jsNumber(p.content) else p.doubleOrNull
     }
     /** `d.customKey && …` then `String(d.customKey)`: a truthy primitive as its text. */
     private fun JsonObject.truthyString(k: String): String? {

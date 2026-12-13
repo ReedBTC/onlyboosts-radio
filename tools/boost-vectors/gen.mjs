@@ -9,6 +9,7 @@ import { isCleanPaymentDecline } from './login-widget/src/lib/utils.js'
 import { keysendSupportOf } from './login-widget/src/lib/walletCaps.js'
 import { splitGif, withGif, gifImetaTag, sliceWholeUrls, pickedGif } from './login-widget/src/lib/gif.js'
 import { cleanBoostAmounts, addBoostAmount } from './assets/js/boost-amounts.js'
+import { fromApiValue } from './assets/js/value-block.js'
 import { writeFileSync } from 'node:fs'
 
 let seed = 12345
@@ -138,6 +139,23 @@ out.amounts = {
   clean: [[100, 333], [333, 100, 100], [20], [21], [5000001], [1.5], [], Array.from({ length: 13 }, (_, i) => 100 + i), 'x', [5000000, 21]].map((v) => ({ v, out: cleanBoostAmounts(v) })),
   add: [[[100], '200'], [[100], ''], [[100], '2,100'], [[100], '20'], [[100], '5000001'], [[100], '100'], [Array.from({ length: 12 }, (_, i) => 100 + i), '5'], [[500, 100], ' 300 ']].map(([l, t]) => ({ l, t, out: addBoostAmount(l, t) })),
 }
+
+// ── /api/value → splits (value-block.js#fromApiValue): who a boost pays.
+const R = (o) => ({ name: 'A', type: 'lnaddress', address: 'a@b.com', split: 50, ...o })
+const valueCases = [
+  { value: { recipients: [R({}), R({ name: ' Node ', type: 'node', address: ' 03' + 'ab'.repeat(32) + ' ', split: 50, customKey: '696969', customValue: 'xyz' })] }, level: 'episode' },
+  { value: { recipients: [R({ split: '18' }), R({ split: ' 80 ' }), R({ split: '0x10' }), R({ split: '1e1' }), R({ split: '5d' }), R({ split: '' }), R({ split: 'abc' }), R({ split: '-3' }), R({ split: 0 }), R({ split: 0.5 }), R({ split: 'Infinity' }), R({ split: '.5' }), R({ split: '5.' }), R({ split: '+7' }), R({ split: '1_0' })] } },
+  { value: { recipients: [R({ type: 'keysend' }), R({ type: 'Node' }), R({ address: '   ' }), R({ address: '' }), R({ customKey: '696969' }), R({ customKey: '', customValue: 'v' }), R({ customKey: 7, customValue: 'v' })] } },
+  { value: { recipients: [] } },
+  { value: null, reason: 'feed not found in Podcast Index' },
+  { value: { recipients: [R({ split: 0 })] } },
+  { value: { recipients: [R({ name: undefined })] }, level: '' },
+  {},
+]
+out.value = valueCases.map((resp) => {
+  const r = fromApiValue(resp)
+  return { body: JSON.stringify(resp), out: r && { level: r.level, totalWeight: r.totalWeight, recipients: r.recipients.map(({ name, type, address, splitWeight, customKey, customValue }) => ({ name, type, address, splitWeight, customKey: customKey ?? null, customValue: customValue ?? null })) } }
+})
 
 writeFileSync(process.argv[2], JSON.stringify(out, null, 1))
 console.log('ok', Object.fromEntries(Object.entries(out).map(([k, v]) => [k, Array.isArray(v) ? v.length : Object.keys(v).length])))
