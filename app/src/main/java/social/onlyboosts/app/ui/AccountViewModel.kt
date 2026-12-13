@@ -182,9 +182,9 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** Why an action button can't act now, or null when it can (the Now Playing buttons say this when tapped). */
     fun whyNot(): String? = when {
-        account.value == null -> "Log in on the Account tab to use this."
+        account.value == null -> NEEDS_LOGIN
         account.value?.signerPackage == AmberSigner.VIEW_ONLY -> "This login can only view."
-        !_writing.value -> "Turn on Save Favorites To Nostr on the Account tab to use this."
+        !_writing.value -> NEEDS_WRITING
         else -> null
     }
 
@@ -391,6 +391,9 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     companion object {
         const val MONTH_S = 30L * 24 * 60 * 60
         const val WEEK_S = 7L * 24 * 60 * 60
+        /** Messages the player shows with a button to the Account tab beside them. */
+        const val NEEDS_LOGIN = "Log in to use this."
+        const val NEEDS_WRITING = "Turn on Save Favorites To Nostr to use this."
     }
 
     private fun messageFor(r: FavoritesWriter.Result): String = "Nothing was saved. " + when (r.status) {

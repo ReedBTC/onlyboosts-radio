@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -176,6 +177,7 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
                     favorite = favoriteState(accountVm, np.id),
                     actions = { SongActions(accountVm, np, favoriteState(accountVm, np.id), onBoost = { boostVm.open(np) }) },
                     onClose = { nowPlayingOpen = false },
+                    onAccount = { nowPlayingOpen = false; tab = Tab.Account },
                     onToggle = vm::togglePlay,
                     onSkip = vm::skip,
                     onPrevious = vm::previous,
@@ -306,6 +308,7 @@ private fun NowPlayingScreen(
     favorite: HeartState,
     actions: @Composable () -> Unit,
     onClose: () -> Unit,
+    onAccount: () -> Unit,
     onToggle: () -> Unit,
     onSkip: () -> Unit,
     onPrevious: () -> Unit,
@@ -388,7 +391,15 @@ private fun NowPlayingScreen(
             // A fixed slot for messages, right above the buttons that make them, so one appearing never moves anything else.
             Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.Center) {
                 favorite.message?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val toAccount = when (it) {
+                        AccountViewModel.NEEDS_LOGIN -> "Log In"
+                        AccountViewModel.NEEDS_WRITING -> "Open Account"
+                        else -> null
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (toAccount != null) TextButton(onClick = onAccount, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text(toAccount) }
+                    }
                 }
             }
             actions()

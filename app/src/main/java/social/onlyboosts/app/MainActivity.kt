@@ -35,7 +35,10 @@ class MainActivity : ComponentActivity() {
         // Attached for the activity's whole life: launching Amber stops this activity, and the prompt must survive that.
         SignerPrompts.attach(signerLauncher)
         if (savedInstanceState == null) handlePlayRequest(intent)
-        if (BuildConfig.DEBUG) { debugViewOnly(intent); debugBoost(intent) }
+        if (BuildConfig.DEBUG) {
+            intent?.getStringExtra("debug_audio")?.let { social.onlyboosts.app.playback.DebugAudio.url = it }
+            debugViewOnly(intent); debugBoost(intent)
+        }
         setContent {
             OnlyBoostsTheme {
                 AppRoot(player, boostVm = boosts)

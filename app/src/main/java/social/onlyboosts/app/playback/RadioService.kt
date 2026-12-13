@@ -456,7 +456,7 @@ class RadioService : MediaLibraryService() {
 @UnstableApi
 private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
     .setMediaId(id)
-    .setUri(audioUrl)
+    .setUri(DebugAudio.url ?: audioUrl)
     .setMediaMetadata(
         MediaMetadata.Builder()
             .setTitle(title)
