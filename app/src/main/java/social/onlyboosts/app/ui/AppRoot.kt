@@ -1,6 +1,12 @@
 package social.onlyboosts.app.ui
 
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import social.onlyboosts.app.playback.PlayHistory
+import social.onlyboosts.app.playback.Played
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.outlined.Block
@@ -86,6 +92,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -172,10 +180,19 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
             exit = slideOutVertically { it },
         ) {
             ui.nowPlaying?.let { np ->
+                val played by vm.history.collectAsStateWithLifecycle()
                 NowPlayingScreen(
                     np, ui,
                     favorite = favoriteState(accountVm, np.id),
                     actions = { SongActions(accountVm, np, favoriteState(accountVm, np.id), onBoost = { boostVm.open(np) }) },
+                    history = { close ->
+                        HistorySheet(
+                            accountVm, PlayHistory.past(played, np.id),
+                            onBoost = { p -> close(); boostVm.open(p.toNowPlaying()) },
+                            onAccount = { close(); nowPlayingOpen = false; tab = Tab.Account },
+                            onDismiss = close,
+                        )
+                    },
                     onClose = { nowPlayingOpen = false },
                     onAccount = { nowPlayingOpen = false; tab = Tab.Account },
                     onToggle = vm::togglePlay,
@@ -307,6 +324,8 @@ private fun NowPlayingScreen(
     ui: PlayerUi,
     favorite: HeartState,
     actions: @Composable () -> Unit,
+    /** The Recently Played sheet; it calls its argument to close. */
+    history: @Composable (close: () -> Unit) -> Unit,
     onClose: () -> Unit,
     onAccount: () -> Unit,
     onToggle: () -> Unit,
@@ -330,6 +349,7 @@ private fun NowPlayingScreen(
         }
     }
     val top by animateColorAsState(tint ?: NowPlayingBase, tween(600), label = "tint")
+    var historyOpen by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val dismissPx = with(density) { 160.dp.toPx() }
     val scope = rememberCoroutineScope()
@@ -360,7 +380,9 @@ private fun NowPlayingScreen(
                 Spacer(Modifier.weight(1f))
                 Text("OnlyBoosts Radio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
-                Spacer(Modifier.width(48.dp))
+                IconButton(onClick = { historyOpen = true }) {
+                    Icon(Icons.Outlined.History, contentDescription = "Recently Played")
+                }
             }
             Spacer(Modifier.height(16.dp))
             // The art takes what room is left, so the controls and the buttons under them never get squeezed.
@@ -419,6 +441,7 @@ private fun NowPlayingScreen(
             actions()
             Spacer(Modifier.height(16.dp))
         }
+        if (historyOpen) history { historyOpen = false }
     }
     }
 }
@@ -629,6 +652,76 @@ private fun rememberArtTint(url: String?): Color? {
         color = swatch?.let { lerp(Color(it.rgb), NowPlayingBase, 0.45f) }
     }
     return color
+}
+
+/**
+ * The last songs that played, newest first, each with Favorite and Boost only (Reed, 2026-12-13). Don't Recommend
+ * and Play Less Often stay on the song playing now.
+ */
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HistorySheet(
+    vm: AccountViewModel,
+    songs: List<Played>,
+    onBoost: (Played) -> Unit,
+    onAccount: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val lists by vm.lists.collectAsStateWithLifecycle()
+    val pending by vm.pending.collectAsStateWithLifecycle()
+    val favorites by vm.favorites.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
+    lists; pending; favorites // read so the hearts follow the list and the taps still saving
+    // Opens all the way: ten rows fit, and half a list would hide the older songs.
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Text(
+                "Recently Played", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+            )
+            message?.let {
+                val toAccount = when (it) {
+                    AccountViewModel.NEEDS_LOGIN -> "Log In"
+                    AccountViewModel.NEEDS_WRITING -> "Open Account"
+                    else -> null
+                }
+                Row(Modifier.padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
+                    if (toAccount != null) TextButton(onClick = onAccount, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text(toAccount) }
+                }
+            }
+            if (songs.isEmpty()) {
+                Text(
+                    "The songs you play will show up here.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(8.dp),
+                )
+            }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (p in songs) {
+                    val fav = vm.isFavorite(p.id)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Artwork(p.artUrl, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(p.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(p.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        IconButton(onClick = { vm.toggleFavorite(p.id) }) {
+                            Icon(
+                                if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                                contentDescription = if (fav) "Remove ${p.title} from Favorites" else "Favorite ${p.title}",
+                                tint = if (fav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        IconButton(onClick = { onBoost(p) }) {
+                            Icon(Icons.Outlined.Bolt, contentDescription = "Boost ${p.title}")
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**

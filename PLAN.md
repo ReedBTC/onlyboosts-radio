@@ -44,7 +44,7 @@ The details below were approved by Reed on 2026-12-12:
 2. **Log in and Favorites.** Log in with an external signer (Amber), view, edit and shuffle favorites, and the heart works. Favorites join the pool.
 3. **A personal radio.** Don't Recommend and Play Less Often, saved privately on Nostr and shared with the website.
 4. **Boosting.** It follows the website's payment rules exactly. It requires Reed's go before any sats move, and a decision on how the app's boosts are labeled in the OnlyBoosts index.
-5. **Before Zapstore.** Downloaded favorites, a Home tab, and radio settings. Proposed 2026-12-13; waiting for Reed's approval. (Plan at the end.)
+5. **Before Zapstore.** Recently Played, downloaded favorites, a Home tab, and radio settings. Proposed 2026-12-13; waiting for Reed's approval. (Plan at the end.)
 
 ## Stage 1: The Radio Plays
 
@@ -153,6 +153,13 @@ playlist (e.g. one made on Boost Me Bitch) instead of the chart, still filled up
 
 Reed's requests of 2026-12-13, from his first day with the release build on his own phone. Nothing here is built
 until he approves it.
+
+### Recently Played
+
+Reed, 2026-12-13: the last 10 songs, on the player screen, each with Boost and Favorite only. A History button at
+the top right of Now Playing opens a Recently Played sheet: the ten songs before the one playing now, newest first,
+a replay moved up rather than repeated. A song is recorded once it actually plays, so a dead link or a skipped
+non-song never appears. Kept on the phone only, across restarts. Built on branch `history`.
 
 ### Downloaded Favorites
 

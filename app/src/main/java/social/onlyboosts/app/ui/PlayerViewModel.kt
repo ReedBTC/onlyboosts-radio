@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
+import social.onlyboosts.app.playback.PlayHistory
+import social.onlyboosts.app.playback.Played
 import social.onlyboosts.app.playback.RadioService
 
 data class NowPlaying(
@@ -33,6 +35,8 @@ data class NowPlaying(
     val rank: Int?,
     val feedUrl: String? = null,
 )
+
+fun Played.toNowPlaying() = NowPlaying(id, title, artist, album, artUrl, sats, boosts, boosters, rank, feedUrl)
 
 data class PlayerUi(
     val connected: Boolean = false,
@@ -52,6 +56,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _ui = MutableStateFlow(PlayerUi())
     val ui: StateFlow<PlayerUi> = _ui
+    /** The songs that played most recently, newest first, the one playing now included ([PlayHistory.past] drops it). */
+    val history: StateFlow<List<Played>> = PlayHistory.songs.also { PlayHistory.load(app) }
     private var controller: MediaController? = null
     private var startWhenConnected = false
 

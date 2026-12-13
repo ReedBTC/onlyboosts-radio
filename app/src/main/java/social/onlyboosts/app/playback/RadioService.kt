@@ -257,7 +257,7 @@ class RadioService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (!isPlaying) saveLastPlayed()
+            if (!isPlaying) saveLastPlayed() else recordPlayed()
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -277,6 +277,30 @@ class RadioService : MediaLibraryService() {
     }
 
     /** Once the player knows the length: a live stream or anything over 20 minutes is skipped and never picked again. */
+    /** The song playing now joins the history, unless it is about to be skipped as a non-song. */
+    private fun recordPlayed() {
+        val item = player.currentMediaItem ?: return
+        val duration = player.duration
+        if (player.isCurrentMediaItemLive || (duration != C.TIME_UNSET && SongRules.isTooLong(duration))) return
+        val m = item.mediaMetadata
+        val e = m.extras
+        PlayHistory.record(
+            this,
+            Played(
+                id = item.mediaId,
+                title = m.title?.toString().orEmpty(),
+                artist = m.artist?.toString().orEmpty(),
+                album = m.albumTitle?.toString().orEmpty(),
+                artUrl = m.artworkUri?.toString(),
+                feedUrl = e?.getString(EXTRA_FEED_URL),
+                sats = e?.takeIf { it.containsKey(EXTRA_SATS) }?.getLong(EXTRA_SATS),
+                boosts = e?.takeIf { it.containsKey(EXTRA_BOOSTS) }?.getInt(EXTRA_BOOSTS),
+                boosters = e?.takeIf { it.containsKey(EXTRA_BOOSTERS) }?.getInt(EXTRA_BOOSTERS),
+                rank = e?.takeIf { it.containsKey(EXTRA_RANK) }?.getInt(EXTRA_RANK)?.takeIf { it > 0 },
+            ),
+        )
+    }
+
     private fun skipIfNotASong() {
         val id = player.currentMediaItem?.mediaId ?: return
         val duration = player.duration
