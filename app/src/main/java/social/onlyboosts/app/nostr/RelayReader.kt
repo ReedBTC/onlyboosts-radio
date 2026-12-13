@@ -41,9 +41,10 @@ object RelayReader {
     val READ_RELAYS = listOf("wss://nos.lol", "wss://relay.primal.net", "wss://relay.ditto.pub")
 
     /**
-     * OnlyBoosts' own relay (strfry, run by OB-back). Publish lists only, for now: it holds no kind 0, 10002 or
-     * 10333 yet, so an empty answer from it would count toward the read quorum without being evidence of anything.
-     * Whether reads use it, and how the quorum treats it, follows the site's reader (OB-web's call).
+     * OnlyBoosts' own relay (strfry, run by OB-back). Publish lists only, as on the site (OB-web, 2026-12-13): it
+     * holds no kind 0, 10002 or 10333 yet, so its fast empty answer would count toward the read quorum without being
+     * evidence of anything, and its OK alone lands nothing ([RelayPublisher.UNREAD_RELAYS]). It joins a read set
+     * only once the site's reader reads it, measured to hold the lists.
      */
     const val ONLYBOOSTS_RELAY = "wss://relay.onlyboosts.social"
     const val TIMEOUT_MS = 6000L
