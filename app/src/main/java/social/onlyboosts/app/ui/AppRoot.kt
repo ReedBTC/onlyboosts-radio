@@ -116,7 +116,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 
 @OptIn(UnstableApi::class)
 @Composable
-fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = viewModel()) {
+fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = viewModel(), boostVm: BoostViewModel = viewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Radio) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
@@ -153,7 +153,14 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
                         onGoToAccount = { tab = Tab.Account },
                     )
                     Tab.Playlists -> Placeholder(Icons.AutoMirrored.Outlined.QueueMusic, "Playlists", "Coming soon.")
-                    Tab.Account -> AccountScreen(accountVm)
+                    Tab.Account -> {
+                        val w by boostVm.wallet.collectAsStateWithLifecycle()
+                        AccountScreen(
+                            accountVm,
+                            walletLabel = if (w.connected) "Wallet: ${w.alias ?: "Connected"}" else "Connect a Wallet",
+                            onWallet = { boostVm.walletSheet.value = true },
+                        )
+                    }
                 }
             }
         }
@@ -167,7 +174,7 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
                 NowPlayingScreen(
                     np, ui,
                     favorite = favoriteState(accountVm, np.id),
-                    actions = { SongActions(accountVm, np, favoriteState(accountVm, np.id)) },
+                    actions = { SongActions(accountVm, np, favoriteState(accountVm, np.id), onBoost = { boostVm.open(np) }) },
                     onClose = { nowPlayingOpen = false },
                     onToggle = vm::togglePlay,
                     onSkip = vm::skip,
@@ -178,6 +185,17 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
         }
     }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
+
+    val acct by accountVm.account.collectAsStateWithLifecycle()
+    val profile by accountVm.profile.collectAsStateWithLifecycle()
+    BoostDialog(
+        boostVm, signedIn = acct != null, profileName = profile?.name,
+        onLogIn = { boostVm.close(); nowPlayingOpen = false; tab = Tab.Account },
+    )
+    // The wallet sheet opened from the Account tab, with no boost window behind it.
+    val walletOpen by boostVm.walletSheet.collectAsStateWithLifecycle()
+    val boostOpen by boostVm.target.collectAsStateWithLifecycle()
+    if (walletOpen && boostOpen == null) WalletDialog(boostVm)
 }
 
 @Composable
@@ -593,7 +611,7 @@ private fun rememberArtTint(url: String?): Color? {
  * (Reed, 2026-12-12): Don't Recommend, Play Less Often, Favorite and Boost. Songs only.
  */
 @Composable
-private fun SongActions(vm: AccountViewModel, np: NowPlaying, heart: HeartState) {
+private fun SongActions(vm: AccountViewModel, np: NowPlaying, heart: HeartState, onBoost: () -> Unit) {
     val lists by vm.lists.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     lists; pending // read so the buttons follow the lists and the taps still saving
@@ -611,7 +629,7 @@ private fun SongActions(vm: AccountViewModel, np: NowPlaying, heart: HeartState)
         ActionButton(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite\n", fav, Modifier.weight(1f)) {
             vm.toggleFavorite(np.id)
         }
-        ActionButton(Icons.Outlined.Bolt, "Boost\n", false, Modifier.weight(1f)) { vm.boost() }
+        ActionButton(Icons.Outlined.Bolt, "Boost\n", false, Modifier.weight(1f), onClick = onBoost)
     }
 }
 

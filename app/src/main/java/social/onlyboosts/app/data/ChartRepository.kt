@@ -108,6 +108,7 @@ class ChartRepository(context: Context) {
                 boosts = boosts,
                 boosters = boosters,
                 rank = rank,
+                feedUrl = show.feed?.takeIf { it.startsWith("https://") || it.startsWith("http://") },
             )
         }
     }
@@ -118,6 +119,7 @@ class ChartRepository(context: Context) {
         val title: String? = null,
         val img: String? = null,
         val author: String? = null,
+        val feed: String? = null,
         @SerialName("medium") val medium: String? = null,
     )
 

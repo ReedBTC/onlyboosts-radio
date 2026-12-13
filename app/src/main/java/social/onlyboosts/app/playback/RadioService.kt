@@ -443,6 +443,7 @@ class RadioService : MediaLibraryService() {
         const val EXTRA_BOOSTS = "boosts"
         const val EXTRA_BOOSTERS = "boosters"
         const val EXTRA_RANK = "rank"
+        const val EXTRA_FEED_URL = "feed_url"
         private const val ROOT_ID = "root"
         private const val RADIO_ID = "radio"
         private const val KEEP_BEHIND = 20
@@ -471,6 +472,7 @@ private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
                     boosts?.let { putInt(RadioService.EXTRA_BOOSTS, it) }
                     boosters?.let { putInt(RadioService.EXTRA_BOOSTERS, it) }
                     rank?.let { putInt(RadioService.EXTRA_RANK, it) }
+                    feedUrl?.let { putString(RadioService.EXTRA_FEED_URL, it) }
                 },
             )
             .build(),

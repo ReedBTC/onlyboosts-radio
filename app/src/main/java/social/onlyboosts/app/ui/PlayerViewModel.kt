@@ -31,6 +31,7 @@ data class NowPlaying(
     val boosts: Int?,
     val boosters: Int?,
     val rank: Int?,
+    val feedUrl: String? = null,
 )
 
 data class PlayerUi(
@@ -138,6 +139,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 boosts = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_BOOSTS) }?.getInt(RadioService.EXTRA_BOOSTS),
                 boosters = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_BOOSTERS) }?.getInt(RadioService.EXTRA_BOOSTERS),
                 rank = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_RANK) }?.getInt(RadioService.EXTRA_RANK)?.takeIf { r -> r > 0 },
+                feedUrl = extras?.getString(RadioService.EXTRA_FEED_URL),
             )
         }
         _ui.update {

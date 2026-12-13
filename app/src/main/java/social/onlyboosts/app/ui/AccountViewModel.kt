@@ -240,9 +240,6 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         onListsChanged(false)
     }
 
-    /** Boosting arrives with the wallet connection (stage 4). */
-    fun boost() { _message.value = "Boosting is coming next, once the app can connect your wallet." }
-
     /** From the lists on the Account tab: take an entry off, or change how long Play Less Often lasts. */
     fun removeListEntry(dTag: String, tag: PrivateList.Tag) =
         if (dTag == PrivateListWriter.PLAY_LESS_OFTEN) lessOften(PrivateList.Change(false, tag))
@@ -434,6 +431,8 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     fun logOut() {
         loadJob?.cancel()
         AccountStore.logOut(app)
+        // Logging out of Nostr disconnects the wallet too (Reed, 2026-12-13); a wallet connected with no login stays.
+        social.onlyboosts.app.wallet.WalletConnection.disconnect(app)
         FavoritesRepository.clearSaved(app)
         forYou.clear()
         sessionKeeps.clear()
@@ -444,11 +443,15 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         ListsCache.save(app, null, _lists.value.lessOften)
         FavoritesWriter.forgetOpenedHalves()
         _profile.value = null
+        Boosts.profileName = null
         _favorites.value = FavoritesState.LoggedOut
     }
 
     private fun onLoggedIn(acct: Account) {
-        viewModelScope.launch { _profile.value = AccountStore.profile(acct.pubkey) }
+        viewModelScope.launch {
+            _profile.value = AccountStore.profile(acct.pubkey)
+            Boosts.profileName = _profile.value?.name
+        }
         refreshFavorites()
     }
 

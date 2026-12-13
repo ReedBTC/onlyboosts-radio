@@ -114,6 +114,8 @@ class BoostSession(
 
     fun figures(s: BoostState = _state.value) = BoostFigures(s)
 
+    fun noteRouteValue(): NoteRoute = noteRoute
+
     private fun ctx() = BoostEngine.Context(message, senderName, senderPubkey, meta, boost!!, lnurlCache)
 
     /** Always recorded, closed or not: a split's outcome is never dropped. Only the note stops at [close]. */

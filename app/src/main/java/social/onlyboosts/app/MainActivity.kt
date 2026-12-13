@@ -22,6 +22,7 @@ import social.onlyboosts.app.ui.PlayerViewModel
 @OptIn(UnstableApi::class)
 class MainActivity : ComponentActivity() {
     private val player: PlayerViewModel by viewModels()
+    private val boosts: social.onlyboosts.app.ui.BoostViewModel by viewModels()
 
     /** Signer prompts (Amber on screen) for code outside the activity; see [SignerPrompts]. */
     private val signerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -34,10 +35,10 @@ class MainActivity : ComponentActivity() {
         // Attached for the activity's whole life: launching Amber stops this activity, and the prompt must survive that.
         SignerPrompts.attach(signerLauncher)
         if (savedInstanceState == null) handlePlayRequest(intent)
-        if (BuildConfig.DEBUG) debugViewOnly(intent)
+        if (BuildConfig.DEBUG) { debugViewOnly(intent); debugBoost(intent) }
         setContent {
             OnlyBoostsTheme {
-                AppRoot(player)
+                AppRoot(player, boostVm = boosts)
             }
         }
     }
@@ -61,6 +62,20 @@ class MainActivity : ComponentActivity() {
         val npub = intent?.getStringExtra("debug_view_npub") ?: return
         val hex = Bech32.hexFromNpub(npub) ?: return
         AccountStore.logIn(this, Account(hex, AmberSigner.VIEW_ONLY))
+    }
+
+    /**
+     * Debug builds only: opens the boost window for one song without playing it, so its screens can be checked on
+     * the emulator without streaming an enclosure (which would count as a download). Extras: `debug_boost`
+     * ("albumGuid|itemGuid"), `debug_feed`, `debug_title`, `debug_album`. Opening it pays nothing.
+     */
+    private fun debugBoost(intent: Intent?) {
+        val ids = intent?.getStringExtra("debug_boost")?.split('|')?.takeIf { it.size == 2 } ?: return
+        boosts.open(social.onlyboosts.app.ui.NowPlaying(
+            id = ids[0] + "\n" + ids[1], title = intent.getStringExtra("debug_title") ?: "Song",
+            artist = "", album = intent.getStringExtra("debug_album") ?: "Album", artUrl = null,
+            sats = null, boosts = null, boosters = null, rank = null, feedUrl = intent.getStringExtra("debug_feed"),
+        ))
     }
 
     /** A voice request to play anything here plays the radio, the app's one station for now. */

@@ -94,7 +94,7 @@ class ForYouRepository(private val context: Context) {
                 feed.items.shuffled(kotlin.random.Random(today * 31 + guid.hashCode())).take(SONGS_PER_ALBUM).map { item ->
                     Song(
                         itemGuid = item.guid, albumGuid = guid, title = item.title, artist = feed.author,
-                        album = feed.title, artUrl = item.image ?: feed.image, audioUrl = item.audioUrl,
+                        album = feed.title, artUrl = item.image ?: feed.image, audioUrl = item.audioUrl, feedUrl = url,
                     )
                 }.also { rank }
             }

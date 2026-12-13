@@ -21,6 +21,8 @@ data class Song(
     val boosts: Int? = null,
     val boosters: Int? = null,
     val rank: Int? = null,
+    /** The album's RSS address, when known: OnlyBoosts' value lookup needs it for feeds Podcast Index can't find by guid. */
+    val feedUrl: String? = null,
 ) {
     val id: String get() = idOf(albumGuid, itemGuid)
 

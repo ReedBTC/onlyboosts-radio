@@ -115,9 +115,10 @@ class FavoritesRepository(private val context: Context) {
         val rss = feedUrls.map { (guid, url) -> async { guid to gate.withPermit { feeds.read(url!!) } } }
             .awaitAll().toMap()
 
+        val urlOf = feedUrls.filter { it.second != null }.toMap()
         fun songOf(feedGuid: String, item: FeedReader.Item, feed: FeedReader.Feed) = Song(
             itemGuid = item.guid, albumGuid = feedGuid, title = item.title, artist = feed.author,
-            album = feed.title, artUrl = item.image ?: feed.image, audioUrl = item.audioUrl,
+            album = feed.title, artUrl = item.image ?: feed.image, audioUrl = item.audioUrl, feedUrl = urlOf[feedGuid],
         )
 
         val playable = buildList {

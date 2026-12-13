@@ -88,6 +88,9 @@ dependencies {
 
     implementation(libs.okhttp)
     implementation(libs.secp256k1.android)
+    implementation(libs.zxing.core)                 // the QR for paying a split from another wallet
+    implementation(libs.play.services.code.scanner) // scanning a wallet connection code, no camera permission
+    implementation(libs.androidx.fragment)          // the scanner pulls an old Fragment; activity results need 1.3+
 
     testImplementation(libs.junit)
     testImplementation(libs.secp256k1.jvm)

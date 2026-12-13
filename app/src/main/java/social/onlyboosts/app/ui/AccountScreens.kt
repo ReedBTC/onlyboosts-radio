@@ -60,7 +60,7 @@ import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.nostr.AmberSigner
 
 @Composable
-fun AccountScreen(vm: AccountViewModel) {
+fun AccountScreen(vm: AccountViewModel, walletLabel: String, onWallet: () -> Unit) {
     var managing by rememberSaveable { mutableStateOf<String?>(null) }
     managing?.let { d ->
         BackHandler { managing = null }
@@ -103,6 +103,9 @@ fun AccountScreen(vm: AccountViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             message?.let { Spacer(Modifier.height(12.dp)); Text(it, color = MaterialTheme.colorScheme.error) }
+            // A wallet needs no Nostr login (Reed, 2026-12-12).
+            Spacer(Modifier.height(24.dp))
+            OutlinedButton(onClick = onWallet) { Text(walletLabel) }
         } else {
             Box(Modifier.size(96.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.Person, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.secondary)
@@ -142,6 +145,8 @@ fun AccountScreen(vm: AccountViewModel) {
                     Spacer(Modifier.height(16.dp))
                 }
             }
+            OutlinedButton(onClick = onWallet) { Text(walletLabel) }
+            Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = vm::logOut) { Text("Log Out") }
         }
     }

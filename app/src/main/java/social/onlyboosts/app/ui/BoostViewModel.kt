@@ -1,0 +1,261 @@
+package social.onlyboosts.app.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import social.onlyboosts.app.account.Account
+import social.onlyboosts.app.account.AccountStore
+import social.onlyboosts.app.boost.BoostAmounts
+import social.onlyboosts.app.boost.BoostEngine
+import social.onlyboosts.app.boost.BoostJournal
+import social.onlyboosts.app.boost.BoostMeta
+import social.onlyboosts.app.boost.BoostRules
+import social.onlyboosts.app.boost.BoostSession
+import social.onlyboosts.app.boost.Boostagram
+import social.onlyboosts.app.boost.Lnurl
+import social.onlyboosts.app.boost.NoteRoute
+import social.onlyboosts.app.boost.NoteSink
+import social.onlyboosts.app.boost.OkHttpGet
+import social.onlyboosts.app.boost.ValueApi
+import social.onlyboosts.app.favorites.FavoritesWriter
+import social.onlyboosts.app.nostr.AmberSigner
+import social.onlyboosts.app.nostr.AmberWriterSigner
+import social.onlyboosts.app.nostr.NostrEvent
+import social.onlyboosts.app.nostr.RelayPublisher
+import social.onlyboosts.app.nostr.RelayReader
+import social.onlyboosts.app.wallet.WalletConnection
+import java.io.File
+
+/** The song a boost window is for. */
+data class BoostTarget(
+    val albumGuid: String, val itemGuid: String, val title: String, val artist: String, val album: String, val artUrl: String?,
+    val feedUrl: String? = null,
+)
+
+sealed interface SplitsState {
+    data object Loading : SplitsState
+    data class Ready(val splits: ValueApi.Splits) : SplitsState
+    /** The song has no value block: nothing to pay. */
+    data class None(val reason: String?) : SplitsState
+    data class Failed(val message: String) : SplitsState
+}
+
+/** What the form held when Boost was pressed. */
+data class BoostForm(
+    val sats: Long, val message: String, val anonymous: Boolean, val fromName: String, val privateBoost: Boolean,
+)
+
+/**
+ * The boost window: the song, its splits (read once, when the window opens), the form, and the one
+ * [BoostSession] a press creates. The session lives in [Boosts], outside this view model, so leaving the
+ * screen never stops a payment.
+ */
+class BoostViewModel(private val app: Application) : AndroidViewModel(app) {
+    val target = MutableStateFlow<BoostTarget?>(null)
+    val splits = MutableStateFlow<SplitsState>(SplitsState.Loading)
+    val session: StateFlow<BoostSession?> = Boosts.active
+    val wallet = WalletConnection.status
+    /** The wallet sheet is open. */
+    val walletSheet = MutableStateFlow(false)
+    /** Boost was pressed with no wallet: the boost sends itself once one connects. */
+    val awaitingWallet = MutableStateFlow(false)
+    val formError = MutableStateFlow("")
+    val amounts = MutableStateFlow(BoostAmounts.DEFAULTS)
+    private var pendingForm: BoostForm? = null
+    private var lnurlCache: Map<String, Lnurl.Meta?> = emptyMap()
+
+    init {
+        viewModelScope.launch { WalletConnection.load(app) }
+        viewModelScope.launch {
+            // Resume a boost that was waiting for a wallet, as the site's modal does when its wallet lands.
+            WalletConnection.status.collect { s ->
+                if (s.connected && awaitingWallet.value) {
+                    awaitingWallet.value = false
+                    pendingForm?.let { start(it) }
+                    pendingForm = null
+                }
+            }
+        }
+    }
+
+    private val account: Account? get() = AccountStore.account.value
+
+    fun open(np: NowPlaying) {
+        // A boost still paying is shown again, whichever song is playing now: it is the one in progress.
+        val active = Boosts.active.value
+        if (active != null && active.paying()) { target.value = Boosts.target; return }
+        if (active != null) Boosts.dismiss()
+        val parts = np.id.split('\n')
+        if (parts.size != 2) return
+        val t = BoostTarget(parts[0], parts[1], np.title, np.artist, np.album, np.artUrl, np.feedUrl)
+        target.value = t
+        formError.value = ""
+        awaitingWallet.value = false
+        pendingForm = null
+        amounts.value = BoostAmounts.load(app, account?.pubkey)
+        loadSplits(t)
+    }
+
+    private fun loadSplits(t: BoostTarget) {
+        splits.value = SplitsState.Loading
+        lnurlCache = emptyMap()
+        viewModelScope.launch {
+            val got = try { ValueApi.fetch(OkHttpGet, t.albumGuid, t.itemGuid, t.feedUrl) } catch (e: Exception) {
+                splits.value = SplitsState.Failed(e.message ?: "Couldn’t load who this boost pays.")
+                return@launch
+            }
+            if (target.value != t) return@launch
+            splits.value = if (got.splits == null) SplitsState.None(got.reason) else SplitsState.Ready(got.splits)
+            // The site prefetches every Lightning address's metadata while the form is open; a miss is fetched again at pay time.
+            val ready = got.splits
+            if (ready != null) lnurlCache = withContext(Dispatchers.IO) {
+                ready.recipients.filter { it.type == "lnaddress" }.map { it.address }.distinct().map { a ->
+                    async { a to try { Lnurl().fetchMeta(a) } catch (e: Exception) { null } }
+                }.awaitAll().toMap()
+            }
+        }
+    }
+
+    fun retrySplits() { target.value?.let { loadSplits(it) } }
+
+    fun close() {
+        val s = Boosts.active.value
+        if (s != null && !s.paying()) Boosts.dismiss()
+        target.value = null
+        awaitingWallet.value = false
+        pendingForm = null
+    }
+
+    /** The Boost button: validate, then pay, or ask for a wallet first and send itself once one connects. */
+    fun press(form: BoostForm) {
+        formError.value = ""
+        if (form.sats < BoostRules.MIN_SATS) { formError.value = "Minimum boost is ${BoostRules.MIN_SATS} sats."; return }
+        if (form.sats > BoostRules.MAX_SATS) { formError.value = "Max ${BoostRules.fmt(BoostRules.MAX_SATS)} sats per boost."; return }
+        if (BoostRules.utf8Bytes(form.message) > BoostRules.MAX_MESSAGE_BYTES) {
+            formError.value = "Your message is over the ${BoostRules.MAX_MESSAGE_BYTES} a boost can carry. Shorten it to send it."; return
+        }
+        if (!WalletConnection.status.value.connected || WalletConnection.wallet == null) {
+            pendingForm = form
+            awaitingWallet.value = true
+            walletSheet.value = true
+            return
+        }
+        start(form)
+    }
+
+    private fun start(form: BoostForm) {
+        val t = target.value ?: return
+        val ready = splits.value as? SplitsState.Ready ?: return
+        val w = WalletConnection.wallet ?: return
+        if (Boosts.active.value != null) return
+        val acct = account
+        val signedIn = acct != null
+        val usingProfile = signedIn && !form.anonymous
+        val canSign = acct != null && acct.signerPackage != AmberSigner.VIEW_ONLY
+        val route = if (usingProfile && canSign && !form.privateBoost) NoteRoute.DONOR else NoteRoute.NONE
+        val senderName = if (usingProfile) (Boosts.profileName ?: "") else BoostRules.sanitizeSenderName(form.fromName).ifEmpty { Boostagram.DEFAULT_SENDER_NAME }
+        val meta = BoostMeta(showTitle = t.album, episodeTitle = t.title, podcastGuid = t.albumGuid, itemGuid = t.itemGuid, feedUrl = t.feedUrl ?: "")
+        val journal = BoostJournal(File(app.noBackupFilesDir, BoostJournal.FILE_NAME))
+        val session = BoostSession(
+            engine = BoostEngine(w),
+            notes = if (acct != null) AmberNoteSink(app, acct) else NoNotes,
+            recipients = ready.splits.recipients, totalWeight = ready.splits.totalWeight, meta = meta,
+            noteRoute = route, message = BoostRules.jsTrim(form.message), gif = null,
+            senderName = senderName, senderPubkey = if (usingProfile) acct!!.pubkey else "",
+            lnurlCache = lnurlCache,
+            journal = { b, legs -> journal.write(b, meta, legs) },
+        )
+        Boosts.begin(session, t)
+        session.start(form.sats)
+    }
+
+    // ── The amount editor (this phone, per account, until the site's settings branch is on main) ────────
+
+    fun saveAmounts(list: List<Long>): String? {
+        val pk = account?.pubkey ?: return "Log in to keep your own amounts."
+        val saved = BoostAmounts.store(app, pk, list) ?: return "Add at least one amount."
+        amounts.value = saved
+        return null
+    }
+
+    // ── Wallet ──────────────────────────────────────────────────────────────────────────────────────────
+
+    val connecting = MutableStateFlow(false)
+    val walletError = MutableStateFlow("")
+
+    fun connectWallet(raw: String) {
+        if (connecting.value) return
+        connecting.value = true
+        walletError.value = ""
+        viewModelScope.launch {
+            val err = WalletConnection.connect(app, raw)
+            connecting.value = false
+            if (err != null) walletError.value = err else walletSheet.value = false
+        }
+    }
+
+    fun disconnectWallet() = WalletConnection.disconnect(app)
+
+    fun closeWalletSheet() {
+        walletSheet.value = false
+        walletError.value = ""
+    }
+}
+
+/** The one boost in progress, app-wide: it outlives the screen that started it. */
+object Boosts {
+    val active = MutableStateFlow<BoostSession?>(null)
+    /** The member's display name for `sender_name`, set by the account screen when the profile loads. */
+    @Volatile var profileName: String? = null
+
+    @Volatile var target: BoostTarget? = null; private set
+
+    fun begin(s: BoostSession, t: BoostTarget) { target = t; active.value = s }
+
+    /** The window was closed with nothing still paying: its watches stop and nothing more is posted. */
+    fun dismiss() {
+        active.value?.close()
+        active.value = null
+        target = null
+    }
+}
+
+private object NoNotes : NoteSink {
+    override suspend fun sign(note: Boostagram.Note): NostrEvent? = null
+    override suspend fun publish(event: NostrEvent): Boolean = false
+}
+
+/**
+ * The member's boost note, signed by their signer app (NIP-55) and published to the site's relay set plus
+ * their own write relays. The signed event is checked against what was asked for before it is ever published.
+ */
+class AmberNoteSink(private val app: Application, private val acct: Account) : NoteSink {
+    override suspend fun sign(note: Boostagram.Note): NostrEvent? {
+        val t = FavoritesWriter.Template(1, note.tags, note.content, System.currentTimeMillis() / 1000)
+        val ev = AmberWriterSigner(app, acct.signerPackage, acct.pubkey).sign(t) ?: return null
+        // ⚠️ What the signer returned must be the note we asked for, from this account, validly signed.
+        if (ev.pubkey != acct.pubkey || ev.kind != 1 || ev.content != note.content || ev.tags != note.tags) return null
+        if (ev.id != ev.computeId() || !ev.verify()) return null
+        return ev
+    }
+
+    override suspend fun publish(event: NostrEvent): Boolean {
+        val own = try { RelayReader.writeRelays(acct.pubkey) } catch (e: Exception) { emptyList() }
+        return RelayPublisher.publish(event, (PUBLISH_RELAYS + own).distinct()).landed
+    }
+
+    companion object {
+        /** The site's PUBLISH_RELAYS for boost notes (OB-web, 2026-12-12). */
+        val PUBLISH_RELAYS = listOf(
+            "wss://nos.lol", "wss://relay.ditto.pub", "wss://relay.mostr.pub", "wss://relay.primal.net",
+            "wss://relay.fountain.fm", "wss://chadf.nostr1.com", "wss://podtards.com", "wss://relay.wavlake.com",
+        )
+    }
+}
