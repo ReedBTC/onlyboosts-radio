@@ -122,8 +122,17 @@ class BoostSession(
             val cur = s.legs.getOrNull(i) ?: return@update s
             s.copy(legs = s.legs.toMutableList().also { it[i] = f(cur) })
         }
-        boost?.let { journal(it, _state.value.legs) }
+        record()
         maybeAutoShare()
+    }
+
+    /**
+     * The journal write. A failed write (disk full) never stops or freezes a boost: the site has no journal at
+     * all, and a pass that throws halfway is the worse outcome.
+     */
+    private fun record() {
+        val b = boost ?: return
+        try { journal(b, _state.value.legs) } catch (e: Exception) { log("journal write failed: ${e.javaClass.simpleName}") }
     }
 
     private fun setLeg(leg: Leg) = updateLeg(leg.index) { leg }
@@ -166,7 +175,7 @@ class BoostSession(
                         else -> l
                     }
                 }) }
-                boost?.let { journal(it, _state.value.legs) }
+                record()
             }
             _state.update { it.copy(phase = BoostPhase.DONE) }
             if (cancelled) return@launch

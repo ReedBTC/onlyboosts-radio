@@ -117,7 +117,8 @@ class BoostEngine(
                 // ⚠️ A CLEANLY DECLINED UPGRADE GOES BACK TO THE INVOICE. FAILED can only have come from a clean
                 // decline here; UNCERTAIN must never reach this branch.
                 if (upgraded != null && result.status == LegStatus.FAILED) {
-                    update(leg.copy(keysendFellBack = true, paymentHash = null, verifyUrl = null))
+                    // Back to PENDING: the keysend provably sent nothing, and the invoice has not been asked for yet.
+                    update(leg.copy(status = LegStatus.PENDING, keysendFellBack = true, paymentHash = null, verifyUrl = null))
                     result = payLnaddress(leg, ctx, ::update)
                 }
                 update(result)
@@ -126,7 +127,8 @@ class BoostEngine(
             } catch (e: Exception) {
                 val detail = legErrorDetail(e)
                 // Past an invoice, an exception is ignorance, not evidence: UNCERTAIN, never a re-pay.
-                update(if (leg.paymentHash != null) leg.copy(status = LegStatus.UNCERTAIN, error = detail)
+                // PAYING counts as past the invoice even without a readable hash: the wallet may have it.
+                update(if (leg.paymentHash != null || leg.status == LegStatus.PAYING) leg.copy(status = LegStatus.UNCERTAIN, error = detail)
                 else leg.copy(status = LegStatus.FAILED, error = detail, noInvoice = true, unpayable = (e as? BoostRules.Unpayable)?.kind))
             }
             log("leg ${leg.index + 1}/${legs.size} ${leg.recipient.type}" +
@@ -225,7 +227,7 @@ class BoostEngine(
             val answers = Channel<String>(2)
             val a = launch { answers.send(if (useWallet) confirmViaWallet(paymentHash, deadlineMs, intervalMs) else "unknown") }
             val b = launch {
-                answers.send(if (verifyUrl != null) (if (lnurl.confirmSettled(verifyUrl, paymentHash, deadlineMs, intervalMs) == "settled") "settled" else "unknown") else "unknown")
+                answers.send(if (verifyUrl != null) (if (lnurl.confirmSettled(verifyUrl, paymentHash, deadlineMs, intervalMs, now = now) == "settled") "settled" else "unknown") else "unknown")
             }
             var result = "unknown"
             for (n in 0 until 2) {

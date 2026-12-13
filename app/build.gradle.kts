@@ -91,4 +91,5 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.secp256k1.jvm)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
