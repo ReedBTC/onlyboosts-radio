@@ -36,7 +36,7 @@ The pool never shrinks when the listener marks a song Don't Recommend. The song 
 The details below were approved by Reed on 2026-12-12:
 
 - **A favorite that is also on the chart** counts as a favorite, and the chart part skips it and takes the next song. The 100 chart songs are therefore always 100 songs beyond the listener's favorites.
-- **Shuffle without repeats.** Every song in the pool plays once before any song plays twice, and the order is reshuffled each time through. A Play Less Often song plays on one pass in two (the default), three or four, as the listener sets it.
+- **Shuffle without repeats.** Every song in the pool plays once before any song plays twice, and the order is reshuffled each time through. A Play Less Often song plays on one pass in two (the default), three or four, as the listener sets it. Each radio session starts at a random point in that cycle: a session usually ends inside its first pass, and starting every session at the first pass would play those songs at the full rate.
 - **A favorite album or show** contributes its songs only once Favorites exist in the app (stage 2). Until then, the pool is the chart alone.
 - **A song that fails to play** (a dead link on the artist's host) is skipped silently and retried the next day.
 - The chart is fetched at most a few times a day and kept on the phone, because the chart changes slowly and the OnlyBoosts server has a monthly read budget.

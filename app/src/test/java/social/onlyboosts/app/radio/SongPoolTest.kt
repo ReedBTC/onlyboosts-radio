@@ -58,25 +58,34 @@ class SongPoolTest {
         assertEquals(pool.size, pass.size)
     }
 
-    @Test fun playLessOftenSitsOutEveryOtherPass() {
-        val pool = SongPool.build(chart)
-        val less = setOf(pool[0].id)
-        val shuffler = Shuffler(Random(2))
-        val counts = (0 until 10).map { shuffler.nextPass(pool, playLessOften = less).count { it.id in less } }
-        assertEquals(listOf(1, 0, 1, 0, 1, 0, 1, 0, 1, 0), counts)
-    }
-
-    @Test fun playLessOftenCanBeAThirdOrAQuarter() {
+    @Test fun playLessOftenPlaysOnePassInN() {
         val pool = SongPool.build(chart)
         val less = setOf(pool[0].id, pool[5].id)
-        for ((every, want) in listOf(3 to listOf(2, 0, 0, 2, 0, 0, 2, 0, 0), 4 to listOf(2, 0, 0, 0, 2, 0, 0, 0, 2))) {
-            val shuffler = Shuffler(Random(every))
-            val counts = (0 until 9).map { shuffler.nextPass(pool, playLessOften = less, lessOftenEvery = every).count { it.id in less } }
-            assertEquals("one pass in $every", want, counts)
+        for (every in listOf(2, 3, 4)) for (seed in 0 until 20) {
+            val shuffler = Shuffler(Random(seed))
+            val counts = (0 until 12).map { shuffler.nextPass(pool, playLessOften = less, lessOftenEvery = every).count { it.id in less } }
+            // Every run of n passes has exactly one with the songs (both of them), and the rest without.
+            for (start in 0..12 - every) {
+                val window = counts.subList(start, start + every)
+                assertEquals("every $every, seed $seed: $counts", listOf(2), window.filter { it > 0 })
+                assertEquals(every - 1, window.count { it == 0 })
+            }
         }
         // Every other song still plays every pass.
-        val pass = Shuffler(Random(9)).apply { nextPass(pool, playLessOften = less, lessOftenEvery = 4) }.nextPass(pool, playLessOften = less, lessOftenEvery = 4)
-        assertEquals(pool.size - 2, pass.size)
+        val pass = Shuffler(Random(9)).nextPass(pool, playLessOften = less, lessOftenEvery = 4)
+        assertTrue(pass.size == pool.size || pass.size == pool.size - 2)
+    }
+
+    @Test fun aFreshSessionDoesNotAlwaysStartWithPlayLessOftenSongs() {
+        // A session often ends inside its first pass; that pass must have the songs about one time in n, not always.
+        val pool = SongPool.build(chart)
+        val less = setOf(pool[0].id)
+        for (every in listOf(2, 3, 4)) {
+            val sessions = 600
+            val with = (0 until sessions).count { seed -> Shuffler(Random(seed)).nextPass(pool, playLessOften = less, lessOftenEvery = every).any { it.id in less } }
+            val share = with.toDouble() / sessions
+            assertTrue("every $every: $share", share > 1.0 / every - 0.08 && share < 1.0 / every + 0.08)
+        }
     }
 
     @Test fun playLessOftenSettingsReadAsWords() {

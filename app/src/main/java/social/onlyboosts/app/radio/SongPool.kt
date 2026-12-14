@@ -49,6 +49,12 @@ object SongPool {
  */
 class Shuffler(private val random: Random = Random.Default) {
     private var pass = 0
+    /**
+     * Where this session starts in the Play Less Often cycle. A session usually ends long before its first pass does
+     * (a pass is many hours), so starting every session at pass 0 would play those songs at the full rate. A random
+     * start gives a session's first pass the same one-in-n chance as any later pass. 12 suits every choice (2, 3, 4).
+     */
+    private val phase = random.nextInt(12)
 
     fun nextPass(
         pool: List<Song>,
@@ -64,7 +70,7 @@ class Shuffler(private val random: Random = Random.Default) {
         val thisPass = pass++
         val songs = pool
             .filter { it.id !in unavailable }
-            .filter { it.id !in playLessOften || thisPass % lessOftenEvery.coerceAtLeast(1) == 0 }
+            .filter { it.id !in playLessOften || (thisPass + phase) % lessOftenEvery.coerceAtLeast(1) == 0 }
             .shuffled(random)
             .toMutableList()
         if (songs.size > 1 && songs.first().id == lastPlayedId) {
