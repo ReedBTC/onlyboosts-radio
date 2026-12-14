@@ -21,7 +21,7 @@ This document records the decisions Reed has made about the app and the plan for
 | 9 | Every standard Android media behavior works, as in any first-class music player; that is why this is a native app and not a web app. | 2026-12-12 |
 | 10 | Polish wanted: swipe down to close Now Playing, a dark Now Playing tinted to the album art, and casting to Chromecast and speakers. No sleep timer. | 2026-12-12 |
 | 11 | The first Zapstore release waits for a fuller app, one Reed is comfortable leaving without updates for several weeks; until then he uses test drops on his own phone. | 2026-12-14 |
-| 12 | **Podcasts will be a separate app**, not a part of OB Radio: listeners keep music and podcasts in different apps and switch between them often. OB Radio stays the music player. Its icon shows a play button, never music notes; the podcast app would use headphones. | 2026-12-14 |
+| 12 | **Podcasts will be a separate app**, not a part of OB Radio: listeners keep music and podcasts in different apps and switch between them often. OB Radio stays the music player. Its icon shows a play button, never music notes: Reed picked the OnlyBoosts bubble with a play button in it, so the site has waves in the bubble and a podcast app would have headphones. | 2026-12-14 |
 
 ## The Radio's Song Pool
 
