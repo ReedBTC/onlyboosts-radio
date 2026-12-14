@@ -13,13 +13,14 @@ This document records the decisions Reed has made about the app and the plan for
 | 1d | **Don't Recommend on a favorite** asks whether to remove it from Favorites as well. **Play Less Often expires** (a week, a month or forever were Reed's options); proposed: no question at tap, a month by default, changeable in the list. | 2026-12-12 |
 | 2 | Package name `social.onlyboosts.app`. It is permanent once the app ships. | 2026-12-12 |
 | 3 | The repository `ReedBTC/onlyboosts-app` is private until Reed says otherwise. | 2026-12-12 |
-| 4 | Debug builds may go on the Pixel 6a test phone. Reed's daily phone is never used. | 2026-12-12 |
+| 4 | Debug builds may go on the Pixel 6a test phone. This agent never connects to Reed's daily phone; Reed installs release builds on it himself (from 2026-12-13). | 2026-12-12 |
 | 5 | The opening screen leads with a large Play Radio banner. The bottom tabs are Radio, Favorites, Playlists (Coming Soon) and Account; For You comes later. | 2026-12-12 |
 | 6 | **Don't Recommend** (never "ban", "block" or "mute") keeps an item out of recommendations and the radio's picks only. It applies to songs, albums, artists and shows, never people. It is always private. | 2026-12-12 |
 | 7 | **Play Less Often** is a separate, softer private list: the song stays in the radio but comes up less. | 2026-12-12 |
 | 8 | What the radio plays: see The Radio's Song Pool below. | 2026-12-12 |
 | 9 | Every standard Android media behavior works, as in any first-class music player; that is why this is a native app and not a web app. | 2026-12-12 |
 | 10 | Polish wanted: swipe down to close Now Playing, a dark Now Playing tinted to the album art, and casting to Chromecast and speakers. No sleep timer. | 2026-12-12 |
+| 11 | The first Zapstore release waits for a fuller app, one Reed is comfortable leaving without updates for several weeks; until then he uses test drops on his own phone. | 2026-12-14 |
 
 ## The Radio's Song Pool
 
@@ -202,3 +203,13 @@ non-song never appears. Kept on the phone only, across restarts. Built and on ma
   favorites (logged out, or none yet) plays the past year's chart. The rank line on Now Playing names the period
   the song's rank is for.
 
+## Test Drops On Reed's Phone
+
+- `scripts/drop.sh` builds the release APK of the version in `app/build.gradle.kts`, runs the tests and lint, checks
+  the signing key and version, and copies it to `~/apk-builds/onlyboosts-radio/` (reachable from Reed's file app
+  through this machine's home share). With `--publish --notes FILE` it also tags the commit and attaches the APK to
+  a GitHub Release on this private repository, for Obtainium on his phone (proposed 2026-12-14, awaiting his go).
+- Every drop bumps `versionCode` and `versionName` in a commit first. A drop installs over the last one and keeps
+  the app's data because the key is the same; the final 1.0.0 must have a higher `versionCode` than every drop.
+- When the repository goes public, its releases and tags go public with it. Before then, decide whether to delete
+  the test releases, and check what zsp would pick up from the repository's releases.
