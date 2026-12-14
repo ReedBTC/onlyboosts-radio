@@ -289,15 +289,15 @@ class RadioService : MediaLibraryService() {
      */
     private fun nextPass(lastPlayedId: String?): List<Song> {
         if (isOnline()) {
-            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, favorites = favoriteIds, favoriteTimes = favoriteTimes)
+            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, favorites = favoriteIds, favoriteTimes = favoriteTimes, lessOftenEvery = RadioSettings.settings.value.lessOftenEvery)
         }
         val local = Downloads.songs()
         if (local.isEmpty()) {
-            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, favorites = favoriteIds, favoriteTimes = favoriteTimes)
+            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, favorites = favoriteIds, favoriteTimes = favoriteTimes, lessOftenEvery = RadioSettings.settings.value.lessOftenEvery)
         }
         val ids = local.mapTo(HashSet()) { it.id }
         val offline = pool.filter { it.id in ids }.ifEmpty { local }
-        return shuffler.nextPass(offline, playLessOften = lessOftenIds(), lastPlayedId = lastPlayedId)
+        return shuffler.nextPass(offline, playLessOften = lessOftenIds(), lastPlayedId = lastPlayedId, lessOftenEvery = RadioSettings.settings.value.lessOftenEvery)
     }
 
     /**

@@ -44,7 +44,7 @@ object SongPool {
 
 /**
  * Plays the pool in passes: every song once per pass, in a fresh order each pass. A Play Less
- * Often song sits out every other pass. A favorite plays [favoriteTimes] times a pass, once in
+ * Often song plays on one pass in [lessOftenEvery] (every other pass by default). A favorite plays [favoriteTimes] times a pass, once in
  * each part of it. A song is never played twice in a row, within a pass or across its start.
  */
 class Shuffler(private val random: Random = Random.Default) {
@@ -58,11 +58,13 @@ class Shuffler(private val random: Random = Random.Default) {
         /** Played [favoriteTimes] times a pass, once in each of that many parts of it. */
         favorites: Set<String> = emptySet(),
         favoriteTimes: Int = 2,
+        /** A Play Less Often song plays on one pass in this many (RadioSettings.EVERY). */
+        lessOftenEvery: Int = 2,
     ): List<Song> {
         val thisPass = pass++
         val songs = pool
             .filter { it.id !in unavailable }
-            .filter { it.id !in playLessOften || thisPass % 2 == 0 }
+            .filter { it.id !in playLessOften || thisPass % lessOftenEvery.coerceAtLeast(1) == 0 }
             .shuffled(random)
             .toMutableList()
         if (songs.size > 1 && songs.first().id == lastPlayedId) {

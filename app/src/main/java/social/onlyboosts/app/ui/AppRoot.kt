@@ -1,5 +1,20 @@
 package social.onlyboosts.app.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.filled.DownloadDone
@@ -72,7 +87,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -98,9 +112,6 @@ import androidx.compose.runtime.getValue
 import social.onlyboosts.app.radio.RadioSettings
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -167,7 +178,6 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
                     // Play Radio opens the full player straight away (Reed, 2026-12-12).
                     Tab.Home -> {
                         val settings by vm.radioSettings.collectAsStateWithLifecycle()
-                        val covers by vm.covers.collectAsStateWithLifecycle()
                         val favState by accountVm.favorites.collectAsStateWithLifecycle()
                         val acct by accountVm.account.collectAsStateWithLifecycle()
                         val saved by vm.savedFavorites.collectAsStateWithLifecycle()
@@ -175,9 +185,9 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
                             acct == null -> 0
                             else -> (favState as? FavoritesState.Loaded)?.snapshot?.playable?.size ?: saved
                         }
-                        LaunchedEffect(favCount, settings.start) { vm.loadCovers() }
+                        LaunchedEffect(acct) { vm.loadSavedFavorites() }
                         HomeScreen(
-                            ui, settings, covers, favoritesCount = favCount, loggedIn = acct != null,
+                            ui, settings, favoritesCount = favCount, loggedIn = acct != null,
                             // While Shuffle Favorites plays, the card switches to the radio.
                             onPlay = { if (ui.nowPlaying == null || ui.shufflingFavorites) vm.playRadio(); nowPlayingOpen = true },
                             onStart = vm::setRadioStart,
@@ -192,10 +202,11 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
                     Tab.Playlists -> Placeholder(Icons.AutoMirrored.Outlined.PlaylistPlay, "Playlists", "Coming soon.")
                     Tab.Account -> {
                         val w by boostVm.wallet.collectAsStateWithLifecycle()
+                        val balance by boostVm.walletBalance.collectAsStateWithLifecycle()
                         AccountScreen(
-                            accountVm,
-                            walletLabel = if (w.connected) "Wallet: ${w.alias ?: "Connected"}" else "Connect a Wallet",
+                            accountVm, w, balance,
                             onWallet = { boostVm.walletSheet.value = true },
+                            onRefreshWallet = boostVm::refreshWallet,
                         )
                     }
                 }
@@ -217,7 +228,7 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
                     actions = { SongActions(accountVm, np, favoriteState(accountVm, np.id), onBoost = { boostVm.open(np) }) },
                     history = { close ->
                         HistorySheet(
-                            accountVm, PlayHistory.past(played, np.id),
+                            accountVm, current = np.toPlayed(), playing = ui.isPlaying, songs = PlayHistory.past(played, np.id),
                             onBoost = { p -> close(); boostVm.open(p.toNowPlaying()) },
                             onAccount = { close(); nowPlayingOpen = false; tab = Tab.Account },
                             onDismiss = close,
@@ -248,79 +259,120 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
 }
 
 /**
- * Home (Reed, 2026-12-13): the radio first, as a card made from its own covers, then the radio's settings. More of
- * the app can join this tab later.
+ * Home (Reed, 2026-12-13; 2026-12-14): the radio as one short card with its own graphic, and its settings behind the
+ * menu at the top. More of the app can join this tab later.
  */
 @Composable
 private fun HomeScreen(
     ui: PlayerUi,
     settings: RadioSettings.Settings,
-    covers: List<String>,
     favoritesCount: Int,
     loggedIn: Boolean,
     onPlay: () -> Unit,
     onStart: (RadioSettings.Start) -> Unit,
     onTimes: (Int) -> Unit,
 ) {
+    var menu by remember { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.ic_mark), contentDescription = null, modifier = Modifier.size(36.dp))
             Spacer(Modifier.width(10.dp))
-            Text("OnlyBoosts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("OnlyBoosts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Radio Settings") },
+                        leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
+                        onClick = { menu = false; settingsOpen = true },
+                    )
+                }
+            }
         }
-        Spacer(Modifier.height(20.dp))
-        RadioCard(ui, covers, radioLine(settings, favoritesCount), onPlay)
+        Spacer(Modifier.height(16.dp))
+        RadioCard(ui, radioLine(settings, favoritesCount), onPlay)
         ui.message?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
-        Spacer(Modifier.height(28.dp))
-        Text("Radio Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text(
-            if (ui.shufflingFavorites) "Shuffle Favorites is playing; these apply the next time the radio plays."
-            else "A change is heard from the next song.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(16.dp))
-        Text("Start From", style = MaterialTheme.typography.labelLarge)
-        Spacer(Modifier.height(4.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    }
+    if (settingsOpen) RadioSettingsSheet(ui, settings, favoritesCount, loggedIn, onStart, onTimes, onDismiss = { settingsOpen = false })
+}
+
+/** The radio's settings, from Home's menu (Reed, 2026-12-14): a list to pick from, no chips. */
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RadioSettingsSheet(
+    ui: PlayerUi,
+    settings: RadioSettings.Settings,
+    favoritesCount: Int,
+    loggedIn: Boolean,
+    onStart: (RadioSettings.Start) -> Unit,
+    onTimes: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+            Text("Radio Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                if (ui.shufflingFavorites) "Shuffle Favorites is playing; these apply the next time the radio plays."
+                else "A change is heard from the next song.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(16.dp))
+            Text("Start From", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             RadioSettings.Start.entries.forEach { st ->
-                val enabled = st != RadioSettings.Start.FAVORITES || favoritesCount > 0
-                FilterChip(
-                    selected = settings.start == st, enabled = enabled, onClick = { onStart(st) },
-                    label = { Text(if (st.range != null) "Top 100, ${st.label}" else st.label) },
-                )
+                OptionRow(
+                    if (st.range != null) "Top 100, ${st.label}" else st.label,
+                    selected = settings.start == st,
+                    enabled = st != RadioSettings.Start.FAVORITES || favoritesCount > 0,
+                ) { onStart(st) }
             }
-        }
-        Spacer(Modifier.height(16.dp))
-        val favoritesOnly = settings.start == RadioSettings.Start.FAVORITES && favoritesCount > 0
-        Text("How Often Favorites Play", style = MaterialTheme.typography.labelLarge)
-        Text(
-            "Compared with any other song on the radio.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(4.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(16.dp))
+            val favoritesOnly = settings.start == RadioSettings.Start.FAVORITES && favoritesCount > 0
+            Text("How Often Favorites Play", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("Compared with any other song on the radio.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             RadioSettings.TIMES.forEach { n ->
-                FilterChip(
-                    selected = settings.favoriteTimes == n, enabled = favoritesCount > 0 && !favoritesOnly, onClick = { onTimes(n) },
-                    label = { Text(if (n == 1) "Normal" else "${n}x") },
-                )
+                OptionRow(
+                    when (n) { 1 -> "Normal"; 2 -> "Twice as often"; else -> "Three times as often" },
+                    selected = settings.favoriteTimes == n,
+                    enabled = favoritesCount > 0 && !favoritesOnly,
+                ) { onTimes(n) }
             }
+            val note = when {
+                !loggedIn -> "Log in on the Account tab to add your favorites to the radio."
+                favoritesCount == 0 -> "Favorite songs to add them to the radio."
+                favoritesOnly -> "With favorites only, every song is a favorite."
+                else -> null
+            }
+            note?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Play Less Often's settings are on the Account tab.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        val note = when {
-            !loggedIn -> "Log in on the Account tab to add your favorites to the radio."
-            favoritesCount == 0 -> "Favorite songs to add them to the radio."
-            favoritesOnly -> "With favorites only, every song is a favorite."
-            else -> null
-        }
-        note?.let {
-            Spacer(Modifier.height(4.dp))
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    }
+}
+
+@Composable
+private fun OptionRow(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, onClick = onClick).padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick, enabled = enabled)
+        Spacer(Modifier.width(4.dp))
+        Text(
+            label, style = MaterialTheme.typography.bodyLarge,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        )
     }
 }
 
@@ -336,59 +388,97 @@ internal fun radioLine(settings: RadioSettings.Settings, favoritesCount: Int): S
     }
 }
 
-/** The radio, as a card made from its own covers: what it plays, what is playing, and one big button. */
+/**
+ * The radio as a short card (Reed, 2026-12-14: half the old height, our own graphic in place of a wall of covers):
+ * rings spread from the play button like a broadcast, and drift outward while the radio plays.
+ */
 @Composable
-private fun RadioCard(ui: PlayerUi, covers: List<String>, line: String, onPlay: () -> Unit) {
+private fun RadioCard(ui: PlayerUi, line: String, onPlay: () -> Unit) {
+    val radioOn = ui.nowPlaying != null && !ui.shufflingFavorites
     Box(
-        Modifier.fillMaxWidth().aspectRatio(1.2f).clip(RoundedCornerShape(28.dp))
+        Modifier.fillMaxWidth().heightIn(min = 148.dp).clip(RoundedCornerShape(24.dp))
             .background(Brush.linearGradient(listOf(Brand, BrandDd)))
             .clickable(onClick = onPlay),
     ) {
-        if (covers.isNotEmpty()) {
-            Column(Modifier.matchParentSize()) {
-                repeat(2) { r ->
-                    Row(Modifier.weight(1f).fillMaxWidth()) {
-                        repeat(3) { c ->
-                            val url = covers.getOrNull((r * 3 + c) % covers.size)
-                            AsyncImage(url, contentDescription = null, modifier = Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop)
-                        }
+        RadioWaves(moving = radioOn && ui.isPlaying, buttonInset = 50.dp, modifier = Modifier.matchParentSize())
+        // Centered in the card, so the button sits where the rings start.
+        Row(Modifier.fillMaxWidth().align(Alignment.CenterStart).padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("OnlyBoosts Radio", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(2.dp))
+                Text(line, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.92f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                ui.nowPlaying?.takeIf { radioOn }?.let { np ->
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PlayingBars(ui.isPlaying, Color.White, Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "${np.title} · ${np.artist}", style = MaterialTheme.typography.labelLarge, color = Color.White,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
-        }
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.verticalGradient(0f to BrandDd.copy(alpha = 0.05f), 0.35f to BrandDd.copy(alpha = 0.35f), 0.7f to BrandDd.copy(alpha = 0.9f), 1f to BrandDd),
-            ),
-        )
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 100.dp, bottom = 20.dp)) {
-            Text("RADIO", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f), letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-            Text("OnlyBoosts Radio", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(2.dp))
-            Text(line, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.92f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-            ui.nowPlaying?.takeUnless { ui.shufflingFavorites }?.let { np ->
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "${np.title} · ${np.artist}", style = MaterialTheme.typography.labelLarge, color = Color.White,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+            Spacer(Modifier.width(16.dp))
+            Box(
+                Modifier.size(60.dp).clip(CircleShape).background(Color.White)
+                    .clickable(enabled = ui.connected && !ui.starting, onClick = onPlay),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    ui.starting -> CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp, color = BrandDd)
+                    radioOn -> PlayingBars(ui.isPlaying, BrandDd, Modifier.size(24.dp))
+                    else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play Radio", tint = BrandDd, modifier = Modifier.size(38.dp))
                 }
             }
         }
-        Box(
-            Modifier.align(Alignment.BottomEnd).padding(20.dp).size(64.dp).clip(CircleShape).background(Color.White)
-                .clickable(enabled = ui.connected && !ui.starting, onClick = onPlay),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                ui.starting -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = BrandDd)
-                ui.nowPlaying != null && !ui.shufflingFavorites ->
-                    Icon(Icons.Filled.GraphicEq, contentDescription = "Now Playing", tint = BrandDd, modifier = Modifier.size(32.dp))
-                else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play Radio", tint = BrandDd, modifier = Modifier.size(40.dp))
-            }
+    }
+}
+
+/** Rings around the play button, fading as they spread; they drift outward only while [moving]. */
+@Composable
+private fun RadioWaves(moving: Boolean, buttonInset: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+    val phase = if (moving) {
+        rememberInfiniteTransition(label = "waves").animateFloat(
+            0f, 1f, infiniteRepeatable(tween(2800, easing = LinearEasing)), label = "wave",
+        )
+    } else null
+    Canvas(modifier) {
+        val inset = buttonInset.toPx()
+        val center = Offset(size.width - inset, size.height / 2)
+        // A soft light in the far corner, for depth.
+        drawCircle(Color.White.copy(alpha = 0.07f), radius = size.height * 0.95f, center = Offset(size.width * 0.08f, -size.height * 0.25f))
+        val p = phase?.value ?: 0f
+        val step = 26.dp.toPx()
+        val first = 34.dp.toPx()
+        for (k in 0 until 8) {
+            val t = k + p
+            val alpha = (0.30f - t * 0.036f).coerceAtLeast(0f)
+            if (alpha <= 0f) continue
+            drawCircle(Color.White.copy(alpha = alpha), radius = first + t * step, center = center, style = Stroke(width = 1.5.dp.toPx()))
+        }
+    }
+}
+
+/**
+ * Three bars that bounce while a song plays and rest when it is paused: the mark for "this one is playing", in
+ * Recently Played and on the radio card. Drawn, never a note.
+ */
+@Composable
+internal fun PlayingBars(playing: Boolean, color: Color, modifier: Modifier) {
+    val bars = if (playing) {
+        val t = rememberInfiniteTransition(label = "bars")
+        listOf(540, 400, 680).mapIndexed { i, ms ->
+            t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(ms, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bar$i")
+        }
+    } else null
+    Canvas(modifier) {
+        val heights = bars?.map { it.value } ?: listOf(0.45f, 0.8f, 0.6f)
+        val gap = size.width * 0.16f
+        val w = (size.width - gap * 2) / 3
+        heights.forEachIndexed { i, h ->
+            val bh = size.height * h
+            drawRoundRect(color, topLeft = Offset(i * (w + gap), size.height - bh), size = Size(w, bh), cornerRadius = CornerRadius(w / 3))
         }
     }
 }
@@ -793,9 +883,15 @@ private fun rememberArtTint(url: String?): Color? {
  * and Play Less Often stay on the song playing now.
  */
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Recently Played: the song playing now on top, marked with moving bars, then the ten before it, newest first
+ * (Reed, 2026-12-14: the song playing shows which way the list runs).
+ */
 @Composable
 private fun HistorySheet(
     vm: AccountViewModel,
+    current: Played?,
+    playing: Boolean,
     songs: List<Played>,
     onBoost: (Played) -> Unit,
     onAccount: () -> Unit,
@@ -824,36 +920,42 @@ private fun HistorySheet(
                     if (toAccount != null) TextButton(onClick = onAccount, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text(toAccount) }
                 }
             }
-            if (songs.isEmpty()) {
-                Text(
-                    "The songs you play will show up here.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(8.dp),
-                )
-            }
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                for (p in songs) {
-                    val fav = vm.isFavorite(p.id)
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Artwork(p.artUrl, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)))
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(p.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(p.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        IconButton(onClick = { vm.toggleFavorite(p.id) }) {
-                            Icon(
-                                if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                contentDescription = if (fav) "Remove ${p.title} from Favorites" else "Favorite ${p.title}",
-                                tint = if (fav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        IconButton(onClick = { onBoost(p) }) {
-                            Icon(Icons.Outlined.Bolt, contentDescription = "Boost ${p.title}")
-                        }
-                    }
-                }
+                current?.let { HistoryRow(vm, it, now = true, playing = playing, onBoost = onBoost) }
+                for (p in songs) HistoryRow(vm, p, now = false, playing = false, onBoost = onBoost)
             }
+        }
+    }
+}
+
+@Composable
+private fun HistoryRow(vm: AccountViewModel, p: Played, now: Boolean, playing: Boolean, onBoost: (Played) -> Unit) {
+    val fav = vm.isFavorite(p.id)
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
+            Artwork(p.artUrl, Modifier.matchParentSize())
+            if (now) {
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
+                PlayingBars(playing, Color.White, Modifier.align(Alignment.Center).size(20.dp))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                p.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+            Text(p.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = { vm.toggleFavorite(p.id) }) {
+            Icon(
+                if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                contentDescription = if (fav) "Remove ${p.title} from Favorites" else "Favorite ${p.title}",
+                tint = if (fav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        IconButton(onClick = { onBoost(p) }) {
+            Icon(Icons.Outlined.Bolt, contentDescription = "Boost ${p.title}")
         }
     }
 }

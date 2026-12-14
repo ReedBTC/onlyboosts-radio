@@ -69,6 +69,8 @@ class FavoritesRepository(private val context: Context) {
         val artwork: String? = null,
         val medium: String? = null,
         val feed: String? = null,
+        /** A show's author: for an album, its artist. */
+        val author: String? = null,
     )
 
     @Serializable
@@ -168,15 +170,25 @@ class FavoritesRepository(private val context: Context) {
         )
     }
 
-    /** Names for the private lists' rows: "feedGuid" or "feedGuid|itemGuid" to a title. Best effort; one call. */
-    suspend fun names(feeds: List<String>, items: List<Pair<String, String>>): Map<String, String> = withContext(Dispatchers.IO) {
+    /** What the site names a private list's entry with: a title, a picture, and for an album its artist. */
+    data class Named(val title: String?, val image: String?, val author: String? = null)
+
+    /** The answer to [lookup]: feed guid, "feedGuid|itemGuid" and publisher guid to what the site named. */
+    data class Lookup(val feeds: Map<String, Named>, val items: Map<String, Named>, val publishers: Map<String, Named>)
+
+    /**
+     * Names for the private lists' rows, from one call to the site's resolve (which names an item's album too, so
+     * a song row gets its artist). Best effort: null when the site can't be reached.
+     */
+    suspend fun lookup(feeds: List<String>, items: List<Pair<String, String>>, publishers: List<String>): Lookup? = withContext(Dispatchers.IO) {
         val body = buildJsonObject {
             putJsonArray("feeds") { feeds.take(500).forEach { add(it) } }
             putJsonArray("items") { items.take(500).forEach { (f, i) -> addJsonArray { add(f); add(i) } } }
-            putJsonArray("publishers") {}
+            putJsonArray("publishers") { publishers.take(100).forEach { add(it) } }
         }.toString()
-        val a = try { json.decodeFromString<ResolveAnswer>(post(RESOLVE_URL, body) ?: return@withContext emptyMap()) } catch (e: Exception) { return@withContext emptyMap() }
-        (a.feeds.mapNotNull { (k, v) -> v.title?.let { k to it } } + a.items.mapNotNull { (k, v) -> v.title?.let { k to it } }).toMap()
+        val a = try { json.decodeFromString<ResolveAnswer>(post(RESOLVE_URL, body) ?: return@withContext null) } catch (e: Exception) { return@withContext null }
+        fun named(m: Map<String, ResolveRow>) = m.mapValues { (_, r) -> Named(r.title?.takeIf { it.isNotBlank() }, r.artwork ?: r.image, r.author?.takeIf { it.isNotBlank() }) }
+        Lookup(named(a.feeds), named(a.items), named(a.publishers))
     }
 
     /** POST /api/v1/favorites/resolve, chunked to its caps (500 feeds, 500 items, 100 publishers). */

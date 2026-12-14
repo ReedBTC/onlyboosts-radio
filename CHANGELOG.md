@@ -7,14 +7,19 @@ The first release.
 - **Radio.** The top 100 songs on OnlyBoosts from the past year, shuffled without repeats, with your favorites
   mixed in. It plays in the background and on the lock screen, works with Bluetooth controls and Android Auto, and
   skips a song whose host does not answer.
-- **Radio Settings.** On the Home tab: start from the past year, past month or all time, or your favorites only,
-  and play favorites as often as other songs, twice as often or three times as often.
-- **Recently Played.** The last ten songs, from the player, each with Favorite and Boost.
+- **Radio Settings.** From the menu on the Home tab: start from the past year, past month or all time, or your
+  favorites only, and play favorites as often as other songs, twice as often or three times as often.
+- **Recently Played.** The song playing now, marked with moving bars, then the ten before it, each with Favorite
+  and Boost.
 - **Why This Song.** A line under each song says why it is playing: one of your favorites, recommended for you, or
   its place on the chart.
 - **Covers Ready Ahead.** The covers of the next four songs load while one plays, so a skip shows its cover at once.
 - **Download Favorites.** Your favorite songs kept on the phone, to play with no connection.
 - **Song Actions.** Favorite, Don't Recommend, Play Less Often and Boost, under every song.
+- **Play Less Often Settings.** On the Account tab: how long it lasts (a week, a month or for good) and how much
+  less a song comes up (half as often, a third or a quarter).
+- **Account.** Your wallet's name and balance, and the Don't Recommend and Play Less Often lists with each song's
+  cover and artist.
 - **Favorites.** Your Podcasting 2.0 favorites list (kind 10333), read and edited with the same rules as the
   OnlyBoosts website, and played on its own from the Favorites tab.
 - **Boosting.** Nostr Wallet Connect, with the website's payment rules: splits from the song's value block at boost

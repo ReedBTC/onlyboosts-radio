@@ -10,7 +10,7 @@ This document records the decisions Reed has made about the app and the plan for
 | 1a | The radio plays songs only: a live stream is left out, and anything over **20 minutes** is skipped once and never picked again, with the next song on the chart taking its place. Live-event recordings may get their own category later. | 2026-12-12 |
 | 1b | Three separate actions while a song plays: **Favorite**, **Don't Recommend**, **Boost**. Never "thumbs up" or "thumbs down", and boosting never favorites a song (or the reverse). | 2026-12-12 |
 | 1c | **For You**: from the first favorite, the radio mixes in music recommended from the listener's favorites (the site's `/api/v1/recommend`), leaning on it more than the chart as the list grows. The exact mix is to be proposed. | 2026-12-12 |
-| 1d | **Don't Recommend on a favorite** asks whether to remove it from Favorites as well. **Play Less Often expires** (a week, a month or forever were Reed's options); proposed: no question at tap, a month by default, changeable in the list. | 2026-12-12 |
+| 1d | **Don't Recommend on a favorite** asks whether to remove it from Favorites as well. **Play Less Often expires** (a week, a month or forever were Reed's options): no question at tap. Since 2026-12-14 the listener sets how long (a week, a month by default, or for good) and how much less (half as often by default, a third or a quarter) on the Account tab; a song already on the list keeps its own date. | 2026-12-12 |
 | 2 | Package name `social.onlyboosts.app`. It is permanent once the app ships. | 2026-12-12 |
 | 3 | The repository `ReedBTC/onlyboosts-app` is private until Reed says otherwise. | 2026-12-12 |
 | 4 | Debug builds may go on the Pixel 6a test phone. This agent never connects to Reed's daily phone; Reed installs release builds on it himself (from 2026-12-13). | 2026-12-12 |
@@ -22,6 +22,7 @@ This document records the decisions Reed has made about the app and the plan for
 | 10 | Polish wanted: swipe down to close Now Playing, a dark Now Playing tinted to the album art, and casting to Chromecast and speakers. No sleep timer. | 2026-12-12 |
 | 11 | The first Zapstore release waits for a fuller app, one Reed is comfortable leaving without updates for several weeks; until then he uses test drops on his own phone. | 2026-12-14 |
 | 12 | **Podcasts will be a separate app**, not a part of OB Radio: listeners keep music and podcasts in different apps and switch between them often. OB Radio stays the music player. Its icon shows a play button, never music notes: Reed picked the OnlyBoosts bubble with a play button in it, so the site has waves in the bubble and a podcast app would have headphones. | 2026-12-14 |
+| 13 | **Layout, from Reed using the app** (2026-12-14): Recently Played puts the song playing on top, marked with moving bars, so the list shows which way it runs. Home's radio card is half its old height with an OnlyBoosts graphic in place of a wall of covers, and Radio Settings sits behind a menu (⋮) on Home. The Account tab is a plain settings list with no pill buttons; the wallet shows its name and balance; the lists show cover, song and artist with Remove beside each. | 2026-12-14 |
 
 ## The Radio's Song Pool
 
@@ -35,7 +36,7 @@ The pool never shrinks when the listener marks a song Don't Recommend. The song 
 The details below were approved by Reed on 2026-12-12:
 
 - **A favorite that is also on the chart** counts as a favorite, and the chart part skips it and takes the next song. The 100 chart songs are therefore always 100 songs beyond the listener's favorites.
-- **Shuffle without repeats.** Every song in the pool plays once before any song plays twice, and the order is reshuffled each time through. A Play Less Often song is skipped on about every other pass.
+- **Shuffle without repeats.** Every song in the pool plays once before any song plays twice, and the order is reshuffled each time through. A Play Less Often song plays on one pass in two (the default), three or four, as the listener sets it.
 - **A favorite album or show** contributes its songs only once Favorites exist in the app (stage 2). Until then, the pool is the chart alone.
 - **A song that fails to play** (a dead link on the artist's host) is skipped silently and retried the next day.
 - The chart is fetched at most a few times a day and kept on the phone, because the chart changes slowly and the OnlyBoosts server has a monthly read budget.

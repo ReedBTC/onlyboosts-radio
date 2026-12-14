@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import social.onlyboosts.app.data.ChartRepository
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.playback.PlayHistory
 import social.onlyboosts.app.radio.PickReason
@@ -47,6 +46,8 @@ data class NowPlaying(
 )
 
 fun Played.toNowPlaying() = NowPlaying(id, title, artist, album, artUrl, sats, boosts, boosters, rank, feedUrl)
+
+fun NowPlaying.toPlayed() = Played(id, title, artist, album, artUrl, feedUrl, sats, boosts, boosters, rank)
 
 data class PlayerUi(
     val connected: Boolean = false,
@@ -99,10 +100,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playFavorites() = start(RadioService.COMMAND_START_FAVORITES)
 
-    /** The radio settings, and the covers for the Home tab's radio card (from what is already on the phone). */
+    /** The radio settings. */
     val radioSettings: StateFlow<RadioSettings.Settings> = RadioSettings.settings.also { RadioSettings.load(app) }
-    private val _covers = MutableStateFlow<List<String>>(emptyList())
-    val covers: StateFlow<List<String>> = _covers
     /** Favorites on the phone from the last read, for Home while a fresh read is still loading. */
     private val _savedFavorites = MutableStateFlow(0)
     val savedFavorites: StateFlow<Int> = _savedFavorites
@@ -123,19 +122,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         controller?.sendCustomCommand(SessionCommand(RadioService.COMMAND_SETTINGS_CHANGED, Bundle.EMPTY), Bundle.EMPTY)
     }
 
-    /**
-     * Six covers for the radio card: favorites for Favorites Only, otherwise the chart period's top songs. The chart
-     * comes from the phone's copy when it is fresh (it is fetched at most every six hours, like the radio's own).
-     */
-    fun loadCovers() {
+    /** How many favorites the phone kept from the last read, for Home's line while a fresh read is still loading. */
+    fun loadSavedFavorites() {
         viewModelScope.launch {
-            val app = getApplication<Application>()
-            val start = RadioSettings.settings.value.start
-            val favorites = withContext(Dispatchers.IO) { FavoritesRepository.savedSongs(app) }
-            _savedFavorites.value = favorites.size
-            val songs = if (start == RadioSettings.Start.FAVORITES && favorites.isNotEmpty()) favorites.shuffled()
-            else (ChartRepository(app, start.range ?: RadioSettings.Start.YEAR.range!!).chart() as? ChartRepository.Result.Ok)?.songs.orEmpty()
-            _covers.value = songs.mapNotNull { it.artUrl }.distinct().take(COVERS)
+            _savedFavorites.value = withContext(Dispatchers.IO) { FavoritesRepository.savedSongs(getApplication<Application>()) }.size
         }
     }
 
@@ -217,10 +207,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 shufflingFavorites = now != null && c.sessionExtras.getBoolean(RadioService.EXTRA_SHUFFLING_FAVORITES),
             )
         }
-    }
-
-    private companion object {
-        const val COVERS = 6
     }
 
     override fun onCleared() {

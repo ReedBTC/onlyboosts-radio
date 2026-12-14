@@ -15,7 +15,9 @@ import social.onlyboosts.app.account.Account
 import social.onlyboosts.app.downloads.Downloads
 import social.onlyboosts.app.account.AccountStore
 import social.onlyboosts.app.account.Profile
+import social.onlyboosts.app.data.ChartRepository
 import social.onlyboosts.app.data.ForYouRepository
+import social.onlyboosts.app.radio.RadioSettings
 import social.onlyboosts.app.dontrecommend.ListsCache
 import social.onlyboosts.app.dontrecommend.LessOftenStore
 import social.onlyboosts.app.dontrecommend.PrivateList
@@ -41,6 +43,9 @@ data class AlsoUnfavorite(val change: PrivateList.Change, val favoriteChange: Fa
 
 /** A private list that lost most of itself since this phone last saw it: nothing saved until the member keeps it. */
 data class ListShrunkCard(val dTag: String, val change: PrivateList.Change, val eventId: String, val from: Int, val to: Int)
+
+/** One row on a private list, as the Account tab shows it: the song (or album, or artist), who made it, its cover. */
+data class ListRow(val title: String, val subtitle: String?, val image: String?)
 
 /** The two private lists as last read; null until read. */
 data class PrivateLists(val dontRecommend: PrivateList.Parsed?, val lessOften: PrivateList.Parsed?)
@@ -146,21 +151,82 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         ListsCache.save(app, d, _lists.value.lessOften)
     }
 
-    /** Titles for a list's rows, keyed by the row's tag. */
-    suspend fun namesFor(tags: List<PrivateList.Tag>): Map<PrivateList.Tag, String> {
-        fun guids(t: PrivateList.Tag): Pair<String?, String?> =
-            Merge.feedGuidOf(t.getOrNull(1)) to t.getOrNull(2)?.removePrefix("podcast:item:guid:")
-        val feeds = tags.mapNotNull { t -> guids(t).takeIf { it.second == null }?.first }
-        val items = tags.mapNotNull { t -> val (f, i) = guids(t); if (f != null && i != null) f to i else null }
-        val names = repo.names(feeds, items)
-        return tags.associateWith { t ->
-            val (f, i) = guids(t)
-            when {
-                f != null && i != null -> names["$f|$i"]?.let { n -> names[f]?.let { "$n, from $it" } ?: n } ?: "A song"
-                f != null -> names[f] ?: "An album"
-                else -> "An artist"
+    /** The rows named so far, by entry key. Kept for the session, so taking an entry off never asks the site again. */
+    private val _listRows = MutableStateFlow<Map<String, ListRow>>(emptyMap())
+    val listRows: StateFlow<Map<String, ListRow>> = _listRows
+    /** Entries already asked of the site this session. */
+    private val askedSite = HashSet<String>()
+
+    /**
+     * Names a list's rows: songs from what is already on the phone first (recently played, favorites, For You, the
+     * charts), then one call to the site's resolve for the rest. [retry] asks again for rows the site couldn't name
+     * before; it is set once when a list opens, so removing a row never sends a request.
+     */
+    fun nameRows(tags: List<PrivateList.Tag>, retry: Boolean) {
+        val missing = tags.mapNotNull { t -> PrivateList.keyOf(t)?.let { it to t } }.filter { (k, _) -> k !in _listRows.value }
+        if (missing.isEmpty()) return
+        viewModelScope.launch {
+            val local = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { localSongs() }
+            val found = HashMap<String, ListRow>()
+            val rest = mutableListOf<Pair<String, PrivateList.Tag>>()
+            for ((k, t) in missing) {
+                val row = songIdOf(t)?.let { local[it] }
+                if (row != null) found[k] = row else rest.add(k to t)
             }
+            if (found.isNotEmpty()) _listRows.value = _listRows.value + found
+            val ask = rest.filter { (k, _) -> retry || k !in askedSite }
+            if (ask.isEmpty()) return@launch
+            askedSite += ask.map { it.first }
+            val got = repo.lookup(
+                feeds = ask.mapNotNull { (_, t) -> feedGuidOf(t).takeIf { itemGuidOf(t) == null } },
+                items = ask.mapNotNull { (_, t) -> feedGuidOf(t)?.let { f -> itemGuidOf(t)?.let { f to it } } },
+                publishers = ask.mapNotNull { (_, t) -> publisherGuidOf(t) },
+            ) ?: return@launch
+            val named = HashMap<String, ListRow>()
+            for ((k, t) in ask) rowFrom(t, got)?.let { named[k] = it }
+            if (named.isNotEmpty()) _listRows.value = _listRows.value + named
         }
+    }
+
+    /** Songs this phone already knows, by song id, with the artist and cover a row shows. Reads files; never the network. */
+    private fun localSongs(): Map<String, ListRow> {
+        val out = HashMap<String, ListRow>()
+        fun add(id: String, title: String, artist: String, art: String?) {
+            if (id !in out && title.isNotBlank()) out[id] = ListRow(title, artist.takeIf { it.isNotBlank() }, art)
+        }
+        social.onlyboosts.app.playback.PlayHistory.load(app)
+        social.onlyboosts.app.playback.PlayHistory.songs.value.forEach { add(it.id, it.title, it.artist, it.artUrl) }
+        val charts = RadioSettings.Start.entries.mapNotNull { it.range }.flatMap { ChartRepository(app, it).cachedSongs() }
+        (FavoritesRepository.savedSongs(app) + ForYouRepository.savedSongs(app) + charts).forEach { add(it.id, it.title, it.artist, it.artUrl) }
+        return out
+    }
+
+    private fun rowFrom(t: PrivateList.Tag, got: FavoritesRepository.Lookup): ListRow? {
+        val f = feedGuidOf(t)
+        val i = itemGuidOf(t)
+        val p = publisherGuidOf(t)
+        return when {
+            f != null && i != null -> got.items["$f|$i"]?.let { item ->
+                val album = got.feeds[f]
+                item.title?.let { ListRow(it, album?.author ?: album?.title, item.image ?: album?.image) }
+            }
+            f != null -> got.feeds[f]?.let { a -> a.title?.let { ListRow(it, a.author?.let { by -> "Album by $by" } ?: "Album", a.image) } }
+            p != null -> got.publishers[p]?.let { a -> a.title?.let { ListRow(it, "Artist", a.image) } }
+            else -> null
+        }
+    }
+
+    private fun feedGuidOf(t: PrivateList.Tag) = Merge.feedGuidOf(t.getOrNull(1))
+    private fun itemGuidOf(t: PrivateList.Tag) =
+        t.getOrNull(2)?.takeIf { it.startsWith(ITEM_PREFIX) }?.removePrefix(ITEM_PREFIX)
+    private fun publisherGuidOf(t: PrivateList.Tag) =
+        t.getOrNull(1)?.takeIf { it.startsWith(PUBLISHER_PREFIX) }?.removePrefix(PUBLISHER_PREFIX)
+
+    /** What a row says before (or without) its name: a song, an album or an artist. */
+    fun placeholderFor(t: PrivateList.Tag): String = when {
+        feedGuidOf(t) != null && itemGuidOf(t) != null -> "A song"
+        feedGuidOf(t) != null -> "An album"
+        else -> "An artist"
     }
 
     private fun songIdOf(tag: PrivateList.Tag): String? {
@@ -220,8 +286,9 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Play this song less often for a month, or take it back off. Saved on this phone only, at once, with nothing
-     * to sign (Reed, 2026-12-12). It also moves on to the next song.
+     * Play this song less often, or take it back off. How much less and for how long are the member's settings
+     * (Reed, 2026-12-14). Saved on this phone only, at once, with nothing to sign (Reed, 2026-12-12). It also moves
+     * on to the next song.
      */
     fun playLessOften(songId: String) {
         val tag = songTag(songId) ?: return
@@ -230,10 +297,16 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
             _message.value = "Back to its usual turn on the radio."
             return
         }
+        val s = RadioSettings.load(app)
         onListsChanged(true)
-        lessOften(PrivateList.Change(true, tag, until = System.currentTimeMillis() / 1000 + MONTH_S))
-        _message.value = "That song will come up half as often for the next month."
+        lessOften(PrivateList.Change(true, tag, until = s.lessOftenFor.seconds?.let { System.currentTimeMillis() / 1000 + it }))
+        _message.value = "That song will come up ${RadioSettings.everyLabel(s.lessOftenEvery).lowercase()} ${s.lessOftenFor.phrase}."
     }
+
+    /** The Play Less Often settings on the Account tab; phone-only, like the list. */
+    val radioSettings: StateFlow<RadioSettings.Settings> = RadioSettings.settings.also { RadioSettings.load(app) }
+    fun setLessOftenLength(length: RadioSettings.LessOftenFor) = RadioSettings.setLessOftenFor(app, length)
+    fun setLessOftenEvery(every: Int) = RadioSettings.setLessOftenEvery(app, every)
 
     private fun lessOften(change: PrivateList.Change) {
         _lists.value = _lists.value.copy(lessOften = LessOftenStore.change(app, change))
@@ -241,13 +314,10 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         onListsChanged(false)
     }
 
-    /** From the lists on the Account tab: take an entry off, or change how long Play Less Often lasts. */
+    /** From the lists on the Account tab: take an entry off. */
     fun removeListEntry(dTag: String, tag: PrivateList.Tag) =
         if (dTag == PrivateListWriter.PLAY_LESS_OFTEN) lessOften(PrivateList.Change(false, tag))
         else whyNot()?.let { _message.value = it } ?: runListChange(dTag, PrivateList.Change(false, tag), skip = false)
-
-    fun setLessOftenFor(tag: PrivateList.Tag, seconds: Long?) =
-        lessOften(PrivateList.Change(true, tag, until = seconds?.let { System.currentTimeMillis() / 1000 + it }))
 
     private fun runListChange(
         dTag: String, change: PrivateList.Change, skip: Boolean, thenUnfavorite: FavoritesWriter.Change? = null, keep: FavoritesWriter.Keep? = null,
@@ -396,8 +466,8 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        const val MONTH_S = 30L * 24 * 60 * 60
-        const val WEEK_S = 7L * 24 * 60 * 60
+        private const val ITEM_PREFIX = "podcast:item:guid:"
+        private const val PUBLISHER_PREFIX = "podcast:publisher:guid:"
         /** Messages the player shows with a button to the Account tab beside them. */
         const val NEEDS_LOGIN = "Log in to use this."
         const val NEEDS_WRITING = "Turn on Save Favorites To Nostr to use this."
@@ -454,6 +524,8 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         ListsCache.save(app, null, _lists.value.lessOften)
         FavoritesWriter.forgetOpenedHalves()
         _profile.value = null
+        _listRows.value = emptyMap()
+        askedSite.clear()
         Boosts.profileName = null
         _favorites.value = FavoritesState.LoggedOut
     }

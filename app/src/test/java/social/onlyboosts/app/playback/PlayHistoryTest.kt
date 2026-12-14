@@ -26,6 +26,19 @@ class PlayHistoryTest {
         assertEquals((11 downTo 2).map { "Song $it" }, PlayHistory.past(list, null).map { it.title })
     }
 
+    @Test fun `the song playing heads the list, so the list shows which way it runs`() {
+        var list = emptyList<Played>()
+        for (n in 1..11) list = PlayHistory.add(list, song(n))
+        val now = song(11)
+        val rows = listOf(now) + PlayHistory.past(list, now.id)
+        assertEquals((11 downTo 1).map { "Song $it" }, rows.map { it.title })
+        // A song still starting is not in the history yet; it heads the list all the same, and nothing repeats.
+        val starting = song(12)
+        val rows2 = listOf(starting) + PlayHistory.past(list, starting.id)
+        assertEquals(listOf("Song 12", "Song 11", "Song 10"), rows2.take(3).map { it.title })
+        assertEquals(PlayHistory.SHOWN + 1, rows2.size)
+    }
+
     @Test fun `what is saved reads back, and anything unreadable is an empty history`() {
         val list = (1..3).fold(emptyList<Played>()) { l, n -> PlayHistory.add(l, song(n).copy(sats = 21L * n, rank = n)) }
         assertEquals(list, PlayHistory.decode(Json.encodeToString(list)))

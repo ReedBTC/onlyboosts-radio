@@ -70,6 +70,9 @@ class ChartRepository(context: Context, private val range: String = "1y") {
     internal fun parse(body: String): List<Song> =
         json.decodeFromString<ApiPage>(body).episodes.mapNotNull { it.toSong(range) }
 
+    /** The phone's copy only, never the network: for naming rows on the Account tab's lists. */
+    fun cachedSongs(): List<Song> = readCache()?.songs.orEmpty()
+
     private fun readCache(): CachedChart? = try {
         if (cacheFile.isFile) json.decodeFromString<CachedChart>(cacheFile.readText()) else null
     } catch (e: Exception) {

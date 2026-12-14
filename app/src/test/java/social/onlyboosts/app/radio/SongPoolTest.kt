@@ -66,6 +66,26 @@ class SongPoolTest {
         assertEquals(listOf(1, 0, 1, 0, 1, 0, 1, 0, 1, 0), counts)
     }
 
+    @Test fun playLessOftenCanBeAThirdOrAQuarter() {
+        val pool = SongPool.build(chart)
+        val less = setOf(pool[0].id, pool[5].id)
+        for ((every, want) in listOf(3 to listOf(2, 0, 0, 2, 0, 0, 2, 0, 0), 4 to listOf(2, 0, 0, 0, 2, 0, 0, 0, 2))) {
+            val shuffler = Shuffler(Random(every))
+            val counts = (0 until 9).map { shuffler.nextPass(pool, playLessOften = less, lessOftenEvery = every).count { it.id in less } }
+            assertEquals("one pass in $every", want, counts)
+        }
+        // Every other song still plays every pass.
+        val pass = Shuffler(Random(9)).apply { nextPass(pool, playLessOften = less, lessOftenEvery = 4) }.nextPass(pool, playLessOften = less, lessOftenEvery = 4)
+        assertEquals(pool.size - 2, pass.size)
+    }
+
+    @Test fun playLessOftenSettingsReadAsWords() {
+        assertEquals(listOf("Half as often", "A third as often", "A quarter as often"), RadioSettings.EVERY.map { RadioSettings.everyLabel(it) })
+        assertEquals(7L * 86_400, RadioSettings.LessOftenFor.WEEK.seconds)
+        assertEquals(30L * 86_400, RadioSettings.LessOftenFor.MONTH.seconds)
+        assertEquals(null, RadioSettings.LessOftenFor.FOREVER.seconds)
+    }
+
     @Test fun unavailableSongsAreSkipped() {
         val pool = SongPool.build(chart)
         val pass = Shuffler(Random(3)).nextPass(pool, unavailable = setOf(pool[3].id))

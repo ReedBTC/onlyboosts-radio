@@ -1,6 +1,25 @@
 package social.onlyboosts.app.ui
 
 import social.onlyboosts.app.dontrecommend.PrivateListWriter
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Snooze
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.graphics.vector.ImageVector
+import social.onlyboosts.app.boost.BoostRules
+import social.onlyboosts.app.radio.RadioSettings
+import social.onlyboosts.app.wallet.WalletConnection
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,8 +83,18 @@ import coil3.compose.AsyncImage
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.nostr.AmberSigner
 
+/**
+ * The Account tab (Reed, 2026-12-14): a plain settings list, top to bottom. Who is logged in, the wallet with its
+ * balance, the radio's two lists and how Play Less Often behaves, saving favorites, and logging out.
+ */
 @Composable
-fun AccountScreen(vm: AccountViewModel, walletLabel: String, onWallet: () -> Unit) {
+fun AccountScreen(
+    vm: AccountViewModel,
+    wallet: WalletConnection.Status,
+    balance: WalletConnection.Balance,
+    onWallet: () -> Unit,
+    onRefreshWallet: () -> Unit,
+) {
     var managing by rememberSaveable { mutableStateOf<String?>(null) }
     managing?.let { d ->
         BackHandler { managing = null }
@@ -75,86 +104,219 @@ fun AccountScreen(vm: AccountViewModel, walletLabel: String, onWallet: () -> Uni
     val account by vm.account.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val settings by vm.radioSettings.collectAsStateWithLifecycle()
+    val lists by vm.lists.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) vm.onLoginResult(r.data)
     }
+    var choosing by remember { mutableStateOf<String?>(null) }
+    // The balance is asked for when this tab opens and again after a boost (the boost marks it out of date); never on a timer.
+    LaunchedEffect(wallet.connected, balance.at) { if (wallet.connected) onRefreshWallet() }
 
-    Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(vertical = 20.dp)) {
+        Text("Account", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
+        Spacer(Modifier.height(16.dp))
         val acct = account
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Person, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.secondary)
+                if (acct != null) profile?.picture?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                if (acct == null) {
+                    Text("Not Logged In", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Log in with Nostr to bring your favorites from OnlyBoosts and the other apps that share them.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(profile?.name ?: "Logged In", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(acct.npub.take(16) + "…" + acct.npub.takeLast(8), fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         if (acct == null) {
-            Icon(Icons.Outlined.Person, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.secondary)
-            Spacer(Modifier.height(16.dp))
-            Text("Log In With Nostr", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            Text(
-                "Your favorites come with you from OnlyBoosts and the other apps that share them. " +
-                    "The app logs in through Amber, which keeps your key; the app never sees it.",
-                textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(24.dp))
             if (vm.signers().isNotEmpty()) {
-                Button(onClick = { login.launch(vm.loginIntent()) }) { Text("Log In With Amber") }
+                SettingRow(Icons.AutoMirrored.Outlined.Login, "Log In With Amber", "Amber keeps your key; the app never sees it.", accent = true) {
+                    login.launch(vm.loginIntent())
+                }
             } else {
-                Button(onClick = {
+                SettingRow(Icons.Outlined.Download, "Get Amber", "Install Amber, add your key to it, then come back here.", accent = true) {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AmberSigner.GET_AMBER_URL)))
-                }) { Text("Get Amber") }
-                Spacer(Modifier.height(8.dp))
-                Text("Install Amber, add your key to it, then come back here.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            message?.let { Spacer(Modifier.height(12.dp)); Text(it, color = MaterialTheme.colorScheme.error) }
-            // A wallet needs no Nostr login (Reed, 2026-12-12).
-            Spacer(Modifier.height(24.dp))
-            OutlinedButton(onClick = onWallet) { Text(walletLabel) }
-        } else {
-            Box(Modifier.size(96.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Person, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.secondary)
-                profile?.picture?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        }
+        message?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        }
+
+        // A wallet needs no Nostr login (Reed, 2026-12-12).
+        SectionLabel("Wallet")
+        WalletRow(wallet, balance, onWallet)
+
+        SectionLabel("Your Radio")
+        val canList = acct != null && acct.signerPackage != AmberSigner.VIEW_ONLY
+        if (canList) {
+            SettingRow(Icons.Outlined.Block, "Don't Recommend", "Left out of the radio and of recommendations",
+                value = lists.dontRecommend?.entries?.size?.toString(), chevron = true) { managing = PrivateListWriter.DONT_RECOMMEND }
+        }
+        SettingRow(Icons.Outlined.Snooze, "Play Less Often", "Comes up less often on the radio",
+            value = activeLessOften(lists.lessOften).size.toString(), chevron = true) { managing = PrivateListWriter.PLAY_LESS_OFTEN }
+
+        // How Play Less Often behaves (Reed, 2026-12-14): how long a tap lasts, and how much less the song comes up.
+        SectionLabel("Play Less Often")
+        SettingRow(Icons.Outlined.Schedule, "How Long", "For each song you add from now on", value = settings.lessOftenFor.label) { choosing = "for" }
+        SettingRow(Icons.Outlined.Tune, "How Much Less", "Compared with any other song", value = RadioSettings.everyLabel(settings.lessOftenEvery)) { choosing = "every" }
+
+        if (canList) {
+            val writing by vm.writing.collectAsStateWithLifecycle()
+            SectionLabel("Favorites")
+            Row(Modifier.fillMaxWidth().clickable { vm.setWriting(!writing) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.FavoriteBorder, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(20.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Save Favorites To Nostr", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Lets Favorite and Don't Recommend save to your lists on Nostr. This is in testing: try it with a test account first.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(checked = writing, onCheckedChange = vm::setWriting)
             }
-            Spacer(Modifier.height(16.dp))
-            Text(profile?.name ?: "Logged in", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        }
+        if (acct != null) {
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(Modifier.padding(horizontal = 20.dp))
             Spacer(Modifier.height(4.dp))
-            Text(acct.npub.take(16) + "…" + acct.npub.takeLast(8), fontFamily = FontFamily.Monospace,
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(24.dp))
-            if (acct.signerPackage != AmberSigner.VIEW_ONLY) {
-                val writing by vm.writing.collectAsStateWithLifecycle()
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Save Favorites To Nostr", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Shows a heart on Now Playing that adds and removes favorites on your shared list. " +
-                                "This is in testing: try it with a test account first.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Switch(checked = writing, onCheckedChange = vm::setWriting)
-                }
-                Spacer(Modifier.height(16.dp))
-                run {
-                    val lists by vm.lists.collectAsStateWithLifecycle()
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { managing = PrivateListWriter.DONT_RECOMMEND }) {
-                            Text("Don't Recommend" + (lists.dontRecommend?.let { " (${it.entries.size})" } ?: ""))
-                        }
-                        OutlinedButton(onClick = { managing = PrivateListWriter.PLAY_LESS_OFTEN }) {
-                            Text("Play Less Often" + (lists.lessOften?.let { " (${it.entries.size})" } ?: ""))
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                }
-            }
-            OutlinedButton(onClick = onWallet) { Text(walletLabel) }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = vm::logOut) { Text("Log Out") }
+            SettingRow(Icons.AutoMirrored.Outlined.Logout, "Log Out", null, danger = true, onClick = vm::logOut)
         }
     }
+
+    when (choosing) {
+        "for" -> ChoiceDialog(
+            "How Long Play Less Often Lasts",
+            "For each song you add from now on. Songs already on the list keep their own date.",
+            RadioSettings.LessOftenFor.entries.map { it.label }, RadioSettings.LessOftenFor.entries.indexOf(settings.lessOftenFor),
+            onPick = { vm.setLessOftenLength(RadioSettings.LessOftenFor.entries[it]) }, onDismiss = { choosing = null },
+        )
+        "every" -> ChoiceDialog(
+            "How Much Less",
+            "How often a Play Less Often song comes up, compared with any other song on the radio.",
+            RadioSettings.EVERY.map { RadioSettings.everyLabel(it) }, RadioSettings.EVERY.indexOf(settings.lessOftenEvery),
+            onPick = { vm.setLessOftenEvery(RadioSettings.EVERY[it]) }, onDismiss = { choosing = null },
+        )
+    }
+}
+
+/** Play Less Often entries still in force: no date, or a date still ahead. */
+internal fun activeLessOften(list: social.onlyboosts.app.dontrecommend.PrivateList.Parsed?, nowS: Long = System.currentTimeMillis() / 1000): List<social.onlyboosts.app.dontrecommend.PrivateList.Tag> =
+    list?.entries?.filter { (k, _) -> list.until[k]?.let { it > nowS } ?: true }?.values?.toList().orEmpty()
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 4.dp),
+    )
+}
+
+/** One line of the settings list: an icon, what it is, and its value or an arrow. */
+@Composable
+private fun SettingRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String?,
+    value: String? = null,
+    chevron: Boolean = false,
+    accent: Boolean = false,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val titleColor = when {
+        danger -> MaterialTheme.colorScheme.error
+        accent -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = if (danger || accent) titleColor else MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor, fontWeight = if (accent) FontWeight.SemiBold else null)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        value?.let {
+            Spacer(Modifier.width(12.dp))
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (chevron || accent) {
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The wallet: its name and lightning address, and its balance on the right. Tapping opens the wallet window. */
+@Composable
+private fun WalletRow(wallet: WalletConnection.Status, balance: WalletConnection.Balance, onClick: () -> Unit) {
+    if (!wallet.connected) {
+        SettingRow(Icons.Outlined.AccountBalanceWallet, "Connect a Wallet", "Pay boosts from your own wallet", chevron = true, onClick = onClick)
+        return
+    }
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.AccountBalanceWallet, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text(wallet.alias ?: "Your Wallet", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(wallet.lud16 ?: "Connected with Nostr Wallet Connect", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            val sats = balance.sats
+            when {
+                sats != null -> {
+                    Text(BoostRules.fmt(sats) + " sats", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Balance", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                balance.failed -> Text("Balance\nunavailable", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            }
+        }
+    }
+}
+
+/** A setting with a few answers: one tap picks and closes. */
+@Composable
+private fun ChoiceDialog(title: String, note: String, options: List<String>, selected: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                options.forEachIndexed { i, label ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onPick(i); onDismiss() }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = i == selected, onClick = { onPick(i); onDismiss() })
+                        Spacer(Modifier.width(8.dp))
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 @Composable
@@ -349,55 +511,70 @@ private fun Centered(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** One private list: what is on it, with a way to take each entry off (and, for Play Less Often, how long). */
+/** One private list, laid out like Recently Played: cover, song and artist, with Remove on the right (Reed, 2026-12-14). */
 @Composable
 private fun PrivateListScreen(vm: AccountViewModel, dTag: String, onBack: () -> Unit) {
     val lists by vm.lists.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val rows by vm.listRows.collectAsStateWithLifecycle()
+    val settings by vm.radioSettings.collectAsStateWithLifecycle()
     val less = dTag == PrivateListWriter.PLAY_LESS_OFTEN
     val list = if (less) lists.lessOften else lists.dontRecommend
-    val tags = list?.entries?.values?.toList() ?: emptyList()
-    var names by remember { mutableStateOf<Map<List<String>, String>>(emptyMap()) }
-    LaunchedEffect(tags) { if (tags.isNotEmpty()) names = vm.namesFor(tags) }
+    val tags = if (less) activeLessOften(list) else list?.entries?.values?.toList().orEmpty()
+    // Names come from the phone first, then one call to the site; asked again only when the list opens.
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(tags) { if (tags.isNotEmpty()) vm.nameRows(tags, retry = first); first = false }
     val fmt = remember { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM) }
     LazyColumn(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(vertical = 12.dp),
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (less) "Play Less Often" else "Don't Recommend", style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = onBack) { Text("Done") }
+            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                Spacer(Modifier.width(4.dp))
+                Text(if (less) "Play Less Often" else "Don't Recommend", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
             Text(
-                if (less) "These come up half as often on the radio. This list is kept on this phone only."
+                if (less) "These come up ${RadioSettings.everyLabel(settings.lessOftenEvery).lowercase()} on the radio until the date shown. " +
+                    "This list is kept on this phone only."
                 else "These are left out of the radio and of recommendations. Only you can read this list.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
-            message?.let { Spacer(Modifier.height(8.dp)); Text(it, style = MaterialTheme.typography.bodySmall) }
-            Spacer(Modifier.height(12.dp))
-            if (list == null) Text("This list hasn't been read yet. Turn on Save Favorites To Nostr, open the Favorites tab, then come back.")
-            else if (tags.isEmpty()) Text("Nothing here yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
+            Spacer(Modifier.height(8.dp))
+            val empty = when {
+                list == null && !less -> "This list hasn't been read yet. Turn on Save Favorites To Nostr, open the Favorites tab, then come back."
+                tags.isEmpty() && less -> "Nothing here yet. Tap Play Less Often on the player to add the song playing."
+                tags.isEmpty() -> "Nothing here yet. Tap Don't Recommend on the player to add the song playing."
+                else -> null
+            }
+            empty?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
         }
         items(tags, key = { it.joinToString("|") }) { tag ->
             val key = social.onlyboosts.app.dontrecommend.PrivateList.keyOf(tag)
-            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Text(names[tag] ?: "…", style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (less) {
-                    val until = list?.until?.get(key)
-                    Text(if (until == null) "For good" else "Until " + fmt.format(java.util.Date(until * 1000)),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val row = key?.let { rows[it] }
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.secondaryContainer)) {
+                    row?.image?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                 }
-                Row {
-                    if (less) {
-                        TextButton(enabled = !busy, onClick = { vm.setLessOftenFor(tag, AccountViewModel.WEEK_S) }) { Text("A Week") }
-                        TextButton(enabled = !busy, onClick = { vm.setLessOftenFor(tag, AccountViewModel.MONTH_S) }) { Text("A Month") }
-                        TextButton(enabled = !busy, onClick = { vm.setLessOftenFor(tag, null) }) { Text("For Good") }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(row?.title ?: vm.placeholderFor(tag), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    row?.subtitle?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    TextButton(enabled = !busy, onClick = { vm.removeListEntry(dTag, tag) }) { Text("Remove") }
+                    if (less) {
+                        val until = key?.let { list?.until?.get(it) }
+                        Text(if (until == null) "For good" else "Until " + fmt.format(java.util.Date(until * 1000)),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
+                TextButton(enabled = !busy, onClick = { vm.removeListEntry(dTag, tag) }) { Text("Remove") }
             }
         }
     }

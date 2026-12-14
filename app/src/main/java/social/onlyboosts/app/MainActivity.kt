@@ -38,6 +38,8 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG) {
             intent?.getStringExtra("debug_audio")?.let { social.onlyboosts.app.playback.DebugAudio.url = it }
             debugViewOnly(intent); debugBoost(intent)
+            // A made-up connected wallet for checking the Account tab; nothing behind it can pay.
+            if (intent?.getBooleanExtra("debug_wallet_preview", false) == true) social.onlyboosts.app.wallet.WalletConnection.debugPreview()
         }
         setContent {
             OnlyBoostsTheme {

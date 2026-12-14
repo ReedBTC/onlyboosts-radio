@@ -232,6 +232,10 @@ class BoostViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun disconnectWallet() = WalletConnection.disconnect(app)
 
+    /** The wallet's balance, for the Account tab. */
+    val walletBalance = WalletConnection.balance
+    fun refreshWallet() { viewModelScope.launch { WalletConnection.refresh(app) } }
+
     fun closeWalletSheet() {
         walletSheet.value = false
         walletError.value = ""
@@ -256,6 +260,8 @@ object Boosts {
     fun dismiss() {
         active.value?.close()
         active.value = null
+        // The Account tab asks the wallet again for its balance.
+        WalletConnection.balanceStale()
         target = null
         journalFile?.let { BoostJournal(it).clear() }
     }

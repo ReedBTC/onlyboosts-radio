@@ -19,7 +19,26 @@ object RadioSettings {
         FAVORITES(null, "Favorites Only", "only your favorites", ""),
     }
 
-    data class Settings(val start: Start = Start.YEAR, val favoriteTimes: Int = DEFAULT_TIMES)
+    data class Settings(
+        val start: Start = Start.YEAR,
+        val favoriteTimes: Int = DEFAULT_TIMES,
+        /** How long a tap of Play Less Often lasts (Reed, 2026-12-14: a week, a month or for good). */
+        val lessOftenFor: LessOftenFor = LessOftenFor.MONTH,
+        /** A Play Less Often song plays on one pass in this many (2 half as often, 3 a third, 4 a quarter). */
+        val lessOftenEvery: Int = DEFAULT_EVERY,
+    )
+
+    /** How long Play Less Often lasts. Each tap gets this; a song already on the list keeps its own date. */
+    enum class LessOftenFor(val seconds: Long?, val label: String, val phrase: String) {
+        WEEK(7L * 24 * 60 * 60, "A week", "for the next week"),
+        MONTH(30L * 24 * 60 * 60, "A month", "for the next month"),
+        FOREVER(null, "For good", "until you take it off the list"),
+    }
+
+    /** How much less often (Reed, 2026-12-14: half, a third, a quarter). */
+    val EVERY = listOf(2, 3, 4)
+    const val DEFAULT_EVERY = 2
+    fun everyLabel(n: Int) = when (n) { 3 -> "A third as often"; 4 -> "A quarter as often"; else -> "Half as often" }
 
     /** Favorites play this many times a pass for every once of any other song (Reed, 2026-12-13: 1, 2 or 3). */
     val TIMES = listOf(1, 2, 3)
@@ -36,6 +55,8 @@ object RadioSettings {
                 _settings.value = Settings(
                     start = Start.entries.firstOrNull { it.name == p.getString(KEY_START, null) } ?: Start.YEAR,
                     favoriteTimes = p.getInt(KEY_TIMES, DEFAULT_TIMES).takeIf { it in TIMES } ?: DEFAULT_TIMES,
+                    lessOftenFor = LessOftenFor.entries.firstOrNull { it.name == p.getString(KEY_LESS_FOR, null) } ?: LessOftenFor.MONTH,
+                    lessOftenEvery = p.getInt(KEY_LESS_EVERY, DEFAULT_EVERY).takeIf { it in EVERY } ?: DEFAULT_EVERY,
                 )
                 loaded = true
             }
@@ -56,6 +77,19 @@ object RadioSettings {
         _settings.value = _settings.value.copy(favoriteTimes = times)
     }
 
+    fun setLessOftenFor(context: Context, length: LessOftenFor) {
+        load(context)
+        prefs(context).edit { putString(KEY_LESS_FOR, length.name) }
+        _settings.value = _settings.value.copy(lessOftenFor = length)
+    }
+
+    fun setLessOftenEvery(context: Context, every: Int) {
+        if (every !in EVERY) return
+        load(context)
+        prefs(context).edit { putInt(KEY_LESS_EVERY, every) }
+        _settings.value = _settings.value.copy(lessOftenEvery = every)
+    }
+
     /**
      * The rank line's period for a chart `range`, as the Now Playing screen words it. No range is the past year: a
      * song saved before the radio offered other periods came from the year's chart.
@@ -66,4 +100,6 @@ object RadioSettings {
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("radio_settings", Context.MODE_PRIVATE)
     private const val KEY_START = "start"
     private const val KEY_TIMES = "favorite_times"
+    private const val KEY_LESS_FOR = "less_often_for"
+    private const val KEY_LESS_EVERY = "less_often_every"
 }
