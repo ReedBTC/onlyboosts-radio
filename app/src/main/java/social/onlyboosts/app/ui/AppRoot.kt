@@ -25,6 +25,9 @@ import coil3.toBitmap
 import coil3.request.SuccessResult
 import coil3.SingletonImageLoader
 import social.onlyboosts.app.data.ArtCache
+import social.onlyboosts.app.radio.PickReason
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Leaderboard
 import androidx.palette.graphics.Palette
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
@@ -528,11 +531,18 @@ private fun NowPlayingScreen(
             figuresLine(np)?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
             }
-            np.rank?.let {
-                Text(
-                    "No. $it on the OnlyBoosts song chart, ${social.onlyboosts.app.radio.RadioSettings.rankLabel(np.rankRange)}",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            // Why this song: a favorite, For You, or its place on the chart (Reed, 2026-12-14).
+            PickReason.line(np.reason, np.rank, np.rankRange)?.let { line ->
+                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val icon = when (np.reason) {
+                        PickReason.FAVORITE -> Icons.Filled.Favorite
+                        PickReason.FOR_YOU -> Icons.Outlined.AutoAwesome
+                        else -> Icons.Outlined.Leaderboard
+                    }
+                    Icon(icon, contentDescription = null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(4.dp))
+                    Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             Spacer(Modifier.height(8.dp))
             SeekBar(ui, onSeek)

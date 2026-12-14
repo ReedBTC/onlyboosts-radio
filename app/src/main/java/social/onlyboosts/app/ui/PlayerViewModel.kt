@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 import social.onlyboosts.app.data.ChartRepository
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.playback.PlayHistory
+import social.onlyboosts.app.radio.PickReason
 import social.onlyboosts.app.radio.RadioSettings
 import social.onlyboosts.app.playback.Played
 import social.onlyboosts.app.playback.RadioService
@@ -41,6 +42,8 @@ data class NowPlaying(
     val feedUrl: String? = null,
     /** The chart period [rank] is for (the API's `range`). */
     val rankRange: String? = null,
+    /** Why the radio picked the song, or null when not known. */
+    val reason: PickReason? = null,
 )
 
 fun Played.toNowPlaying() = NowPlaying(id, title, artist, album, artUrl, sats, boosts, boosters, rank, feedUrl)
@@ -200,6 +203,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 rank = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_RANK) }?.getInt(RadioService.EXTRA_RANK)?.takeIf { r -> r > 0 },
                 feedUrl = extras?.getString(RadioService.EXTRA_FEED_URL),
                 rankRange = extras?.getString(RadioService.EXTRA_RANK_RANGE),
+                reason = PickReason.of(extras?.getString(RadioService.EXTRA_REASON)),
             )
         }
         _ui.update {

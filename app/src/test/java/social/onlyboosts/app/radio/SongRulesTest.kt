@@ -65,6 +65,23 @@ class PoolShapeTest {
         assertEquals("all time", RadioSettings.rankLabel("all"))
     }
 
+    @Test fun theLineSaysWhyASongIsPlaying() {
+        val pool = (1..6).map { song(it) }
+        val why = PickReason.forPool(pool, favoriteIds = setOf(pool[0].id, pool[1].id), forYouIds = setOf(pool[1].id, pool[2].id))
+        // A favorite that For You also suggested is still a favorite.
+        assertEquals(PickReason.FAVORITE, why[pool[1].id])
+        assertEquals(PickReason.FOR_YOU, why[pool[2].id])
+        assertEquals(PickReason.CHART, why[pool[3].id])
+        assertEquals("One of your favorites", PickReason.line(PickReason.FAVORITE, rank = 12, rankRange = "1y"))
+        assertEquals("Recommended for you, from your favorites and boosts", PickReason.line(PickReason.FOR_YOU, null, null))
+        assertEquals("No. 21 on the OnlyBoosts song chart, past 30 days", PickReason.line(PickReason.CHART, 21, "1m"))
+        // A song queued before this build has no reason; its rank line still shows.
+        assertEquals("No. 5 on the OnlyBoosts song chart, past 365 days", PickReason.line(null, 5, null))
+        assertEquals(null, PickReason.line(PickReason.CHART, null, "1y"))
+        assertEquals(PickReason.FOR_YOU, PickReason.of("for_you"))
+        assertEquals(null, PickReason.of("playlist"))
+    }
+
     @Test fun favoritesPlayOnceTwiceOrThreeTimesAPassAsSet() {
         val pool = (1..30).map { song(it) }
         val favs = pool.take(5).mapTo(HashSet()) { it.id }

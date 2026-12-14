@@ -50,6 +50,7 @@ import social.onlyboosts.app.dontrecommend.ListsCache
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.radio.Shuffler
 import social.onlyboosts.app.radio.SongPool
+import social.onlyboosts.app.radio.PickReason
 import social.onlyboosts.app.radio.RadioSettings
 import social.onlyboosts.app.radio.SongRules
 
@@ -82,6 +83,8 @@ class RadioService : MediaLibraryService() {
      * Only, where everything is a favorite).
      */
     private var favoriteIds: Set<String> = emptySet()
+    /** Why each song in [pool] is there, for the line on Now Playing. */
+    private var reasons: Map<String, PickReason> = emptyMap()
     private var favoriteTimes = RadioSettings.DEFAULT_TIMES
     private var lessOften: (Song) -> Boolean = { false }
     private fun lessOftenIds() = pool.filter(lessOften).mapTo(HashSet()) { it.id }
@@ -180,7 +183,7 @@ class RadioService : MediaLibraryService() {
                 }
             }
         }
-        return MediaSession.MediaItemsWithStartPosition(pass.map { it.toMediaItem() }, 0, startPosition) to null
+        return MediaSession.MediaItemsWithStartPosition(pass.map { it.toMediaItem(reasons[it.id]) }, 0, startPosition) to null
     }
 
     /** Rebuilds [pool] for the current [mode]. Returns a reason when there is nothing to build it from. */
@@ -201,18 +204,21 @@ class RadioService : MediaLibraryService() {
         favoriteTimes = settings.favoriteTimes
         if (mode == Mode.FAVORITES || (settings.start == RadioSettings.Start.FAVORITES && favorites.isNotEmpty())) {
             pool = favorites
+            reasons = PickReason.forPool(pool, pool.mapTo(HashSet()) { it.id }, emptySet())
             return if (pool.isEmpty()) "No favorite songs to play yet." else null
         }
         // Favorites Only with no favorites (logged out, or none yet) plays the year's chart.
         val result = ChartRepository(this, settings.start.range ?: RadioSettings.Start.YEAR.range!!).chart()
         if (result is ChartRepository.Result.Failed) {
             pool = favorites
+            reasons = PickReason.forPool(pool, pool.mapTo(HashSet()) { it.id }, emptySet())
             return if (pool.isEmpty()) result.reason else null
         }
         // A chart entry that is not a song is left out, and the next one on the chart takes its place.
         val forYou = ForYouRepository.savedSongs(this)
         pool = SongPool.build((result as ChartRepository.Result.Ok).songs, favorites, excluded = { !recommendable(it) }, forYou = forYou)
         favoriteIds = favorites.mapTo(HashSet()) { it.id }
+        reasons = PickReason.forPool(pool, favoriteIds, forYou.mapTo(HashSet()) { it.id })
         return null
     }
 
@@ -244,7 +250,7 @@ class RadioService : MediaLibraryService() {
         val pass = nextPass(lastPlayedId = player.currentMediaItem?.mediaId).ifEmpty { return@withLock }
         val current = player.currentMediaItemIndex
         if (player.mediaItemCount > current + 1) player.removeMediaItems(current + 1, player.mediaItemCount)
-        player.addMediaItems(pass.map { it.toMediaItem() })
+        player.addMediaItems(pass.map { it.toMediaItem(reasons[it.id]) })
     }
 
     /** Don't Recommend or Play Less Often changed: rebuild the pool and drop upcoming songs that left it. */
@@ -269,7 +275,7 @@ class RadioService : MediaLibraryService() {
                 buildPool()
                 val last = player.getMediaItemAt(player.mediaItemCount - 1).mediaId
                 val pass = nextPass(lastPlayedId = last)
-                player.addMediaItems(pass.map { it.toMediaItem() })
+                player.addMediaItems(pass.map { it.toMediaItem(reasons[it.id]) })
                 trimHistory()
             } finally {
                 appending = false
@@ -306,7 +312,7 @@ class RadioService : MediaLibraryService() {
             if (player.getMediaItemAt(i).mediaId !in have) player.removeMediaItem(i)
         }
         if (player.mediaItemCount - 1 == current) {
-            player.addMediaItems(nextPass(lastPlayedId = player.currentMediaItem?.mediaId).map { it.toMediaItem() })
+            player.addMediaItems(nextPass(lastPlayedId = player.currentMediaItem?.mediaId).map { it.toMediaItem(reasons[it.id]) })
         }
         if (player.mediaItemCount - 1 == current) return false
         player.removeMediaItem(current)
@@ -582,6 +588,8 @@ class RadioService : MediaLibraryService() {
         /** Session extra: true while Shuffle Favorites, not the radio, is playing. */
         const val EXTRA_SHUFFLING_FAVORITES = "shuffling_favorites"
         const val EXTRA_FEED_URL = "feed_url"
+        /** Why the radio picked the song: a [PickReason] key. */
+        const val EXTRA_REASON = "reason"
         private const val ROOT_ID = "root"
         private const val RADIO_ID = "radio"
         private const val KEEP_BEHIND = 20
@@ -592,7 +600,7 @@ class RadioService : MediaLibraryService() {
 }
 
 @UnstableApi
-private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
+private fun Song.toMediaItem(reason: PickReason?): MediaItem = MediaItem.Builder()
     .setMediaId(id)
     // The downloads are keyed by song, so a downloaded song is found whatever its address (and under DebugAudio,
     // where every song shares one address, one download never stands in for another).
@@ -615,6 +623,7 @@ private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
                     rank?.let { putInt(RadioService.EXTRA_RANK, it) }
                     rankRange?.let { putString(RadioService.EXTRA_RANK_RANGE, it) }
                     feedUrl?.let { putString(RadioService.EXTRA_FEED_URL, it) }
+                    reason?.let { putString(RadioService.EXTRA_REASON, it.key) }
                 },
             )
             .build(),
