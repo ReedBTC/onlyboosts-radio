@@ -14,6 +14,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -41,6 +42,7 @@ import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import social.onlyboosts.app.MainActivity
 import social.onlyboosts.app.R
+import social.onlyboosts.app.data.ArtCache
 import social.onlyboosts.app.data.ChartRepository
 import social.onlyboosts.app.data.ForYouRepository
 import social.onlyboosts.app.data.Song
@@ -333,6 +335,12 @@ class RadioService : MediaLibraryService() {
             if (player.playbackState == Player.STATE_READY && skipIfNotASong()) return
             if (player.isPlaying) recordPlayed()
             topUpIfNeeded()
+            preloadCovers()
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            // A new pass, a settings change or a song taken out: the songs coming up may have changed.
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) preloadCovers()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -354,6 +362,19 @@ class RadioService : MediaLibraryService() {
                 skipDeadSong()
             }
         }
+    }
+
+    /** The covers of the song playing and the next few, loaded ahead so a skip shows its cover at once. */
+    private fun preloadCovers() {
+        val timeline = player.currentTimeline
+        if (timeline.isEmpty) return
+        val urls = ArrayList<String>(ArtCache.AHEAD + 1)
+        var i = player.currentMediaItemIndex
+        while (i != C.INDEX_UNSET && urls.size <= ArtCache.AHEAD) {
+            player.getMediaItemAt(i).mediaMetadata.artworkUri?.let { urls.add(it.toString()) }
+            i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+        }
+        ArtCache.ahead(this, urls)
     }
 
     /** The song playing now joins the history, unless it is about to be skipped as a non-song. */

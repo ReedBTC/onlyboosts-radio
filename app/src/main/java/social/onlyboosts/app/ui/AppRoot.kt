@@ -22,10 +22,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import coil3.toBitmap
-import coil3.request.allowHardware
 import coil3.request.SuccessResult
-import coil3.request.ImageRequest
 import coil3.SingletonImageLoader
+import social.onlyboosts.app.data.ArtCache
 import androidx.palette.graphics.Palette
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
@@ -69,7 +68,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
@@ -127,7 +126,7 @@ import social.onlyboosts.app.R
 private enum class Tab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
     Favorites("Favorites", Icons.Outlined.FavoriteBorder),
-    Playlists("Playlists", Icons.AutoMirrored.Outlined.QueueMusic),
+    Playlists("Playlists", Icons.AutoMirrored.Outlined.PlaylistPlay),
     Account("Account", Icons.Outlined.Person),
 }
 
@@ -187,7 +186,7 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
                         onPlay = { vm.playFavorites(); nowPlayingOpen = true },
                         onGoToAccount = { tab = Tab.Account },
                     )
-                    Tab.Playlists -> Placeholder(Icons.AutoMirrored.Outlined.QueueMusic, "Playlists", "Coming soon.")
+                    Tab.Playlists -> Placeholder(Icons.AutoMirrored.Outlined.PlaylistPlay, "Playlists", "Coming soon.")
                     Tab.Account -> {
                         val w by boostVm.wallet.collectAsStateWithLifecycle()
                         AccountScreen(
@@ -771,8 +770,7 @@ private fun rememberArtTint(url: String?): Color? {
     var color by remember(url) { mutableStateOf<Color?>(null) }
     LaunchedEffect(url) {
         if (url == null) return@LaunchedEffect
-        val request = ImageRequest.Builder(context).data(url).size(128).allowHardware(false).build()
-        val bitmap = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap() ?: return@LaunchedEffect
+        val bitmap = (SingletonImageLoader.get(context).execute(ArtCache.tintRequest(context, url)) as? SuccessResult)?.image?.toBitmap() ?: return@LaunchedEffect
         val palette = withContext(Dispatchers.Default) { Palette.from(bitmap).generate() }
         val swatch = palette.darkVibrantSwatch ?: palette.vibrantSwatch ?: palette.darkMutedSwatch ?: palette.dominantSwatch
         color = swatch?.let { lerp(Color(it.rgb), NowPlayingBase, 0.45f) }

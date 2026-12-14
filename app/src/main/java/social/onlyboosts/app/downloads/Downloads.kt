@@ -6,8 +6,6 @@ import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.core.content.edit
 import androidx.media3.common.util.UnstableApi
-import coil3.SingletonImageLoader
-import coil3.request.ImageRequest
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.Cache
@@ -22,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
 import social.onlyboosts.app.BuildConfig
 import social.onlyboosts.app.data.ChartRepository
+import social.onlyboosts.app.data.ArtCache
 import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.playback.DebugAudio
@@ -161,8 +160,7 @@ object Downloads {
         p.remove.forEach { m.removeDownload(it) }
         p.add.forEach { m.addDownload(request(it)) }
         // The cover too, into the image cache, so a downloaded song shows its art with no connection.
-        val images = SingletonImageLoader.get(context)
-        p.add.mapNotNull { it.artUrl }.distinct().forEach { images.enqueue(ImageRequest.Builder(context).data(it).build()) }
+        ArtCache.toDisk(context, p.add.mapNotNull { it.artUrl })
     }
 
     /** The songs fully on this phone, for the radio with no connection. */

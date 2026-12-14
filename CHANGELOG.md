@@ -10,6 +10,7 @@ The first release.
 - **Radio Settings.** On the Home tab: start from the past year, past month or all time, or your favorites only,
   and play favorites as often as other songs, twice as often or three times as often.
 - **Recently Played.** The last ten songs, from the player, each with Favorite and Boost.
+- **Covers Ready Ahead.** The covers of the next four songs load while one plays, so a skip shows its cover at once.
 - **Download Favorites.** Your favorite songs kept on the phone, to play with no connection.
 - **Song Actions.** Favorite, Don't Recommend, Play Less Often and Boost, under every song.
 - **Favorites.** Your Podcasting 2.0 favorites list (kind 10333), read and edited with the same rules as the
