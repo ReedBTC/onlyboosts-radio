@@ -208,7 +208,7 @@ non-song never appears. Kept on the phone only, across restarts. Built and on ma
 - `scripts/drop.sh` builds the release APK of the version in `app/build.gradle.kts`, runs the tests and lint, checks
   the signing key and version, and copies it to `~/apk-builds/onlyboosts-radio/` (reachable from Reed's file app
   through this machine's home share). With `--publish --notes FILE` it also tags the commit and attaches the APK to
-  a GitHub Release on this private repository, for Obtainium on his phone (proposed 2026-12-14, awaiting his go).
+  a GitHub Release on this private repository, for Obtainium on his phone (Reed approved 2026-12-14; the first release was 1.0.0-rc3).
 - Every drop bumps `versionCode` and `versionName` in a commit first. A drop installs over the last one and keeps
   the app's data because the key is the same; the final 1.0.0 must have a higher `versionCode` than every drop.
 - When the repository goes public, its releases and tags go public with it. Before then, decide whether to delete
