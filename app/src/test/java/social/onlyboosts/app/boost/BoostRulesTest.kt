@@ -126,6 +126,12 @@ class BoostRulesTest {
         assertEquals(listOf("client", "OnlyBoosts Radio"), app.tags[4])
     }
 
+    @Test fun episodeLinkMatchesTheSite() {
+        for (c in arr("episodeLink")) {
+            assertEquals(c.toString(), c["url"].str(), Boostagram.episodeLink(c.s("itemGuid"), c.s("title")))
+        }
+    }
+
     /**
      * relay.onlyboosts.social refuses a kind 1 that is not a podcast boost (OB-back, 2026-12-13): it needs an `i` tag
      * starting `podcast:item:guid:` or `podcast:guid:`, plus a boost `t` tag or an `amount` tag. A change to the note's

@@ -139,7 +139,34 @@ object Boostagram {
     class Note(val content: String, val tags: List<List<String>>)
 
     /**
-     * The kind 1 boost note for a song (OB-web's shape for a standalone track, 2026-12-12). `sats` is the
+     * The song's page on the site, which a boost note links to: the `/episode/` branch of the site's
+     * `episode-link.js#episodeBoostLink`. A published note keeps this URL forever, so the shape is the site's
+     * exactly. The app never writes the site's Boost Me Bitch fallback: with no title (the site's test for a
+     * page) or no item guid, there is no link.
+     */
+    fun episodeLink(itemGuid: String, title: String): String? {
+        val ep = BoostRules.jsTrim(itemGuid)
+        if (ep.isEmpty() || BoostRules.jsTrim(title).isEmpty()) return null
+        return "$SITE_ORIGIN/episode/${encodeURIComponent(ep)}"
+    }
+
+    private const val SITE_ORIGIN = "https://onlyboosts.social"
+    private const val URI_UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()"
+
+    /** JavaScript's `encodeURIComponent`: UTF-8, every byte outside its unreserved set as %XX. */
+    internal fun encodeURIComponent(s: String): String {
+        val out = StringBuilder()
+        for (b in s.toByteArray(Charsets.UTF_8)) {
+            val c = b.toInt() and 0xff
+            if (c < 0x80 && URI_UNRESERVED.indexOf(c.toChar()) >= 0) out.append(c.toChar())
+            else out.append('%').append("0123456789ABCDEF"[c shr 4]).append("0123456789ABCDEF"[c and 15])
+        }
+        return out.toString()
+    }
+
+    /**
+     * The kind 1 boost note for a song (OB-web's shape for a standalone track, 2026-12-12, plus the song page's
+     * link and `r` tag as the site writes them). `sats` is the
      * one figure `resolveNoteFigure` returned, in the text and the `amount` tag alike; the splits line rides
      * only a note whose figure is the lesser one (the caller passes equal counts otherwise).
      */
@@ -159,10 +186,13 @@ object Boostagram {
         if (voiceUrl.isNotEmpty()) lines += voiceUrl
         lines += ""
         lines += "🎙️ $showEp"
+        val link = episodeLink(itemGuid, episodeTitle)
+        if (link != null) lines += link
         val tags = mutableListOf(
             listOf("t", "boost"), listOf("t", "podcast"), listOf("t", "boostagram"), listOf("t", "value4value"),
             listOf("client", client),
         )
+        if (link != null) tags += listOf("r", link)
         if (podcastGuid.isNotEmpty()) { tags += listOf("i", "podcast:guid:$podcastGuid"); tags += listOf("k", "podcast:guid") }
         if (itemGuid.isNotEmpty()) { tags += listOf("i", "podcast:item:guid:$itemGuid"); tags += listOf("k", "podcast:item:guid") }
         tags += listOf("amount", (sats * 1000).toString())

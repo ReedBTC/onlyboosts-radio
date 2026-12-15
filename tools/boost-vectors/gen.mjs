@@ -10,6 +10,7 @@ import { keysendSupportOf } from './login-widget/src/lib/walletCaps.js'
 import { splitGif, withGif, gifImetaTag, sliceWholeUrls, pickedGif } from './login-widget/src/lib/gif.js'
 import { cleanBoostAmounts, addBoostAmount } from './assets/js/boost-amounts.js'
 import { fromApiValue } from './assets/js/value-block.js'
+import { episodeBoostLink } from './assets/js/episode-link.js'
 import { writeFileSync } from 'node:fs'
 
 let seed = 12345
@@ -94,9 +95,29 @@ for (const c of [
   { paidSats: 183, legsPaid: 4, legsTotal: 5, message: '', showTitle: 'Album', episodeTitle: 'Song', podcastGuid: 'fg', itemGuid: 'ig' },
   { paidSats: 1000, legsPaid: 2, legsTotal: 2, message: 'loved it\n' + gifUrl, showTitle: 'Album', episodeTitle: 'Song', podcastGuid: 'fg', itemGuid: 'ig', gif: { url: gifUrl, width: 224, height: 126, format: 'gif' }, mentionPubkeys: ['B'.repeat(64), 'b'.repeat(64), 'zz'] },
   { paidSats: 1234567, legsPaid: 1, legsTotal: 1, message: 'x', showTitle: '', episodeTitle: 'Only Song', podcastGuid: 'fg', itemGuid: 'ig' },
+  { paidSats: 333, legsPaid: 3, legsTotal: 3, message: '', showTitle: 'signal', episodeTitle: 'signal', podcastGuid: '0e28f459-2cb7-5a73-8af6-9f594b6c54dd', itemGuid: '2572fc08-f5cd-4eff-8846-5b6f38c71e0d' },
+  { paidSats: 420, legsPaid: 1, legsTotal: 1, message: 'hi', showTitle: 'Show', episodeTitle: 'Ep', podcastGuid: 'fg', itemGuid: 'https://bowlafterbowl.com/episodes/episode-469/' },
+  { paidSats: 21, legsPaid: 1, legsTotal: 1, message: '', showTitle: 'Album', episodeTitle: '', podcastGuid: 'fg', itemGuid: 'ig' },
 ]) {
-  const t = EB.buildExternalNoteTemplate(c)
+  // The link the site's boost surfaces pass as `bmbUrl`. The app builds only the /episode/ branch: every song
+  // it plays has a title, and it never writes a Boost Me Bitch link, so an untitled case gets none.
+  const link = episodeBoostLink({ itemGuid: c.itemGuid, title: c.episodeTitle, podcastGuid: c.podcastGuid })
+  const bmbUrl = link && link.startsWith('https://onlyboosts.social/episode/') ? link : undefined
+  const t = EB.buildExternalNoteTemplate({ ...c, bmbUrl })
   out.note.push({ args: c, content: t.content, tags: t.tags })
+}
+
+// episodeBoostLink's /episode/ branch: item guids are opaque (some are URLs), so the encoding must match
+// encodeURIComponent exactly.
+out.episodeLink = []
+for (const itemGuid of [
+  '2572fc08-f5cd-4eff-8846-5b6f38c71e0d', 'https://bowlafterbowl.com/episodes/episode-469/', "a b~c(d)e*f!g'h", 'ü/ñ?x=1&y=2#z',
+  '  padded  ', 'plus+and%percent', '😀 emoji', '',
+]) {
+  for (const title of ['Song', '', '  ']) {
+    const link = episodeBoostLink({ itemGuid, title, podcastGuid: 'fg' })
+    out.episodeLink.push({ itemGuid, title, url: link && link.startsWith('https://onlyboosts.social/episode/') ? link : null })
+  }
 }
 
 // Bolt11: synthetic invoices (checksum is not verified by either side; the walk is what is tested).

@@ -14939,7 +14939,7 @@
     "podcastGuid": "feed-guid",
     "itemGuid": "item-guid"
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 3,333 sats 📱 via onlyboosts.social\n💬 \"Great track!\"\n\n🎙️ The Album • The Song",
+   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 3,333 sats 📱 via onlyboosts.social\n💬 \"Great track!\"\n\n🎙️ The Album • The Song\nhttps://onlyboosts.social/episode/item-guid",
    "tags": [
     [
      "t",
@@ -14960,6 +14960,10 @@
     [
      "client",
      "onlyboosts.social"
+    ],
+    [
+     "r",
+     "https://onlyboosts.social/episode/item-guid"
     ],
     [
      "i",
@@ -14994,7 +14998,7 @@
     "podcastGuid": "fg",
     "itemGuid": "ig"
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 183 sats 📱 via onlyboosts.social\n⚠️ 4 of 5 splits paid\n\n🎙️ Album • Song",
+   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 183 sats 📱 via onlyboosts.social\n⚠️ 4 of 5 splits paid\n\n🎙️ Album • Song\nhttps://onlyboosts.social/episode/ig",
    "tags": [
     [
      "t",
@@ -15015,6 +15019,10 @@
     [
      "client",
      "onlyboosts.social"
+    ],
+    [
+     "r",
+     "https://onlyboosts.social/episode/ig"
     ],
     [
      "i",
@@ -15060,7 +15068,7 @@
      "zz"
     ]
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 1,000 sats 📱 via onlyboosts.social\n💬 \"loved it\"\nhttps://gifs.nostr.build/20099e4e0b1d3f4c5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8059051.gif\n\n🎙️ Album • Song",
+   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 1,000 sats 📱 via onlyboosts.social\n💬 \"loved it\"\nhttps://gifs.nostr.build/20099e4e0b1d3f4c5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8059051.gif\n\n🎙️ Album • Song\nhttps://onlyboosts.social/episode/ig",
    "tags": [
     [
      "t",
@@ -15081,6 +15089,10 @@
     [
      "client",
      "onlyboosts.social"
+    ],
+    [
+     "r",
+     "https://onlyboosts.social/episode/ig"
     ],
     [
      "i",
@@ -15125,7 +15137,184 @@
     "podcastGuid": "fg",
     "itemGuid": "ig"
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 1,234,567 sats 📱 via onlyboosts.social\n💬 \"x\"\n\n🎙️ a podcast • Only Song",
+   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 1,234,567 sats 📱 via onlyboosts.social\n💬 \"x\"\n\n🎙️ a podcast • Only Song\nhttps://onlyboosts.social/episode/ig",
+   "tags": [
+    [
+     "t",
+     "boost"
+    ],
+    [
+     "t",
+     "podcast"
+    ],
+    [
+     "t",
+     "boostagram"
+    ],
+    [
+     "t",
+     "value4value"
+    ],
+    [
+     "client",
+     "onlyboosts.social"
+    ],
+    [
+     "r",
+     "https://onlyboosts.social/episode/ig"
+    ],
+    [
+     "i",
+     "podcast:guid:fg"
+    ],
+    [
+     "k",
+     "podcast:guid"
+    ],
+    [
+     "i",
+     "podcast:item:guid:ig"
+    ],
+    [
+     "k",
+     "podcast:item:guid"
+    ],
+    [
+     "amount",
+     "1234567000"
+    ]
+   ]
+  },
+  {
+   "args": {
+    "paidSats": 333,
+    "legsPaid": 3,
+    "legsTotal": 3,
+    "message": "",
+    "showTitle": "signal",
+    "episodeTitle": "signal",
+    "podcastGuid": "0e28f459-2cb7-5a73-8af6-9f594b6c54dd",
+    "itemGuid": "2572fc08-f5cd-4eff-8846-5b6f38c71e0d"
+   },
+   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 333 sats 📱 via onlyboosts.social\n\n🎙️ signal • signal\nhttps://onlyboosts.social/episode/2572fc08-f5cd-4eff-8846-5b6f38c71e0d",
+   "tags": [
+    [
+     "t",
+     "boost"
+    ],
+    [
+     "t",
+     "podcast"
+    ],
+    [
+     "t",
+     "boostagram"
+    ],
+    [
+     "t",
+     "value4value"
+    ],
+    [
+     "client",
+     "onlyboosts.social"
+    ],
+    [
+     "r",
+     "https://onlyboosts.social/episode/2572fc08-f5cd-4eff-8846-5b6f38c71e0d"
+    ],
+    [
+     "i",
+     "podcast:guid:0e28f459-2cb7-5a73-8af6-9f594b6c54dd"
+    ],
+    [
+     "k",
+     "podcast:guid"
+    ],
+    [
+     "i",
+     "podcast:item:guid:2572fc08-f5cd-4eff-8846-5b6f38c71e0d"
+    ],
+    [
+     "k",
+     "podcast:item:guid"
+    ],
+    [
+     "amount",
+     "333000"
+    ]
+   ]
+  },
+  {
+   "args": {
+    "paidSats": 420,
+    "legsPaid": 1,
+    "legsTotal": 1,
+    "message": "hi",
+    "showTitle": "Show",
+    "episodeTitle": "Ep",
+    "podcastGuid": "fg",
+    "itemGuid": "https://bowlafterbowl.com/episodes/episode-469/"
+   },
+   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 420 sats 📱 via onlyboosts.social\n💬 \"hi\"\n\n🎙️ Show • Ep\nhttps://onlyboosts.social/episode/https%3A%2F%2Fbowlafterbowl.com%2Fepisodes%2Fepisode-469%2F",
+   "tags": [
+    [
+     "t",
+     "boost"
+    ],
+    [
+     "t",
+     "podcast"
+    ],
+    [
+     "t",
+     "boostagram"
+    ],
+    [
+     "t",
+     "value4value"
+    ],
+    [
+     "client",
+     "onlyboosts.social"
+    ],
+    [
+     "r",
+     "https://onlyboosts.social/episode/https%3A%2F%2Fbowlafterbowl.com%2Fepisodes%2Fepisode-469%2F"
+    ],
+    [
+     "i",
+     "podcast:guid:fg"
+    ],
+    [
+     "k",
+     "podcast:guid"
+    ],
+    [
+     "i",
+     "podcast:item:guid:https://bowlafterbowl.com/episodes/episode-469/"
+    ],
+    [
+     "k",
+     "podcast:item:guid"
+    ],
+    [
+     "amount",
+     "420000"
+    ]
+   ]
+  },
+  {
+   "args": {
+    "paidSats": 21,
+    "legsPaid": 1,
+    "legsTotal": 1,
+    "message": "",
+    "showTitle": "Album",
+    "episodeTitle": "",
+    "podcastGuid": "fg",
+    "itemGuid": "ig"
+   },
+   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 21 sats 📱 via onlyboosts.social\n\n🎙️ Album",
    "tags": [
     [
      "t",
@@ -15165,9 +15354,131 @@
     ],
     [
      "amount",
-     "1234567000"
+     "21000"
     ]
    ]
+  }
+ ],
+ "episodeLink": [
+  {
+   "itemGuid": "2572fc08-f5cd-4eff-8846-5b6f38c71e0d",
+   "title": "Song",
+   "url": "https://onlyboosts.social/episode/2572fc08-f5cd-4eff-8846-5b6f38c71e0d"
+  },
+  {
+   "itemGuid": "2572fc08-f5cd-4eff-8846-5b6f38c71e0d",
+   "title": "",
+   "url": null
+  },
+  {
+   "itemGuid": "2572fc08-f5cd-4eff-8846-5b6f38c71e0d",
+   "title": "  ",
+   "url": null
+  },
+  {
+   "itemGuid": "https://bowlafterbowl.com/episodes/episode-469/",
+   "title": "Song",
+   "url": "https://onlyboosts.social/episode/https%3A%2F%2Fbowlafterbowl.com%2Fepisodes%2Fepisode-469%2F"
+  },
+  {
+   "itemGuid": "https://bowlafterbowl.com/episodes/episode-469/",
+   "title": "",
+   "url": null
+  },
+  {
+   "itemGuid": "https://bowlafterbowl.com/episodes/episode-469/",
+   "title": "  ",
+   "url": null
+  },
+  {
+   "itemGuid": "a b~c(d)e*f!g'h",
+   "title": "Song",
+   "url": "https://onlyboosts.social/episode/a%20b~c(d)e*f!g'h"
+  },
+  {
+   "itemGuid": "a b~c(d)e*f!g'h",
+   "title": "",
+   "url": null
+  },
+  {
+   "itemGuid": "a b~c(d)e*f!g'h",
+   "title": "  ",
+   "url": null
+  },
+  {
+   "itemGuid": "ü/ñ?x=1&y=2#z",
+   "title": "Song",
+   "url": "https://onlyboosts.social/episode/%C3%BC%2F%C3%B1%3Fx%3D1%26y%3D2%23z"
+  },
+  {
+   "itemGuid": "ü/ñ?x=1&y=2#z",
+   "title": "",
+   "url": null
+  },
+  {
+   "itemGuid": "ü/ñ?x=1&y=2#z",
+   "title": "  ",
+   "url": null
+  },
+  {
+   "itemGuid": "  padded  ",
+   "title": "Song",
+   "url": "https://onlyboosts.social/episode/padded"
+  },
+  {
+   "itemGuid": "  padded  ",
+   "title": "",
+   "url": null
+  },
+  {
+   "itemGuid": "  padded  ",
+   "title": "  ",
+   "url": null
+  },
+  {
+   "itemGuid": "plus+and%percent",
+   "title": "Song",
+   "url": "https://onlyboosts.social/episode/plus%2Band%25percent"
+  },
+  {
+   "itemGuid": "plus+and%percent",
+   "title": "",
+   "url": null
+  },
+  {
+   "itemGuid": "plus+and%percent",
+   "title": "  ",
+   "url": null
+  },
+  {
+   "itemGuid": "😀 emoji",
+   "title": "Song",
+   "url": "https://onlyboosts.social/episode/%F0%9F%98%80%20emoji"
+  },
+  {
+   "itemGuid": "😀 emoji",
+   "title": "",
+   "url": null
+  },
+  {
+   "itemGuid": "😀 emoji",
+   "title": "  ",
+   "url": null
+  },
+  {
+   "itemGuid": "",
+   "title": "Song",
+   "url": null
+  },
+  {
+   "itemGuid": "",
+   "title": "",
+   "url": null
+  },
+  {
+   "itemGuid": "",
+   "title": "  ",
+   "url": null
   }
  ],
  "bolt11": [

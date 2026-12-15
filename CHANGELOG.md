@@ -24,7 +24,9 @@ The first release.
   OnlyBoosts website, and played on its own from the Favorites tab.
 - **Boosting.** Nostr Wallet Connect, with the website's payment rules: splits from the song's value block at boost
   time, each confirmed separately, Retry for a failed split, and another wallet for a declined invoice. A boost
-  interrupted by the app closing comes back on the next launch, and nothing in it is paid twice.
+  interrupted by the app closing comes back on the next launch, and nothing in it is paid twice. The boost's note
+  on Nostr links to the song's page on OnlyBoosts, as the website's notes do, so most apps show the cover and the
+  artist under it.
 - **Log In.** Through Amber; the app never holds your Nostr key.
 
 Not in this release: playlists, a For You tab, casting, GIFs in boosts and @mentions.

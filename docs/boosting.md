@@ -15,13 +15,20 @@ Match `buildExternalNoteTemplate` (`login-widget/src/lib/externalBoostagram.js`,
 
 - `t boost`, `t podcast`, `t boostagram`, `t value4value`
 - `client <app name>`
+- `r <song page>`, when the song has a title (OB-web, 2026-12-15)
 - `i podcast:guid:<feed guid>`, `k podcast:guid`
 - `i podcast:item:guid:<item guid>`, `k podcast:item:guid`
 - `amount <msats>`, the figure `resolveNoteFigure` returns and nothing else
 
-No second song pair, no `r`, no `q` (no summary receipt), no `p` beyond mentions. Body: banner URL; `⚡Just boosted N
+No second song pair, no `q` (no summary receipt), no `p` beyond mentions. Body: banner URL; `⚡Just boosted N
 sats 📱 via <app name>`; `⚠️ x of y splits paid` only under the 90% floor; `💬 "<message>"` if any; blank line;
-`🎙️ <feed title> • <track title>`. The site's ingest and sign-boost validators pin the site's own client and will
+`🎙️ <feed title> • <track title>`; the song page's URL.
+
+The song page is the `/episode/` branch of `assets/js/episode-link.js#episodeBoostLink`:
+`https://onlyboosts.social/episode/<encodeURIComponent(item guid)>`, the same string in the body and the `r` tag.
+OB-web's 2026-12-12 answer ("`r`: only for a BMB link") predates that link's move to the site's own page; on
+2026-12-15 OB-web cleared the app to carry it. The app never writes the Boost Me Bitch fallback: no title, no link.
+The site's boost cards trim this template to the booster's words once `instant-boosts` merges (ob-v459). The site's ingest and sign-boost validators pin the site's own client and will
 refuse this note, correctly.
 
 ## Client Id
