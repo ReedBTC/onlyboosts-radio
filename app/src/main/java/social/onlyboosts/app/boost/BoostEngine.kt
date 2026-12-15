@@ -190,6 +190,8 @@ class BoostEngine(
             senderName = ctx.senderName, senderPubkey = ctx.senderPubkey, recipientName = leg0.recipient.name,
             boostUuid = ctx.boost.uuid, showTitle = ctx.meta.showTitle, episodeTitle = ctx.meta.episodeTitle,
             podcastGuid = ctx.meta.podcastGuid, itemGuid = ctx.meta.itemGuid, feedUrl = ctx.meta.feedUrl,
+            // The note's link, as the site's boostagram carries it (OB-web, 2026-12-15). None without a title.
+            boostLink = Boostagram.episodeLink(ctx.meta.itemGuid, ctx.meta.episodeTitle).orEmpty(),
         ))
         // ⚠️ THE HASH IS KNOWN BEFORE THE WALLET IS ASKED, because the app chooses the preimage, so a reply
         // that never arrives still leaves something to look up.

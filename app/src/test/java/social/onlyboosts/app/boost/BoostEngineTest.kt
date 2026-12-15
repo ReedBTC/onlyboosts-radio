@@ -27,9 +27,10 @@ class BoostEngineTest {
         var unsupportedNoted = false
         val seenAtPay = mutableListOf<Leg?>()
         var lastLeg: Leg? = null
+        var lastTlv: List<Boostagram.Tlv>? = null
         override suspend fun payInvoice(invoice: String): String? { seenAtPay += lastLeg; invoicesPaid += invoice; return invoiceAnswer() }
         override suspend fun payKeysend(amountMsat: Long, pubkey: String, preimageHex: String, tlv: List<Boostagram.Tlv>): String? {
-            seenAtPay += lastLeg; keysendCalls++; return keysendAnswer()
+            seenAtPay += lastLeg; keysendCalls++; lastTlv = tlv; return keysendAnswer()
         }
         override suspend fun lookup(paymentHash: String) = lookupAnswer
         override suspend fun canKeysend() = keysend
@@ -120,6 +121,21 @@ class BoostEngineTest {
         assertEquals(LegStatus.PAID, legs[0].status)
         assertEquals(1, w.keysendCalls)
         assertNotNull(w.seenAtPay.single()!!.paymentHash)
+    }
+
+    /** The site's boostagram carries the note's link as `boost_link` (OB-web, 2026-12-15); with no title, neither has one. */
+    @Test fun aKeysendBoostagramCarriesTheSongsPageOnlyWhenTheSongHasATitle() = runBlocking {
+        fun json(w: FakeWallet): String {
+            val hex = w.lastTlv!!.single { it.type == Boostagram.TLV_BOOSTAGRAM }.valueHex
+            return String(hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), Charsets.UTF_8)
+        }
+        val node1 = listOf(Recipient("Node", "node", node, 100.0, null, null))
+        val w = FakeWallet()
+        engine(w).pay(node1, 100.0, 100_000, ctx) { w.lastLeg = it }
+        assertTrue(json(w), json(w).contains("\"boost_link\":\"https://onlyboosts.social/episode/itemguid\""))
+        val untitled = FakeWallet()
+        engine(untitled).pay(node1, 100.0, 100_000, BoostEngine.Context(ctx.message, ctx.senderName, ctx.senderPubkey, ctx.meta.copy(episodeTitle = ""), ctx.boost)) { untitled.lastLeg = it }
+        assertFalse(json(untitled), json(untitled).contains("boost_link"))
     }
 
     private val ksDoc = """{"status":"OK","tag":"keysend","pubkey":"$node","customData":[{"customKey":"696969","customValue":"xyz"}]}"""

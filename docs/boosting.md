@@ -31,6 +31,14 @@ OB-web's 2026-12-12 answer ("`r`: only for a BMB link") predates that link's mov
 The site's boost cards trim this template to the booster's words once `instant-boosts` merges (ob-v459). The site's ingest and sign-boost validators pin the site's own client and will
 refuse this note, correctly.
 
+## The Boostagram's Link
+
+A keysend split's boostagram carries the same song page as `boost_link`, as the site's does, and none where the note
+has none (OB-web, 2026-12-15). It spends onion bytes: the final hop's records share 1,300 bytes with the route, and a
+boostagram that does not fit fails the leg rather than being cut. The app's boostagram is the site's field for field
+(`url` is the feed URL); only `app_name` differs, 6 bytes longer. `docs/money-paths.md` on the site has the
+measurement. Count `boost_link` in any byte budget the app adds.
+
 ## Client Id
 
 The collector slugifies the NIP-89 `client` tag (`"OnlyBoosts Radio"` → `onlyboosts-radio`); nothing must be
