@@ -553,18 +553,25 @@ private fun TabBar(tab: Tab, playerOpen: Boolean, onSelect: (Tab) -> Unit) {
         unselectedIconColor = mix(app.onSurfaceVariant, np.onSurfaceVariant),
         unselectedTextColor = mix(app.onSurfaceVariant, np.onSurfaceVariant),
     )
-    NavigationBar(containerColor = mix(app.surface, NowPlayingBase)) {
-        Tab.entries.forEach { t ->
-            NavigationBarItem(
-                selected = tab == t,
-                onClick = { onSelect(t) },
-                icon = { Icon(t.icon, contentDescription = null) },
-                label = { Text(t.label) },
-                colors = colors,
-            )
+    Column {
+        // A hairline over the tabs on every screen, so the player's buttons and the tabs read as two things.
+        HorizontalDivider(thickness = 1.dp, color = mix(app.outlineVariant, Color.White.copy(alpha = 0.14f)))
+        NavigationBar(containerColor = mix(app.surface, TabStripOnPlayer)) {
+            Tab.entries.forEach { t ->
+                NavigationBarItem(
+                    selected = tab == t,
+                    onClick = { onSelect(t) },
+                    icon = { Icon(t.icon, contentDescription = null) },
+                    label = { Text(t.label) },
+                    colors = colors,
+                )
+            }
         }
     }
 }
+
+/** The tab strip under the player: a step lighter than the player, so it reads as its own strip (Reed chose this, 2026-12-16). */
+private val TabStripOnPlayer = Color(0xFF1B2127)
 
 @Composable
 private fun NowPlayingScreen(

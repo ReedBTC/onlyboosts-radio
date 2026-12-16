@@ -9,7 +9,8 @@ The first release.
   skips a song whose host does not answer.
 - **Radio Settings.** From the menu on the Home tab: start from the past year, past month or all time, or your
   favorites only, and play favorites as often as other songs, twice as often or three times as often.
-- **Now Playing.** The full player keeps the tabs under it; a tab closes the player and opens that tab.
+- **Now Playing.** The full player keeps the tabs under it; a tab closes the player and opens that tab. A thin line
+  sits over the tabs, and under the player they sit on a strip of their own, so they don't read as more player buttons.
 - **Song Info.** From the ⋮ menu on the player, or a tap on the song's name: the song, artist and album, its
   figures and release date, what the artist wrote about it, who a boost pays and in what shares, and links to the
   song's page on OnlyBoosts and the artist's website.
