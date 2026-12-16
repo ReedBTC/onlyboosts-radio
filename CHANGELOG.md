@@ -11,7 +11,8 @@ The first release.
   favorites only, and play favorites as often as other songs, twice as often or three times as often.
 - **Now Playing.** The full player keeps the tabs under it; a tab closes the player and opens that tab.
 - **Recently Played.** The song playing now, marked with moving bars, then the ten before it, each with Favorite
-  and Boost.
+  and Boost. Tap an earlier song to go back to it: it plays again, then the songs that followed it, in the same
+  order, then the shuffle goes on.
 - **Why This Song.** A line under each song says why it is playing: one of your favorites, recommended for you, or
   its place on the chart.
 - **Covers Ready Ahead.** The covers of the next four songs load while one plays, so a skip shows its cover at once.

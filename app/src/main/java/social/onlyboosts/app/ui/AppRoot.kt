@@ -229,6 +229,7 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
                         HistorySheet(
                             accountVm, current = np.toPlayed(), playing = ui.isPlaying, songs = PlayHistory.past(played, np.id),
                             onBoost = { p -> close(); boostVm.open(p.toNowPlaying()) },
+                            onPlay = { p -> close(); vm.playFromHistory(p.id) },
                             onAccount = { close(); nowPlayingOpen = false; tab = Tab.Account },
                             onDismiss = close,
                         )
@@ -925,6 +926,8 @@ private fun HistorySheet(
     playing: Boolean,
     songs: List<Played>,
     onBoost: (Played) -> Unit,
+    /** Back to an earlier song and on from there. */
+    onPlay: (Played) -> Unit,
     onAccount: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -952,17 +955,19 @@ private fun HistorySheet(
                 }
             }
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                current?.let { HistoryRow(vm, it, now = true, playing = playing, onBoost = onBoost) }
-                for (p in songs) HistoryRow(vm, p, now = false, playing = false, onBoost = onBoost)
+                current?.let { HistoryRow(vm, it, now = true, playing = playing, onBoost = onBoost, onPlay = null) }
+                for (p in songs) HistoryRow(vm, p, now = false, playing = false, onBoost = onBoost, onPlay = { onPlay(p) })
             }
         }
     }
 }
 
 @Composable
-private fun HistoryRow(vm: AccountViewModel, p: Played, now: Boolean, playing: Boolean, onBoost: (Played) -> Unit) {
+private fun HistoryRow(vm: AccountViewModel, p: Played, now: Boolean, playing: Boolean, onBoost: (Played) -> Unit, onPlay: (() -> Unit)?) {
     val fav = vm.isFavorite(p.id)
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // A tap on an earlier song plays it again (the buttons keep their own taps); the song playing now does nothing.
+    val tap = if (onPlay != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Play ${p.title} again", onClick = onPlay) else Modifier
+    Row(Modifier.fillMaxWidth().then(tap).padding(vertical = 6.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
             Artwork(p.artUrl, Modifier.matchParentSize())
             if (now) {

@@ -155,6 +155,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Recently Played: back to [id] and on from there (Reed, 2026-12-16). A song that can't play says so. */
+    fun playFromHistory(id: String) {
+        val c = controller ?: return
+        viewModelScope.launch {
+            val args = Bundle().apply { putString(RadioService.EXTRA_SONG_ID, id) }
+            val session = runCatching { c.sendCustomCommand(SessionCommand(RadioService.COMMAND_PLAY_FROM_HISTORY, Bundle.EMPTY), args).await() }.getOrNull()
+            val failure = if (session == null || session.resultCode != SessionResult.RESULT_SUCCESS) "That song can't be played again right now."
+            else session.extras.getString(RadioService.EXTRA_FAILURE)
+            if (failure != null) android.widget.Toast.makeText(getApplication(), failure, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun togglePlay() {
         val c = controller ?: return
         if (c.isPlaying || (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING)) c.pause()

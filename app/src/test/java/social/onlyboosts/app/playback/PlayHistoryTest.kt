@@ -45,4 +45,29 @@ class PlayHistoryTest {
         assertEquals(emptyList<Played>(), PlayHistory.decode("{not json"))
         assertEquals(emptyList<Played>(), PlayHistory.decode(null))
     }
+
+    @Test fun `a tap goes back to the nearest play behind the one playing, never ahead`() {
+        // A favorite plays twice in this playlist: once behind the song playing (index 1) and once still to come (5).
+        val ids = listOf("a", "fav", "b", "c", "now", "fav", "d")
+        assertEquals(1, PlayHistory.indexBehind(ids, 4, "fav"))
+        assertEquals(3, PlayHistory.indexBehind(ids, 4, "c"))
+        assertEquals(null, PlayHistory.indexBehind(ids, 4, "d"))
+        assertEquals(null, PlayHistory.indexBehind(ids, 4, "now"))
+        assertEquals(null, PlayHistory.indexBehind(ids, 0, "a"))
+        assertEquals(null, PlayHistory.indexBehind(emptyList(), 3, "a"))
+    }
+
+    @Test fun `after a restart a tap replays that song and the ones after it, oldest first`() {
+        var list = emptyList<Played>()
+        for (n in 1..5) list = PlayHistory.add(list, song(n))   // newest first: 5, 4, 3, 2, 1
+        assertEquals(listOf(3, 4, 5).map { song(it) }, PlayHistory.replayFrom(list, song(3).id))
+        assertEquals(listOf(song(5)), PlayHistory.replayFrom(list, song(5).id))
+        assertEquals(null, PlayHistory.replayFrom(list, "album\nnever"))
+    }
+
+    @Test fun `songs recorded before the audio address was kept still read`() {
+        val old = """[{"id":"album\nitem1","title":"Song 1","artist":"Artist","album":"Album"}]"""
+        assertEquals(listOf(song(1)), PlayHistory.decode(old))
+        assertEquals(null, PlayHistory.decode(old).single().audioUrl)
+    }
 }

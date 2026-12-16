@@ -22,6 +22,11 @@ data class Played(
     val boosts: Int? = null,
     val boosters: Int? = null,
     val rank: Int? = null,
+    /**
+     * The song's own audio address (never the debug stand-in), so a tap in Recently Played can play it again after
+     * the app restarts. Null for songs recorded before 2026-12-16.
+     */
+    val audioUrl: String? = null,
 )
 
 /**
@@ -63,6 +68,20 @@ object PlayHistory {
     /** What the player screen lists: up to [SHOWN] songs, newest first, without the one playing now. */
     fun past(list: List<Played>, currentId: String?): List<Played> =
         list.filter { it.id != currentId }.take(SHOWN)
+
+    /**
+     * Where a tap in Recently Played goes back to in the player's own playlist: the nearest play of [id] behind
+     * [current], searching backwards so a song that plays twice a pass is found behind, never ahead. Null when the
+     * playlist no longer holds it.
+     */
+    fun indexBehind(playlistIds: List<String>, current: Int, id: String): Int? =
+        (minOf(current, playlistIds.size) - 1 downTo 0).firstOrNull { playlistIds[it] == id }
+
+    /** The song [id] and every song recorded after it, oldest first, ending with the newest; null when it isn't here. */
+    fun replayFrom(list: List<Played>, id: String): List<Played>? {
+        val k = list.indexOfFirst { it.id == id }
+        return if (k < 0) null else list.subList(0, k + 1).asReversed()
+    }
 
     fun decode(text: String?): List<Played> =
         if (text == null) emptyList()
