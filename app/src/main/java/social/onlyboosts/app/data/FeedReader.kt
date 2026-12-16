@@ -104,6 +104,64 @@ class FeedReader(context: Context) {
         return Feed(guid, title, author, image, medium, items)
     }
 
+    /**
+     * What Song Info shows from the feed: the song's description (else the album's), its release date and the
+     * feed's website. Read fresh when the sheet opens and never stored with the song lists. All plain text.
+     */
+    data class Details(val description: String?, val aboutAlbum: Boolean, val released: java.time.LocalDate?, val website: String?)
+
+    suspend fun details(feedUrl: String, itemGuid: String): Details? = withContext(Dispatchers.IO) {
+        if (!feedUrl.startsWith("https://") && !feedUrl.startsWith("http://")) return@withContext null
+        val conn = URL(feedUrl).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 20_000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", ChartRepository.USER_AGENT)
+            if (conn.responseCode != 200) return@withContext null
+            conn.inputStream.use { parseDetails(LimitedStream(it, MAX_BYTES), itemGuid) }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun parseDetails(input: InputStream, itemGuid: String): Details {
+        val p = Xml.newPullParser()
+        p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        p.setInput(input, null)
+        var channelText: String? = null; var website: String? = null
+        var inItem = false; var inImage = false
+        var guid: String? = null; var text: String? = null; var summary: String? = null; var date: String? = null
+        fun textOf(): String? = try { p.nextText() } catch (e: Exception) { null }
+        while (p.next() != XmlPullParser.END_DOCUMENT) {
+            when (p.eventType) {
+                XmlPullParser.START_TAG -> when (p.name) {
+                    "item" -> { inItem = true; guid = null; text = null; summary = null; date = null }
+                    "image" -> if (!inItem) inImage = true
+                    "guid" -> if (inItem) guid = textOf()?.trim()
+                    // The fullest text wins: content:encoded, then description, then itunes:summary.
+                    "content:encoded" -> textOf()?.takeIf { it.isNotBlank() }?.let { if (inItem) text = it else if (channelText == null) channelText = it }
+                    "description" -> textOf()?.takeIf { it.isNotBlank() }?.let { if (inItem) { if (text == null) text = it } else if (!inImage && channelText == null) channelText = it }
+                    "itunes:summary" -> textOf()?.takeIf { it.isNotBlank() }?.let { if (inItem) summary = it else if (channelText == null) channelText = it }
+                    "pubDate" -> if (inItem) date = textOf()?.trim()
+                    "link" -> if (!inItem && !inImage && website == null) textOf()?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { website = it }
+                }
+                XmlPullParser.END_TAG -> when (p.name) {
+                    "image" -> inImage = false
+                    "item" -> {
+                        inItem = false
+                        if (guid == itemGuid) {
+                            val own = plainText(text ?: summary)
+                            val album = plainText(channelText)
+                            return Details(own ?: album, own == null && album != null, releaseDate(date), website)
+                        }
+                    }
+                }
+            }
+        }
+        return Details(plainText(channelText), channelText != null, null, website)
+    }
+
     /** Stops a runaway feed from filling the phone's memory. */
     private class LimitedStream(private val inner: InputStream, private var left: Long) : InputStream() {
         override fun read(): Int = if (left <= 0) -1 else inner.read().also { if (it >= 0) left-- }
@@ -116,6 +174,22 @@ class FeedReader(context: Context) {
     }
 
     companion object {
+        /** Feed text as plain text: markup and entities resolved, never rendered as HTML. Capped for the sheet. */
+        fun plainText(raw: String?): String? {
+            if (raw.isNullOrBlank()) return null
+            val text = if (Regex("<[a-zA-Z/!][^>]*>").containsMatchIn(raw) || raw.contains('&')) {
+                androidx.core.text.HtmlCompat.fromHtml(raw, androidx.core.text.HtmlCompat.FROM_HTML_MODE_COMPACT).toString()
+            } else raw
+            return text.replace('\u00a0', ' ').replace(Regex("[ \t]+\n"), "\n").replace(Regex("\n{3,}"), "\n\n").trim()
+                .take(6000).ifEmpty { null }
+        }
+
+        /** An RSS pubDate (RFC 822), or null when the feed wrote something else. */
+        fun releaseDate(raw: String?): java.time.LocalDate? = try {
+            if (raw.isNullOrBlank()) null
+            else java.time.ZonedDateTime.parse(raw.trim(), java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toLocalDate()
+        } catch (e: Exception) { null }
+
         const val MAX_AGE_MS = 24 * 60 * 60 * 1000L
         const val MAX_BYTES = 10L * 1024 * 1024
     }

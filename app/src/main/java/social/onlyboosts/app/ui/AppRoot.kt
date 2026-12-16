@@ -32,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Info
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -151,7 +152,10 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 
 @OptIn(UnstableApi::class)
 @Composable
-fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = viewModel(), boostVm: BoostViewModel = viewModel()) {
+fun AppRoot(
+    vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = viewModel(), boostVm: BoostViewModel = viewModel(),
+    infoVm: SongInfoViewModel = viewModel(),
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
@@ -234,6 +238,8 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
                             onDismiss = close,
                         )
                     },
+                    onSongInfo = { infoVm.open(np) },
+                    info = { SongInfoSheet(infoVm, onDismiss = infoVm::close) },
                     onClose = { nowPlayingOpen = false },
                     onAccount = { nowPlayingOpen = false; tab = Tab.Account },
                     onToggle = vm::togglePlay,
@@ -250,6 +256,7 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
       )
     }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
+    LaunchedEffect(nowPlayingOpen) { if (!nowPlayingOpen) infoVm.close() }
 
     val acct by accountVm.account.collectAsStateWithLifecycle()
     val profile by accountVm.profile.collectAsStateWithLifecycle()
@@ -569,6 +576,10 @@ private fun NowPlayingScreen(
     actions: @Composable () -> Unit,
     /** The Recently Played sheet; it calls its argument to close. */
     history: @Composable (close: () -> Unit) -> Unit,
+    /** Opens Song Info for this song (the ⋮ menu, or a tap on its name). */
+    onSongInfo: () -> Unit,
+    /** The Song Info sheet, shown while it is open. */
+    info: @Composable () -> Unit,
     onClose: () -> Unit,
     onAccount: () -> Unit,
     onToggle: () -> Unit,
@@ -616,15 +627,29 @@ private fun NowPlayingScreen(
             Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) {
+            Box(Modifier.fillMaxWidth()) {
+                IconButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterStart)) {
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
                 }
-                Spacer(Modifier.weight(1f))
-                Text("OnlyBoosts Radio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { historyOpen = true }) {
-                    Icon(Icons.Outlined.History, contentDescription = "Recently Played")
+                Text("OnlyBoosts Radio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
+                Row(Modifier.align(Alignment.CenterEnd)) {
+                    IconButton(onClick = { historyOpen = true }) {
+                        Icon(Icons.Outlined.History, contentDescription = "Recently Played")
+                    }
+                    // A place for more later; Song Info for now (Reed, 2026-12-16).
+                    Box {
+                        var menu by remember { mutableStateOf(false) }
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Song Info") },
+                                leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                                onClick = { menu = false; onSongInfo() },
+                            )
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -636,9 +661,15 @@ private fun NowPlayingScreen(
                 )
             }
             Spacer(Modifier.height(16.dp))
-            Text(np.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(4.dp))
-            Text(np.artist, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // A tap on the song's name opens Song Info, as the ⋮ menu does.
+            Column(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Song Info", onClick = onSongInfo).padding(horizontal = 8.dp, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(np.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
+                Text(np.artist, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             if (np.album.isNotBlank() && np.album != np.title) {
                 Text(np.album, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -699,6 +730,7 @@ private fun NowPlayingScreen(
             Spacer(Modifier.height(16.dp))
         }
         if (historyOpen) history { historyOpen = false }
+        info()
     }
     }
 }
@@ -756,7 +788,7 @@ private fun PlayPauseButton(ui: PlayerUi, onToggle: () -> Unit, size: Int) {
 }
 
 @Composable
-private fun Artwork(url: String?, modifier: Modifier) {
+internal fun Artwork(url: String?, modifier: Modifier) {
     Box(modifier.background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
         Image(painterResource(R.drawable.ic_mark), contentDescription = null, modifier = Modifier.fillMaxSize(0.4f))
         if (url != null) {
@@ -766,7 +798,7 @@ private fun Artwork(url: String?, modifier: Modifier) {
 }
 
 /** The three figures, always in this order: sats, boosts, boosters. */
-private fun figuresLine(np: NowPlaying): String? {
+internal fun figuresLine(np: NowPlaying): String? {
     val sats = np.sats ?: return null
     fun n(v: Long, one: String, many: String) = "%,d %s".format(v, if (v == 1L) one else many)
     return listOf(

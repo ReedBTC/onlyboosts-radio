@@ -10,6 +10,9 @@ The first release.
 - **Radio Settings.** From the menu on the Home tab: start from the past year, past month or all time, or your
   favorites only, and play favorites as often as other songs, twice as often or three times as often.
 - **Now Playing.** The full player keeps the tabs under it; a tab closes the player and opens that tab.
+- **Song Info.** From the ⋮ menu on the player, or a tap on the song's name: the song, artist and album, its
+  figures and release date, what the artist wrote about it, who a boost pays and in what shares, and links to the
+  song's page on OnlyBoosts and the artist's website.
 - **Recently Played.** The song playing now, marked with moving bars, then the ten before it, each with Favorite
   and Boost. Tap an earlier song to go back to it: it plays again, then the songs that followed it, in the same
   order, then the shuffle goes on.
