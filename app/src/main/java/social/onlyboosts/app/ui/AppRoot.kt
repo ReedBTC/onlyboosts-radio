@@ -48,6 +48,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.darkColorScheme
@@ -64,7 +70,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.filled.Favorite
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
@@ -153,23 +158,16 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
 
     FavoriteCards(accountVm)
     LaunchedEffect(accountVm, vm) { accountVm.onListsChanged = { skip -> vm.listsChanged(skip) } }
-    Box(Modifier.fillMaxSize()) {
+    // The tabs stay on screen under the full player, and a tab closes it (Reed, 2026-12-15). Everything above the
+    // tabs, the player included, lives in the clipped box, so the player slides in and out behind them.
+    Column(Modifier.fillMaxSize()) {
+      Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
         Scaffold(
+            // The tab bar below takes the system navigation bar's inset; this part only needs the top.
+            contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             bottomBar = {
-                Column {
-                    ui.nowPlaying?.let { np ->
-                        MiniPlayer(np, ui, onOpen = { nowPlayingOpen = true }, onToggle = vm::togglePlay, onSkip = vm::skip)
-                    }
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                        Tab.entries.forEach { t ->
-                            NavigationBarItem(
-                                selected = tab == t,
-                                onClick = { tab = t },
-                                icon = { Icon(t.icon, contentDescription = null) },
-                                label = { Text(t.label) },
-                            )
-                        }
-                    }
+                ui.nowPlaying?.let { np ->
+                    MiniPlayer(np, ui, onOpen = { nowPlayingOpen = true }, onToggle = vm::togglePlay, onSkip = vm::skip)
                 }
             },
         ) { padding ->
@@ -213,7 +211,8 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
             }
         }
 
-        AnimatedVisibility(
+        // Qualified: inside the Column, the bare name would pick ColumnScope's version.
+        androidx.compose.animation.AnimatedVisibility(
             visible = nowPlayingOpen && ui.nowPlaying != null,
             enter = slideInVertically { it },
             exit = slideOutVertically { it },
@@ -243,6 +242,11 @@ fun AppRoot(vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = vie
                 )
             }
         }
+      }
+      TabBar(
+          tab, playerOpen = nowPlayingOpen && ui.nowPlaying != null,
+          onSelect = { t -> tab = t; nowPlayingOpen = false },
+      )
     }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
 
@@ -524,6 +528,33 @@ private fun MiniPlayer(np: NowPlaying, ui: PlayerUi, onOpen: () -> Unit, onToggl
             IconButton(onClick = onSkip) { Icon(Icons.Filled.SkipNext, contentDescription = "Skip") }
         }
       }
+    }
+}
+
+/** The four tabs. Dark like the player while it is open, so the two read as one screen. */
+@Composable
+private fun TabBar(tab: Tab, playerOpen: Boolean, onSelect: (Tab) -> Unit) {
+    val dark by animateFloatAsState(if (playerOpen) 1f else 0f, tween(300), label = "tabBar")
+    val app = MaterialTheme.colorScheme
+    val np = NowPlayingColors
+    fun mix(a: Color, b: Color) = lerp(a, b, dark)
+    val colors = NavigationBarItemDefaults.colors(
+        selectedIconColor = mix(app.onSecondaryContainer, np.onSurface),
+        selectedTextColor = mix(app.onSurface, np.onSurface),
+        indicatorColor = mix(app.secondaryContainer, np.surfaceVariant),
+        unselectedIconColor = mix(app.onSurfaceVariant, np.onSurfaceVariant),
+        unselectedTextColor = mix(app.onSurfaceVariant, np.onSurfaceVariant),
+    )
+    NavigationBar(containerColor = mix(app.surface, NowPlayingBase)) {
+        Tab.entries.forEach { t ->
+            NavigationBarItem(
+                selected = tab == t,
+                onClick = { onSelect(t) },
+                icon = { Icon(t.icon, contentDescription = null) },
+                label = { Text(t.label) },
+                colors = colors,
+            )
+        }
     }
 }
 

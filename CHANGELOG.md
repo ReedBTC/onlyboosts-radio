@@ -9,6 +9,7 @@ The first release.
   skips a song whose host does not answer.
 - **Radio Settings.** From the menu on the Home tab: start from the past year, past month or all time, or your
   favorites only, and play favorites as often as other songs, twice as often or three times as often.
+- **Now Playing.** The full player keeps the tabs under it; a tab closes the player and opens that tab.
 - **Recently Played.** The song playing now, marked with moving bars, then the ten before it, each with Favorite
   and Boost.
 - **Why This Song.** A line under each song says why it is playing: one of your favorites, recommended for you, or
