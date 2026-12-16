@@ -98,6 +98,12 @@ for (const c of [
   { paidSats: 333, legsPaid: 3, legsTotal: 3, message: '', showTitle: 'signal', episodeTitle: 'signal', podcastGuid: '0e28f459-2cb7-5a73-8af6-9f594b6c54dd', itemGuid: '2572fc08-f5cd-4eff-8846-5b6f38c71e0d' },
   { paidSats: 420, legsPaid: 1, legsTotal: 1, message: 'hi', showTitle: 'Show', episodeTitle: 'Ep', podcastGuid: 'fg', itemGuid: 'https://bowlafterbowl.com/episodes/episode-469/' },
   { paidSats: 21, legsPaid: 1, legsTotal: 1, message: '', showTitle: 'Album', episodeTitle: '', podcastGuid: 'fg', itemGuid: 'ig' },
+  // A song boosted on its own names its artist (OB-web, 2026-12-16): folded, trimmed, and only with a title and an item guid.
+  { paidSats: 333, legsPaid: 3, legsTotal: 3, message: '', showTitle: 'signal', episodeTitle: 'signal', podcastGuid: '0e28f459-2cb7-5a73-8af6-9f594b6c54dd', itemGuid: '2572fc08-f5cd-4eff-8846-5b6f38c71e0d', artist: 'shy kids' },
+  { paidSats: 100, legsPaid: 1, legsTotal: 2, message: 'yes', showTitle: 'Album', episodeTitle: ' Part\n\tone\u00a0 ', podcastGuid: 'fg', itemGuid: 'ig', artist: '\u2003shy\r\nkids\ufeff' },
+  { paidSats: 100, legsPaid: 1, legsTotal: 1, message: '', showTitle: 'Album', episodeTitle: 'Song', podcastGuid: 'fg', itemGuid: 'ig', artist: ' \n ' },
+  { paidSats: 100, legsPaid: 1, legsTotal: 1, message: '', showTitle: 'Album', episodeTitle: 'Song', podcastGuid: 'fg', itemGuid: '', artist: 'shy kids' },
+  { paidSats: 100, legsPaid: 1, legsTotal: 1, message: '', showTitle: 'Album', episodeTitle: '  ', podcastGuid: 'fg', itemGuid: 'ig', artist: 'shy kids' },
 ]) {
   // The link the site's boost surfaces pass as `bmbUrl`. The app builds only the /episode/ branch: every song
   // it plays has a title, and it never writes a Boost Me Bitch link, so an untitled case gets none.

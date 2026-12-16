@@ -113,7 +113,7 @@ class BoostRulesTest {
             val n = Boostagram.note(
                 sats = a["paidSats"]!!.jsonPrimitive.long, legsPaid = a["legsPaid"]!!.jsonPrimitive.long, legsTotal = a["legsTotal"]!!.jsonPrimitive.long,
                 message = a.s("message"), showTitle = a.s("showTitle"), episodeTitle = a.s("episodeTitle"),
-                podcastGuid = a.s("podcastGuid"), itemGuid = a.s("itemGuid"), gif = gif,
+                podcastGuid = a.s("podcastGuid"), itemGuid = a.s("itemGuid"), artist = a.s("artist"), gif = gif,
                 mentionPubkeys = (a["mentionPubkeys"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: emptyList(),
                 client = "onlyboosts.social", via = "onlyboosts.social",
             )

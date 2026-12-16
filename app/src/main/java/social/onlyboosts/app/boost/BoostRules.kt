@@ -109,6 +109,11 @@ object BoostRules {
     private val JS_TRIM = Regex("^[$JS_SPACE]+|[$JS_SPACE]+$")
     fun jsTrim(s: String) = s.replace(JS_TRIM, "")
 
+    private val JS_SPACE_RUN = Regex("[$JS_SPACE]+")
+
+    /** JavaScript's `s.replace(/\s+/g, ' ').trim()`: every run of whitespace, line breaks included, as one space. */
+    fun foldSpace(s: String) = jsTrim(s.replace(JS_SPACE_RUN, " "))
+
     private val JS_DECIMAL = Regex("^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?$")
     private val JS_RADIX = Regex("^0([xXoObB])([0-9a-fA-F]+)$")
 

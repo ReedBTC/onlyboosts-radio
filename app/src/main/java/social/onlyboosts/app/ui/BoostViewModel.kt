@@ -190,7 +190,7 @@ class BoostViewModel(private val app: Application) : AndroidViewModel(app) {
         val canSign = acct != null && acct.signerPackage != AmberSigner.VIEW_ONLY
         val route = if (usingProfile && (canSign || fakes != null) && !form.privateBoost) NoteRoute.DONOR else NoteRoute.NONE
         val senderName = if (usingProfile) (Boosts.profileName ?: "") else BoostRules.sanitizeSenderName(form.fromName).ifEmpty { Boostagram.DEFAULT_SENDER_NAME }
-        val meta = BoostMeta(showTitle = t.album, episodeTitle = t.title, podcastGuid = t.albumGuid, itemGuid = t.itemGuid, feedUrl = t.feedUrl ?: "")
+        val meta = BoostMeta(showTitle = t.album, episodeTitle = t.title, podcastGuid = t.albumGuid, itemGuid = t.itemGuid, feedUrl = t.feedUrl ?: "", artist = t.artist)
         val journal = BoostJournal(Boosts.journalFile ?: File(app.noBackupFilesDir, BoostJournal.FILE_NAME))
         val session = BoostSession(
             engine = if (fakes != null) BoostEngine(w, Lnurl(fakes.http), social.onlyboosts.app.boost.KeysendLookup(fakes.http)) else BoostEngine(w),

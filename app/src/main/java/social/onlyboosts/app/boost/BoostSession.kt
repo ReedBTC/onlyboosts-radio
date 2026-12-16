@@ -229,7 +229,7 @@ class BoostSession(
     private fun noteFor(sats: Long, legsPaid: Long, legsTotal: Long) = Boostagram.note(
         sats = sats, legsPaid = legsPaid, legsTotal = legsTotal, message = message,
         showTitle = meta.showTitle, episodeTitle = meta.episodeTitle, podcastGuid = meta.podcastGuid, itemGuid = meta.itemGuid,
-        gif = gif,
+        artist = meta.artist, gif = gif,
     )
 
     // ── After the pass: the watch, Check again, Retry, QR ───────────────────────────────────────────────

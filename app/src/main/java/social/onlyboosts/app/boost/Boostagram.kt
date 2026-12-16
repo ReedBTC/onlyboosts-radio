@@ -166,14 +166,14 @@ object Boostagram {
 
     /**
      * The kind 1 boost note for a song (OB-web's shape for a standalone track, 2026-12-12, plus the song page's
-     * link and `r` tag as the site writes them). `sats` is the
+     * link and `r` tag and the 🎵 artist line, as the site writes them). `sats` is the
      * one figure `resolveNoteFigure` returned, in the text and the `amount` tag alike; the splits line rides
      * only a note whose figure is the lesser one (the caller passes equal counts otherwise).
      */
     fun note(
         sats: Long, legsPaid: Long, legsTotal: Long, message: String,
         showTitle: String, episodeTitle: String, podcastGuid: String, itemGuid: String,
-        gif: Gif? = null, mentionPubkeys: List<String> = emptyList(),
+        artist: String = "", gif: Gif? = null, mentionPubkeys: List<String> = emptyList(),
         client: String = CLIENT_NAME, via: String = CLIENT_NAME,
     ): Note {
         val (rest, voiceUrl) = splitVoice(message)
@@ -186,6 +186,11 @@ object Boostagram {
         if (voiceUrl.isNotEmpty()) lines += voiceUrl
         lines += ""
         lines += "🎙️ $showEp"
+        // A song boosted on its own names its artist, as the site's notes do (OB-web, 2026-12-16): the item is the
+        // song and the whole boost paid it. Both names folded to one line; no line without all three parts.
+        val by = BoostRules.foldSpace(artist)
+        val track = BoostRules.foldSpace(episodeTitle)
+        if (by.isNotEmpty() && track.isNotEmpty() && itemGuid.isNotEmpty()) lines += "🎵 $track - $by"
         val link = episodeLink(itemGuid, episodeTitle)
         if (link != null) lines += link
         val tags = mutableListOf(

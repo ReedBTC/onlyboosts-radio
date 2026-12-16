@@ -15357,6 +15357,290 @@
      "21000"
     ]
    ]
+  },
+  {
+   "args": {
+    "paidSats": 333,
+    "legsPaid": 3,
+    "legsTotal": 3,
+    "message": "",
+    "showTitle": "signal",
+    "episodeTitle": "signal",
+    "podcastGuid": "0e28f459-2cb7-5a73-8af6-9f594b6c54dd",
+    "itemGuid": "2572fc08-f5cd-4eff-8846-5b6f38c71e0d",
+    "artist": "shy kids"
+   },
+   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 333 sats 📱 via onlyboosts.social\n\n🎙️ signal • signal\n🎵 signal - shy kids\nhttps://onlyboosts.social/episode/2572fc08-f5cd-4eff-8846-5b6f38c71e0d",
+   "tags": [
+    [
+     "t",
+     "boost"
+    ],
+    [
+     "t",
+     "podcast"
+    ],
+    [
+     "t",
+     "boostagram"
+    ],
+    [
+     "t",
+     "value4value"
+    ],
+    [
+     "client",
+     "onlyboosts.social"
+    ],
+    [
+     "r",
+     "https://onlyboosts.social/episode/2572fc08-f5cd-4eff-8846-5b6f38c71e0d"
+    ],
+    [
+     "i",
+     "podcast:guid:0e28f459-2cb7-5a73-8af6-9f594b6c54dd"
+    ],
+    [
+     "k",
+     "podcast:guid"
+    ],
+    [
+     "i",
+     "podcast:item:guid:2572fc08-f5cd-4eff-8846-5b6f38c71e0d"
+    ],
+    [
+     "k",
+     "podcast:item:guid"
+    ],
+    [
+     "amount",
+     "333000"
+    ]
+   ]
+  },
+  {
+   "args": {
+    "paidSats": 100,
+    "legsPaid": 1,
+    "legsTotal": 2,
+    "message": "yes",
+    "showTitle": "Album",
+    "episodeTitle": " Part\n\tone  ",
+    "podcastGuid": "fg",
+    "itemGuid": "ig",
+    "artist": " shy\r\nkids﻿"
+   },
+   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 100 sats 📱 via onlyboosts.social\n⚠️ 1 of 2 splits paid\n💬 \"yes\"\n\n🎙️ Album •  Part\n\tone  \n🎵 Part one - shy kids\nhttps://onlyboosts.social/episode/ig",
+   "tags": [
+    [
+     "t",
+     "boost"
+    ],
+    [
+     "t",
+     "podcast"
+    ],
+    [
+     "t",
+     "boostagram"
+    ],
+    [
+     "t",
+     "value4value"
+    ],
+    [
+     "client",
+     "onlyboosts.social"
+    ],
+    [
+     "r",
+     "https://onlyboosts.social/episode/ig"
+    ],
+    [
+     "i",
+     "podcast:guid:fg"
+    ],
+    [
+     "k",
+     "podcast:guid"
+    ],
+    [
+     "i",
+     "podcast:item:guid:ig"
+    ],
+    [
+     "k",
+     "podcast:item:guid"
+    ],
+    [
+     "amount",
+     "100000"
+    ]
+   ]
+  },
+  {
+   "args": {
+    "paidSats": 100,
+    "legsPaid": 1,
+    "legsTotal": 1,
+    "message": "",
+    "showTitle": "Album",
+    "episodeTitle": "Song",
+    "podcastGuid": "fg",
+    "itemGuid": "ig",
+    "artist": " \n "
+   },
+   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 100 sats 📱 via onlyboosts.social\n\n🎙️ Album • Song\nhttps://onlyboosts.social/episode/ig",
+   "tags": [
+    [
+     "t",
+     "boost"
+    ],
+    [
+     "t",
+     "podcast"
+    ],
+    [
+     "t",
+     "boostagram"
+    ],
+    [
+     "t",
+     "value4value"
+    ],
+    [
+     "client",
+     "onlyboosts.social"
+    ],
+    [
+     "r",
+     "https://onlyboosts.social/episode/ig"
+    ],
+    [
+     "i",
+     "podcast:guid:fg"
+    ],
+    [
+     "k",
+     "podcast:guid"
+    ],
+    [
+     "i",
+     "podcast:item:guid:ig"
+    ],
+    [
+     "k",
+     "podcast:item:guid"
+    ],
+    [
+     "amount",
+     "100000"
+    ]
+   ]
+  },
+  {
+   "args": {
+    "paidSats": 100,
+    "legsPaid": 1,
+    "legsTotal": 1,
+    "message": "",
+    "showTitle": "Album",
+    "episodeTitle": "Song",
+    "podcastGuid": "fg",
+    "itemGuid": "",
+    "artist": "shy kids"
+   },
+   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 100 sats 📱 via onlyboosts.social\n\n🎙️ Album • Song",
+   "tags": [
+    [
+     "t",
+     "boost"
+    ],
+    [
+     "t",
+     "podcast"
+    ],
+    [
+     "t",
+     "boostagram"
+    ],
+    [
+     "t",
+     "value4value"
+    ],
+    [
+     "client",
+     "onlyboosts.social"
+    ],
+    [
+     "i",
+     "podcast:guid:fg"
+    ],
+    [
+     "k",
+     "podcast:guid"
+    ],
+    [
+     "amount",
+     "100000"
+    ]
+   ]
+  },
+  {
+   "args": {
+    "paidSats": 100,
+    "legsPaid": 1,
+    "legsTotal": 1,
+    "message": "",
+    "showTitle": "Album",
+    "episodeTitle": "  ",
+    "podcastGuid": "fg",
+    "itemGuid": "ig",
+    "artist": "shy kids"
+   },
+   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 100 sats 📱 via onlyboosts.social\n\n🎙️ Album •   ",
+   "tags": [
+    [
+     "t",
+     "boost"
+    ],
+    [
+     "t",
+     "podcast"
+    ],
+    [
+     "t",
+     "boostagram"
+    ],
+    [
+     "t",
+     "value4value"
+    ],
+    [
+     "client",
+     "onlyboosts.social"
+    ],
+    [
+     "i",
+     "podcast:guid:fg"
+    ],
+    [
+     "k",
+     "podcast:guid"
+    ],
+    [
+     "i",
+     "podcast:item:guid:ig"
+    ],
+    [
+     "k",
+     "podcast:item:guid"
+    ],
+    [
+     "amount",
+     "100000"
+    ]
+   ]
   }
  ],
  "episodeLink": [

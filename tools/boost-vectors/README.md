@@ -8,7 +8,7 @@
 The files under `login-widget/` and `assets/` are copies of `~/onlyboosts-web` main, taken read-only with
 `git show`. `eb-pure.js`, `bg-pure.js` and `ks-pure.js` are the pure functions of `externalBoost.js`,
 `boostagram.js` and `keysendLookup.js` with their browser imports removed; the function bodies are unchanged.
-`boost-amounts.js` comes from the `boost-amounts` branch, which had not merged when these were taken. `value-block.js` (who a boost pays, `fromApiValue`) is a whole copy of `assets/js/value-block.js`.
+`externalBoostagram.js` comes from `instant-boosts` (9a2e3102, the artist line) until that merges. `episode-link.js` is a whole copy of `assets/js/episode-link.js`. `boost-amounts.js` comes from the `boost-amounts` branch, which had not merged when these were taken. `value-block.js` (who a boost pays, `fromApiValue`) is a whole copy of `assets/js/value-block.js`.
 
 ## Regenerating
 
