@@ -205,6 +205,23 @@ non-song never appears. Kept on the phone only, across restarts. Built and on ma
   favorites (logged out, or none yet) plays the past year's chart. The rank line on Now Playing names the period
   the song's rank is for.
 
+## Later: Radio Stations (Reed, 2026-12-16)
+
+Not to be built yet; recorded so the pieces built before it point the same way.
+
+- **Home becomes a page of radio stations.** Today's radio is the default station and always stays at the top.
+  Under it, a blank card the same size invites the listener to create a new one (the wording is still open).
+- **Creating a station** opens a screen for its sources and settings. One station might play only favorites;
+  another might leave favorites out entirely. Today's Radio Settings sheet is the seed of that screen.
+- **Sources are the larger open item.** Today the only source is the top 100 over a chosen period, plus favorites.
+  Reed wants many more:
+  - playlists, built on the website first;
+  - artists;
+  - what OnlyBoosts recommends for the listener (albums, songs);
+  - others to come.
+- Each new source needs data from the site, so each goes to OB-web as a need (what, how fresh, how often it is
+  fetched) before it is built, under the D1 budget rules.
+
 ## Test Drops On Reed's Phone
 
 - `scripts/drop.sh` builds the release APK of the version in `app/build.gradle.kts`, runs the tests and lint, checks
