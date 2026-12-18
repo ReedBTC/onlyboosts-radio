@@ -234,6 +234,23 @@ Added 2026-12-18 (Reed):
   things with either.
 - Playlists come to the website first; the app takes them up after.
 
+## Search, Favorites and the Queue (Reed, 2026-12-18)
+
+- **Search is music only and lives in the app only.** The website's own search stays exactly as it is; OB-web added
+  opt-in `medium=music` forms of `/api/v1/search` for the app (songs, D1 albums, Podcast Index albums), and existing
+  calls answer byte-for-byte as before. Built on main; it ships once OB-web's change is on production (Reed's go in
+  OB-web's tab, then the Coordinator's check).
+- **Favorites play.** A tap on a favorite song plays it now, then the radio or Shuffle Favorites carries on. A
+  favorite album opens like a drawer to its songs; its ⋮ menu has Play Album.
+- **The queue.** Reed's idea: the radio queues songs and the listener can cut into that queue (an album, a song from
+  search), with the app keeping track. What exists is "play this now, then the radio resumes". A visible Up Next
+  list, with Play Next and Add to Queue, is the step beyond; not built.
+- **Albums versus songs is open**, for Reed, OB-web, OB-back and OB-app to settle together. About four in five
+  boosted music feeds hold a single boosted song (OB-back and OB-web, 2026-12-18), and Reed doesn't want albums
+  overemphasized. Search's folding of singles out of its Albums list is provisional until that is decided, and the
+  site and app should follow one rule.
+- **Release pace** (Reed accepted): small fixes he asks for ship right away; features ship together.
+
 ## Test Drops On Reed's Phone
 
 - `scripts/drop.sh` builds the release APK of the version in `app/build.gradle.kts`, runs the tests and lint, checks
