@@ -22,6 +22,7 @@ import social.onlyboosts.app.radio.RadioSettings
 import social.onlyboosts.app.wallet.WalletConnection
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -320,7 +321,13 @@ private fun ChoiceDialog(title: String, note: String, options: List<String>, sel
 }
 
 @Composable
-fun FavoritesScreen(vm: AccountViewModel, onPlay: () -> Unit, onGoToAccount: () -> Unit) {
+fun FavoritesScreen(
+    vm: AccountViewModel, onPlay: () -> Unit, onGoToAccount: () -> Unit,
+    /** The song playing now, marked in the list. */
+    playingId: String?, isPlaying: Boolean,
+    /** A tap on a favorite song plays it (Reed, 2026-12-18). */
+    onPlaySong: (String) -> Unit,
+) {
     val state by vm.favorites.collectAsStateWithLifecycle()
     val decrypt = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) vm.onDecryptResult(r.data)
@@ -354,6 +361,9 @@ fun FavoritesScreen(vm: AccountViewModel, onPlay: () -> Unit, onGoToAccount: () 
                 onDownloads = vm::setDownloads,
                 onMobileData = vm::setDownloadsOnMobileData,
                 onShuffle = onPlay,
+                playingId = playingId,
+                isPlaying = isPlaying,
+                onPlaySong = onPlaySong,
                 onRefresh = { vm.refreshFavorites() },
                 onUnlock = { s.snapshot.lockedCiphertext?.let { ct -> vm.decryptIntent(ct)?.let { decrypt.launch(it) } } },
             )
@@ -369,9 +379,13 @@ private fun FavoritesList(
     onDownloads: (Boolean) -> Unit,
     onMobileData: (Boolean) -> Unit,
     onShuffle: () -> Unit,
+    playingId: String?,
+    isPlaying: Boolean,
+    onPlaySong: (String) -> Unit,
     onRefresh: () -> Unit,
     onUnlock: () -> Unit,
 ) {
+    val playableIds = remember(snap) { snap.playable.mapTo(HashSet()) { it.id } }
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -404,7 +418,14 @@ private fun FavoritesList(
                 Note("You haven't favorited anything yet. Favorites you add on OnlyBoosts or another app that shares them will show up here.")
             }
         }
-        section("Songs", snap.songs) { it.key.replace('|', '\n') in downloaded }
+        section(
+            "Songs", snap.songs,
+            isDownloaded = { it.key.replace('|', '\n') in downloaded },
+            playing = { it.key.replace('|', '\n') == playingId },
+            isPlaying = isPlaying,
+            // Songs whose audio the app found; a song it couldn't find stays as it is.
+            onTap = { row -> row.key.replace('|', '\n').takeIf { it in playableIds }?.let { id -> { onPlaySong(id) } } },
+        )
         section("Albums", snap.albums)
         section("Artists", snap.artists)
         if (snap.otherCount > 0) {
@@ -421,6 +442,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     rows: List<FavoritesRepository.Row>,
     /** Rows on this phone get the downloaded mark. */
     isDownloaded: (FavoritesRepository.Row) -> Boolean = { false },
+    /** The row playing now gets the moving bars, as in Recently Played. */
+    playing: (FavoritesRepository.Row) -> Boolean = { false },
+    isPlaying: Boolean = false,
+    /** What a tap on the row does, if anything. */
+    onTap: (FavoritesRepository.Row) -> (() -> Unit)? = { null },
 ) {
     if (rows.isEmpty()) return
     item {
@@ -429,13 +455,22 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
         Spacer(Modifier.height(4.dp))
     }
     items(rows, key = { title + it.key }) { row ->
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        val now = playing(row)
+        val tap = onTap(row)?.let { go -> Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Play ${row.title}", onClick = go) } ?: Modifier
+        Row(Modifier.fillMaxWidth().then(tap).padding(vertical = 6.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.secondaryContainer)) {
                 row.image?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                if (now) {
+                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
+                    PlayingBars(isPlaying, Color.White, Modifier.align(Alignment.Center).size(20.dp))
+                }
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
                 row.subtitle?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)

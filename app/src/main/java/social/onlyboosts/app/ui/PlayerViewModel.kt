@@ -167,6 +167,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** A favorite song, tapped: it plays now, then the radio or the shuffle carries on. */
+    fun playSong(id: String) {
+        val c = controller ?: return
+        viewModelScope.launch {
+            val args = Bundle().apply { putString(RadioService.EXTRA_SONG_ID, id) }
+            val session = runCatching { c.sendCustomCommand(SessionCommand(RadioService.COMMAND_PLAY_SONG, Bundle.EMPTY), args).await() }.getOrNull()
+            val failure = if (session == null || session.resultCode != SessionResult.RESULT_SUCCESS) "That song can't be played right now."
+            else session.extras.getString(RadioService.EXTRA_FAILURE)
+            if (failure != null) android.widget.Toast.makeText(getApplication(), failure, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun togglePlay() {
         val c = controller ?: return
         if (c.isPlaying || (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING)) c.pause()

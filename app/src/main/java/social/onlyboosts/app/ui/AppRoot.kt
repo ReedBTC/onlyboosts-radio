@@ -199,6 +199,9 @@ fun AppRoot(
                     Tab.Favorites -> FavoritesScreen(
                         accountVm,
                         onPlay = { vm.playFavorites(); nowPlayingOpen = true },
+                        playingId = ui.nowPlaying?.id,
+                        isPlaying = ui.isPlaying,
+                        onPlaySong = vm::playSong,
                         onGoToAccount = { tab = Tab.Account },
                     )
                     Tab.Playlists -> Placeholder(Icons.AutoMirrored.Outlined.PlaylistPlay, "Playlists", "Coming soon.")

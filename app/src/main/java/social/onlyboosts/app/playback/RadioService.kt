@@ -430,6 +430,41 @@ class RadioService : MediaLibraryService() {
         val after = again.drop(1).mapNotNull { songFor(it) }
         player.addMediaItems(current + 1, (listOf(first) + after).map { it.toMediaItem(reasons[it.id]) })
         player.seekTo(current + 1, 0)
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        player.play()
+        return null
+    }
+
+    /**
+     * A song the member picked (a tap in Favorites, Reed 2026-12-18): it plays now, and then whatever was playing
+     * carries on, the radio or Shuffle Favorites. With nothing playing yet, the radio starts with this song.
+     */
+    private suspend fun playSong(id: String): String? {
+        val song = pool.firstOrNull { it.id == id }
+            ?: FavoritesRepository.savedSongs(this).firstOrNull { it.id == id }
+            ?: return CANT_PLAY
+        if (player.currentMediaItem?.mediaId == id) {
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+            player.play()
+            return null
+        }
+        val item = song.toMediaItem(reasons[song.id])
+        if (player.mediaItemCount == 0) {
+            // The radio's first pass, with this song in front (and not again later in the pass).
+            val rest = freshStart(resume = false).first?.mediaItems.orEmpty().filter { it.mediaId != id }
+            player.setMediaItems(listOf(item) + rest, 0, 0)
+            player.prepare()
+            player.play()
+            return null
+        }
+        val current = player.currentMediaItemIndex
+        // A copy still to come goes, so the song isn't heard again a few songs later.
+        for (i in player.mediaItemCount - 1 downTo current + 1) {
+            if (player.getMediaItemAt(i).mediaId == id) player.removeMediaItem(i)
+        }
+        player.addMediaItem(current + 1, item)
+        player.seekTo(current + 1, 0)
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
         player.play()
         return null
     }
@@ -527,6 +562,7 @@ class RadioService : MediaLibraryService() {
                 .add(SessionCommand(COMMAND_LISTS_CHANGED, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_SETTINGS_CHANGED, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_PLAY_FROM_HISTORY, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_PLAY_SONG, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(commands)
@@ -549,6 +585,11 @@ class RadioService : MediaLibraryService() {
             }
             if (customCommand.customAction == COMMAND_PLAY_FROM_HISTORY) {
                 val failure = playFromHistory(args.getString(EXTRA_SONG_ID).orEmpty())
+                return@future if (failure == null) SessionResult(SessionResult.RESULT_SUCCESS)
+                else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
+            }
+            if (customCommand.customAction == COMMAND_PLAY_SONG) {
+                val failure = try { playSong(args.getString(EXTRA_SONG_ID).orEmpty()) } catch (e: Exception) { CANT_PLAY }
                 return@future if (failure == null) SessionResult(SessionResult.RESULT_SUCCESS)
                 else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
             }
@@ -627,6 +668,8 @@ class RadioService : MediaLibraryService() {
         const val COMMAND_SETTINGS_CHANGED = "social.onlyboosts.app.SETTINGS_CHANGED"
         /** Recently Played: back to the song in [EXTRA_SONG_ID] and on from there. */
         const val COMMAND_PLAY_FROM_HISTORY = "social.onlyboosts.app.PLAY_FROM_HISTORY"
+        /** Favorites: play the song in [EXTRA_SONG_ID] now, then carry on. */
+        const val COMMAND_PLAY_SONG = "social.onlyboosts.app.PLAY_SONG"
         const val EXTRA_SONG_ID = "song_id"
         const val EXTRA_AUDIO_URL = "audio_url"
         const val EXTRA_FAILURE = "failure"
@@ -644,6 +687,7 @@ class RadioService : MediaLibraryService() {
         private const val RADIO_ID = "radio"
         private const val KEEP_BEHIND = 20
         private const val CANT_REPLAY = "That song can't be played again right now."
+        private const val CANT_PLAY = "That song can't be played right now."
         private const val TOP_UP_WHEN_REMAINING = 3
         private const val NETWORK_RETRY_START_MS = 5_000L
         private const val NETWORK_RETRY_MAX_MS = 60_000L

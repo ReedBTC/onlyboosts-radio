@@ -222,6 +222,18 @@ Not to be built yet; recorded so the pieces built before it point the same way.
 - Each new source needs data from the site, so each goes to OB-web as a need (what, how fresh, how often it is
   fetched) before it is built, under the D1 budget rules.
 
+Added 2026-12-18 (Reed):
+
+- **OnlyBoosts' data is the app's differentiator.** The site connects listeners, songs and artists through boosts;
+  that is what a recommendation engine is built from, and other value-for-value music apps do not have it. Stations
+  are where the app should put it to work.
+- **A single song can be added to a station** without favoriting it. Example: a Christmas station built from a
+  Christmas playlist plus a few chosen Christmas songs that do not belong in favorites. Search is one way to find
+  the song; "add to a playlist" will sit beside it once playlists exist.
+- **Favorites and Playlists will probably merge** into one tab eventually, since a listener does most of the same
+  things with either.
+- Playlists come to the website first; the app takes them up after.
+
 ## Test Drops On Reed's Phone
 
 - `scripts/drop.sh` builds the release APK of the version in `app/build.gradle.kts`, runs the tests and lint, checks
