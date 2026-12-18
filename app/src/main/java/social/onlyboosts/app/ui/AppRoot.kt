@@ -268,7 +268,7 @@ fun AppRoot(
       }
       TabBar(
           tab, playerOpen = nowPlayingOpen && ui.nowPlaying != null,
-          onSelect = { t -> tab = t; nowPlayingOpen = false },
+          onSelect = { t -> if (t == Tab.Home && tab == Tab.Home) searchOpen = false; tab = t; nowPlayingOpen = false },
       )
     }
     BackHandler(enabled = searchOpen && tab == Tab.Home && !nowPlayingOpen) { searchOpen = false }

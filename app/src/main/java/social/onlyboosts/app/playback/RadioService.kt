@@ -559,19 +559,27 @@ class RadioService : MediaLibraryService() {
         .build()
     }
 
+    /** The app's own screens, in this process: the only controller the app's own commands answer. */
+    private fun isOwnApp(controller: MediaSession.ControllerInfo) = controller.uid == android.os.Process.myUid()
+
     private val sessionCallback = object : MediaLibrarySession.Callback {
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
-            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-                .add(SessionCommand(COMMAND_START_RADIO, Bundle.EMPTY))
-                .add(SessionCommand(COMMAND_START_FAVORITES, Bundle.EMPTY))
-                .add(SessionCommand(COMMAND_LISTS_CHANGED, Bundle.EMPTY))
-                .add(SessionCommand(COMMAND_SETTINGS_CHANGED, Bundle.EMPTY))
-                .add(SessionCommand(COMMAND_PLAY_FROM_HISTORY, Bundle.EMPTY))
-                .add(SessionCommand(COMMAND_PLAY_SONG, Bundle.EMPTY))
-                .build()
+            val builder = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+            // The app's own commands are for the app alone. Play Song carries whole songs, feed address included, and
+            // a boost reads its splits through that address: another app on the phone must never be able to hand the
+            // player a song. Android Auto, Bluetooth and the system's controls keep the standard commands.
+            if (isOwnApp(controller)) {
+                builder.add(SessionCommand(COMMAND_START_RADIO, Bundle.EMPTY))
+                    .add(SessionCommand(COMMAND_START_FAVORITES, Bundle.EMPTY))
+                    .add(SessionCommand(COMMAND_LISTS_CHANGED, Bundle.EMPTY))
+                    .add(SessionCommand(COMMAND_SETTINGS_CHANGED, Bundle.EMPTY))
+                    .add(SessionCommand(COMMAND_PLAY_FROM_HISTORY, Bundle.EMPTY))
+                    .add(SessionCommand(COMMAND_PLAY_SONG, Bundle.EMPTY))
+            }
+            val commands = builder.build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(commands)
                 .build()
@@ -583,6 +591,7 @@ class RadioService : MediaLibraryService() {
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> = scope.future {
+            if (!isOwnApp(controller)) return@future SessionResult(SessionError.ERROR_PERMISSION_DENIED)
             if (customCommand.customAction == COMMAND_LISTS_CHANGED) {
                 listsChanged()
                 return@future SessionResult(SessionResult.RESULT_SUCCESS)
