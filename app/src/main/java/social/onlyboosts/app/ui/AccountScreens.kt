@@ -385,7 +385,6 @@ private fun FavoritesList(
     onRefresh: () -> Unit,
     onUnlock: () -> Unit,
 ) {
-    val playableIds = remember(snap) { snap.playable.mapTo(HashSet()) { it.id } }
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -423,8 +422,8 @@ private fun FavoritesList(
             isDownloaded = { it.key.replace('|', '\n') in downloaded },
             playing = { it.key.replace('|', '\n') == playingId },
             isPlaying = isPlaying,
-            // Songs whose audio the app found; a song it couldn't find stays as it is.
-            onTap = { row -> row.key.replace('|', '\n').takeIf { it in playableIds }?.let { id -> { onPlaySong(id) } } },
+            // Every song answers a tap: one whose audio the app couldn't find says so rather than doing nothing.
+            onTap = { row -> { onPlaySong(row.key.replace('|', '\n')) } },
         )
         section("Albums", snap.albums)
         section("Artists", snap.artists)

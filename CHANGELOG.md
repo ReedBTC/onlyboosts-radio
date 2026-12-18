@@ -15,7 +15,7 @@ The first release.
   figures and release date, what the artist wrote about it, who a boost pays and in what shares, and links to the
   song's page on OnlyBoosts and the artist's website.
 - **Favorites.** Tap a favorite song to play it now; after it, the radio (or Shuffle Favorites) carries on. The song
-  playing is marked in the list.
+  playing is marked in the list. A song whose audio can't be found says so.
 - **Recently Played.** The song playing now, marked with moving bars, then the ten before it, each with Favorite
   and Boost. Tap an earlier song to go back to it: it plays again, then the songs that followed it, in the same
   order, then the shuffle goes on.

@@ -589,7 +589,7 @@ class RadioService : MediaLibraryService() {
                 else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
             }
             if (customCommand.customAction == COMMAND_PLAY_SONG) {
-                val failure = try { playSong(args.getString(EXTRA_SONG_ID).orEmpty()) } catch (e: Exception) { CANT_PLAY }
+                val failure = try { playSong(args.getString(EXTRA_SONG_ID).orEmpty()) } catch (e: Exception) { "Something went wrong playing that song. Try again." }
                 return@future if (failure == null) SessionResult(SessionResult.RESULT_SUCCESS)
                 else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
             }
@@ -687,7 +687,7 @@ class RadioService : MediaLibraryService() {
         private const val RADIO_ID = "radio"
         private const val KEEP_BEHIND = 20
         private const val CANT_REPLAY = "That song can't be played again right now."
-        private const val CANT_PLAY = "That song can't be played right now."
+        private const val CANT_PLAY = "That song can't be played right now: its audio couldn't be found in the artist's feed."
         private const val TOP_UP_WHEN_REMAINING = 3
         private const val NETWORK_RETRY_START_MS = 5_000L
         private const val NETWORK_RETRY_MAX_MS = 60_000L
