@@ -439,9 +439,12 @@ private fun FavoritesList(
             onTap = { row -> { onPlaySong(row.key.replace('|', '\n')) } },
         )
         albumSection(
-            snap.albums, songsOf = { key -> snap.albumSongs[key].orEmpty().mapNotNull { byId[it] } },
+            "Albums (${snap.albums.size})", "Albums", snap.albums,
+            songsOf = { key -> snap.albumSongs[key].orEmpty().mapNotNull { byId[it] } },
             open = openAlbums, onToggle = { key -> openAlbums = if (key in openAlbums) openAlbums - key else openAlbums + key },
-            playingId = playingId, isPlaying = isPlaying, onPlaySong = onPlaySong, onPlaySongs = onPlaySongs,
+            playingId = playingId, isPlaying = isPlaying,
+            onPlaySong = { onPlaySong(it.id) },
+            onPlayAlbum = { key -> snap.albumSongs[key]?.takeIf { it.isNotEmpty() }?.let(onPlaySongs) },
         )
         section("Artists", snap.artists)
         if (snap.otherCount > 0) {
@@ -504,26 +507,30 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
  * Favorite albums (Reed, 2026-12-18): a tap opens the album's songs underneath it, like a drawer, and a tap on one
  * of them plays it. The ⋮ menu plays the whole album in order. Either way the radio carries on afterwards.
  */
-private fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
+internal fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
+    heading: String,
+    /** Keeps the list's keys apart when two album sections share a screen. */
+    keyPrefix: String,
     rows: List<FavoritesRepository.Row>,
-    songsOf: (String) -> List<Song>,
+    /** The album's songs in its feed's order; null while they are still being read. */
+    songsOf: (String) -> List<Song>?,
     open: List<String>,
     onToggle: (String) -> Unit,
     playingId: String?,
     isPlaying: Boolean,
-    onPlaySong: (String) -> Unit,
-    onPlaySongs: (List<String>) -> Unit,
+    onPlaySong: (Song) -> Unit,
+    onPlayAlbum: (String) -> Unit,
 ) {
     if (rows.isEmpty()) return
-    item {
+    item(key = keyPrefix + "Heading") {
         Spacer(Modifier.height(20.dp))
-        Text("Albums (${rows.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
     }
     for (row in rows) {
         val songs = songsOf(row.key)
         val isOpen = row.key in open
-        item(key = "Albums" + row.key) {
+        item(key = keyPrefix + row.key) {
             var menu by remember { mutableStateOf(false) }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
@@ -537,7 +544,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val count = if (songs.isEmpty()) null else if (songs.size == 1) "1 song" else "${songs.size} songs"
+                    val count = if (songs.isNullOrEmpty()) null else if (songs.size == 1) "1 song" else "${songs.size} songs"
                     listOfNotNull(row.subtitle, count).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -553,16 +560,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
                         DropdownMenuItem(
                             text = { Text("Play Album") },
                             leadingIcon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
-                            enabled = songs.isNotEmpty(),
-                            onClick = { menu = false; onPlaySongs(songs.map { it.id }) },
+                            enabled = songs == null || songs.isNotEmpty(),
+                            onClick = { menu = false; onPlayAlbum(row.key) },
                         )
                     }
                 }
             }
         }
         if (isOpen) {
-            if (songs.isEmpty()) {
-                item(key = "AlbumEmpty" + row.key) {
+            if (songs == null) {
+                item(key = keyPrefix + "Loading" + row.key) {
+                    CircularProgressIndicator(Modifier.padding(start = 64.dp, top = 8.dp, bottom = 8.dp).size(20.dp), strokeWidth = 2.dp)
+                }
+            } else if (songs.isEmpty()) {
+                item(key = keyPrefix + "Empty" + row.key) {
                     Text(
                         "This album's songs couldn't be read from its feed just now.",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -570,11 +581,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
                     )
                 }
             }
-            items(songs, key = { "AlbumSong" + row.key + it.id }) { song ->
+            items(songs.orEmpty(), key = { keyPrefix + "Song" + row.key + it.id }) { song ->
                 val now = song.id == playingId
                 Row(
                     Modifier.fillMaxWidth().padding(start = 52.dp).clip(RoundedCornerShape(10.dp))
-                        .clickable(onClickLabel = "Play ${song.title}") { onPlaySong(song.id) }
+                        .clickable(onClickLabel = "Play ${song.title}") { onPlaySong(song) }
                         .padding(vertical = 10.dp, horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

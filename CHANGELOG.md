@@ -7,6 +7,9 @@ The first release.
 - **Radio.** The top 100 songs on OnlyBoosts from the past year, shuffled without repeats, with your favorites
   mixed in. It plays in the background and on the lock screen, works with Bluetooth controls and Android Auto, and
   skips a song whose host does not answer.
+- **Search.** A search bar on Home, above the radio. It finds songs and albums that have been boosted on
+  OnlyBoosts as you type, most boosted first; More Albums From Podcast Index looks further. A tap on a song plays it
+  and the radio carries on after it; a tap on an album opens its songs; each song has Favorite and Boost.
 - **Radio Settings.** From the menu on the Home tab: start from the past year, past month or all time, or your
   favorites only, and play favorites as often as other songs, twice as often or three times as often.
 - **Now Playing.** The full player keeps the tabs under it; a tab closes the player and opens that tab. A thin line

@@ -26,6 +26,8 @@ import social.onlyboosts.app.radio.PickReason
 import social.onlyboosts.app.radio.RadioSettings
 import social.onlyboosts.app.playback.Played
 import social.onlyboosts.app.playback.RadioService
+import social.onlyboosts.app.data.Song
+import kotlinx.serialization.builtins.ListSerializer
 
 data class NowPlaying(
     /** The song's id: album guid, newline, item guid. */
@@ -46,6 +48,9 @@ data class NowPlaying(
 )
 
 fun Played.toNowPlaying() = NowPlaying(id, title, artist, album, artUrl, sats, boosts, boosters, rank, feedUrl)
+
+/** A song found elsewhere (search), for the Boost window. */
+fun Song.toNowPlaying() = NowPlaying(id, title, artist, album, artUrl, sats, boosts, boosters, rank, feedUrl)
 
 fun NowPlaying.toPlayed() = Played(id, title, artist, album, artUrl, feedUrl, sats, boosts, boosters, rank)
 
@@ -171,10 +176,19 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun playSong(id: String) = playSongs(listOf(id))
 
     /** Songs in order (Play Album): they play now, then the radio or the shuffle carries on. */
-    fun playSongs(ids: List<String>) {
+    fun playSongs(ids: List<String>) = send(Bundle().apply { putStringArrayList(RadioService.EXTRA_SONG_IDS, ArrayList(ids)) })
+
+    /** Songs the radio doesn't know (search), handed over whole; they play now, then the radio carries on. */
+    fun playFound(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        send(Bundle().apply { putString(RadioService.EXTRA_SONGS_JSON, foundJson.encodeToString(ListSerializer(Song.serializer()), songs)) })
+    }
+
+    private val foundJson = kotlinx.serialization.json.Json { encodeDefaults = false }
+
+    private fun send(args: Bundle) {
         val c = controller ?: return
         viewModelScope.launch {
-            val args = Bundle().apply { putStringArrayList(RadioService.EXTRA_SONG_IDS, ArrayList(ids)) }
             val session = runCatching { c.sendCustomCommand(SessionCommand(RadioService.COMMAND_PLAY_SONG, Bundle.EMPTY), args).await() }.getOrNull()
             val failure = if (session == null || session.resultCode != SessionResult.RESULT_SUCCESS) "That song can't be played right now."
             else session.extras.getString(RadioService.EXTRA_FAILURE)

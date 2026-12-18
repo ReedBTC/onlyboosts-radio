@@ -45,6 +45,7 @@ import social.onlyboosts.app.R
 import social.onlyboosts.app.data.ArtCache
 import social.onlyboosts.app.data.ChartRepository
 import social.onlyboosts.app.data.ForYouRepository
+import kotlinx.serialization.builtins.ListSerializer
 import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.dontrecommend.ListsCache
 import social.onlyboosts.app.favorites.FavoritesRepository
@@ -440,9 +441,14 @@ class RadioService : MediaLibraryService() {
      * whatever was playing carries on, the radio or Shuffle Favorites. With nothing playing yet, the radio starts
      * with them.
      */
-    private suspend fun playSongs(ids: List<String>): String? {
+    private suspend fun playSongIds(ids: List<String>): String? {
         val saved by lazy { FavoritesRepository.savedSongs(this) }
-        val songs = ids.distinct().mapNotNull { id -> pool.firstOrNull { it.id == id } ?: saved.firstOrNull { it.id == id } }
+        return playSongs(ids.distinct().mapNotNull { id -> pool.firstOrNull { it.id == id } ?: saved.firstOrNull { it.id == id } })
+    }
+
+    /** As above, for songs the app found elsewhere (search): the radio needn't know them. */
+    private suspend fun playSongs(given: List<Song>): String? {
+        val songs = given.distinctBy { it.id }
         if (songs.isEmpty()) return CANT_PLAY
         if (songs.size == 1 && player.currentMediaItem?.mediaId == songs[0].id) {
             if (player.playbackState == Player.STATE_IDLE) player.prepare()
@@ -591,8 +597,13 @@ class RadioService : MediaLibraryService() {
                 else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
             }
             if (customCommand.customAction == COMMAND_PLAY_SONG) {
-                val ids = args.getStringArrayList(EXTRA_SONG_IDS) ?: listOfNotNull(args.getString(EXTRA_SONG_ID))
-                val failure = try { playSongs(ids) } catch (e: Exception) { "Something went wrong playing that. Try again." }
+                val failure = try {
+                    val given = args.getString(EXTRA_SONGS_JSON)?.let { songsJson.decodeFromString(ListSerializer(Song.serializer()), it) }
+                    if (given != null) playSongs(given.filter { it.audioUrl.startsWith("https://") || it.audioUrl.startsWith("http://") })
+                    else playSongIds(args.getStringArrayList(EXTRA_SONG_IDS) ?: listOfNotNull(args.getString(EXTRA_SONG_ID)))
+                } catch (e: Exception) {
+                    "Something went wrong playing that. Try again."
+                }
                 return@future if (failure == null) SessionResult(SessionResult.RESULT_SUCCESS)
                 else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
             }
@@ -675,6 +686,9 @@ class RadioService : MediaLibraryService() {
         const val COMMAND_PLAY_SONG = "social.onlyboosts.app.PLAY_SONG"
         /** With [COMMAND_PLAY_SONG]: several songs, played in this order (Play Album). */
         const val EXTRA_SONG_IDS = "song_ids"
+        /** With [COMMAND_PLAY_SONG]: whole songs as JSON, for songs the radio doesn't know (search). */
+        const val EXTRA_SONGS_JSON = "songs_json"
+        private val songsJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         const val EXTRA_SONG_ID = "song_id"
         const val EXTRA_AUDIO_URL = "audio_url"
         const val EXTRA_FAILURE = "failure"

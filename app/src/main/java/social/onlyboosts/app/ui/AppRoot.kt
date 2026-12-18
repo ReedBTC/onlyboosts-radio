@@ -32,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Info
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
@@ -155,10 +156,12 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 fun AppRoot(
     vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = viewModel(), boostVm: BoostViewModel = viewModel(),
     infoVm: SongInfoViewModel = viewModel(),
+    searchVm: SearchViewModel = viewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
 
     FavoriteCards(accountVm)
     LaunchedEffect(accountVm, vm) { accountVm.onListsChanged = { skip -> vm.listsChanged(skip) } }
@@ -178,7 +181,15 @@ fun AppRoot(
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when (tab) {
                     // Play Radio opens the full player straight away (Reed, 2026-12-12).
-                    Tab.Home -> {
+                    Tab.Home -> if (searchOpen) {
+                        SearchScreen(
+                            searchVm, accountVm, playingId = ui.nowPlaying?.id, isPlaying = ui.isPlaying,
+                            onPlay = vm::playFound,
+                            onBoost = { song -> boostVm.open(song.toNowPlaying()) },
+                            onAccount = { searchOpen = false; tab = Tab.Account },
+                            onClose = { searchOpen = false },
+                        )
+                    } else {
                         val settings by vm.radioSettings.collectAsStateWithLifecycle()
                         val favState by accountVm.favorites.collectAsStateWithLifecycle()
                         val acct by accountVm.account.collectAsStateWithLifecycle()
@@ -194,6 +205,7 @@ fun AppRoot(
                             onPlay = { if (ui.nowPlaying == null || ui.shufflingFavorites) vm.playRadio(); nowPlayingOpen = true },
                             onStart = vm::setRadioStart,
                             onTimes = vm::setFavoriteTimes,
+                            onSearch = { searchOpen = true },
                         )
                     }
                     Tab.Favorites -> FavoritesScreen(
@@ -259,6 +271,7 @@ fun AppRoot(
           onSelect = { t -> tab = t; nowPlayingOpen = false },
       )
     }
+    BackHandler(enabled = searchOpen && tab == Tab.Home && !nowPlayingOpen) { searchOpen = false }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
     LaunchedEffect(nowPlayingOpen) { if (!nowPlayingOpen) infoVm.close() }
 
@@ -287,6 +300,7 @@ private fun HomeScreen(
     onPlay: () -> Unit,
     onStart: (RadioSettings.Start) -> Unit,
     onTimes: (Int) -> Unit,
+    onSearch: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -306,6 +320,19 @@ private fun HomeScreen(
                         onClick = { menu = false; settingsOpen = true },
                     )
                 }
+            }
+        }
+        // Search, under the menu and above the radio (Reed, 2026-12-18). It opens the search screen.
+        Spacer(Modifier.height(12.dp))
+        Surface(
+            onClick = onSearch, shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) {
+            Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                Text("Search songs and artists", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
             }
         }
         Spacer(Modifier.height(16.dp))
