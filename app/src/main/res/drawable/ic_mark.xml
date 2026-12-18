@@ -1,8 +1,9 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <!-- The app's own mark, as on its launcher icon: the OnlyBoosts bubble with a play button in it (Reed's pick,
+         2026-12-14). The site's mark has broadcast waves in the bubble instead; the app never shows that one. -->
     <path android:pathData="M16,2 H48 A14,14 0 0,1 62,16 V48 A14,14 0 0,1 48,62 H16 A14,14 0 0,1 2,48 V16 A14,14 0 0,1 16,2 Z" android:fillColor="#00AFF0" />
     <group>
         <path android:pathData="M20,13 H44 A8,8 0 0,1 52,21 V35 A8,8 0 0,1 44,43 H30.8 L20,51 V43 A8,8 0 0,1 12,35 V21 A8,8 0 0,1 20,13 Z" android:strokeColor="#FFFFFF" android:strokeWidth="3.6" android:strokeLineJoin="round" />
-        <path android:pathData="M21.63,35.17 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0 Z" android:fillColor="#FFFFFF" />
-        <path android:pathData="M25.72,28.83 A6.4,6.4 0 0,1 31.17,34.28 M26.39,24.08 A11.2,11.2 0 0,1 35.92,33.61 M27.06,19.33 A16,16 0 0,1 40.67,32.94" android:strokeColor="#FFFFFF" android:strokeWidth="3.4" android:strokeLineCap="round" />
+        <path android:pathData="M27.5,20.5 L39,28 L27.5,35.5 Z" android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="4.1" android:strokeLineJoin="round" />
     </group>
 </vector>

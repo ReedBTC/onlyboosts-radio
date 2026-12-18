@@ -202,6 +202,7 @@ fun AppRoot(
                         playingId = ui.nowPlaying?.id,
                         isPlaying = ui.isPlaying,
                         onPlaySong = vm::playSong,
+                        onPlaySongs = vm::playSongs,
                         onGoToAccount = { tab = Tab.Account },
                     )
                     Tab.Playlists -> Placeholder(Icons.AutoMirrored.Outlined.PlaylistPlay, "Playlists", "Coming soon.")

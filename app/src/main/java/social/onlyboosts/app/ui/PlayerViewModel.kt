@@ -168,10 +168,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A favorite song, tapped: it plays now, then the radio or the shuffle carries on. */
-    fun playSong(id: String) {
+    fun playSong(id: String) = playSongs(listOf(id))
+
+    /** Songs in order (Play Album): they play now, then the radio or the shuffle carries on. */
+    fun playSongs(ids: List<String>) {
         val c = controller ?: return
         viewModelScope.launch {
-            val args = Bundle().apply { putString(RadioService.EXTRA_SONG_ID, id) }
+            val args = Bundle().apply { putStringArrayList(RadioService.EXTRA_SONG_IDS, ArrayList(ids)) }
             val session = runCatching { c.sendCustomCommand(SessionCommand(RadioService.COMMAND_PLAY_SONG, Bundle.EMPTY), args).await() }.getOrNull()
             val failure = if (session == null || session.resultCode != SessionResult.RESULT_SUCCESS) "That song can't be played right now."
             else session.extras.getString(RadioService.EXTRA_FAILURE)

@@ -1,5 +1,6 @@
 package social.onlyboosts.app.ui
 
+import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.dontrecommend.PrivateListWriter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +16,12 @@ import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.ui.graphics.vector.ImageVector
 import social.onlyboosts.app.boost.BoostRules
@@ -327,6 +334,8 @@ fun FavoritesScreen(
     playingId: String?, isPlaying: Boolean,
     /** A tap on a favorite song plays it (Reed, 2026-12-18). */
     onPlaySong: (String) -> Unit,
+    /** Play Album: its songs in order. */
+    onPlaySongs: (List<String>) -> Unit,
 ) {
     val state by vm.favorites.collectAsStateWithLifecycle()
     val decrypt = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -364,6 +373,7 @@ fun FavoritesScreen(
                 playingId = playingId,
                 isPlaying = isPlaying,
                 onPlaySong = onPlaySong,
+                onPlaySongs = onPlaySongs,
                 onRefresh = { vm.refreshFavorites() },
                 onUnlock = { s.snapshot.lockedCiphertext?.let { ct -> vm.decryptIntent(ct)?.let { decrypt.launch(it) } } },
             )
@@ -382,9 +392,12 @@ private fun FavoritesList(
     playingId: String?,
     isPlaying: Boolean,
     onPlaySong: (String) -> Unit,
+    onPlaySongs: (List<String>) -> Unit,
     onRefresh: () -> Unit,
     onUnlock: () -> Unit,
 ) {
+    val byId = remember(snap) { snap.playable.associateBy { it.id } }
+    var openAlbums by rememberSaveable { mutableStateOf(emptyList<String>()) }
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -425,7 +438,11 @@ private fun FavoritesList(
             // Every song answers a tap: one whose audio the app couldn't find says so rather than doing nothing.
             onTap = { row -> { onPlaySong(row.key.replace('|', '\n')) } },
         )
-        section("Albums", snap.albums)
+        albumSection(
+            snap.albums, songsOf = { key -> snap.albumSongs[key].orEmpty().mapNotNull { byId[it] } },
+            open = openAlbums, onToggle = { key -> openAlbums = if (key in openAlbums) openAlbums - key else openAlbums + key },
+            playingId = playingId, isPlaying = isPlaying, onPlaySong = onPlaySong, onPlaySongs = onPlaySongs,
+        )
         section("Artists", snap.artists)
         if (snap.otherCount > 0) {
             item {
@@ -478,6 +495,98 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
             if (isDownloaded(row)) {
                 Spacer(Modifier.width(8.dp))
                 Icon(Icons.Filled.DownloadDone, contentDescription = "Downloaded", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
+/**
+ * Favorite albums (Reed, 2026-12-18): a tap opens the album's songs underneath it, like a drawer, and a tap on one
+ * of them plays it. The ⋮ menu plays the whole album in order. Either way the radio carries on afterwards.
+ */
+private fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
+    rows: List<FavoritesRepository.Row>,
+    songsOf: (String) -> List<Song>,
+    open: List<String>,
+    onToggle: (String) -> Unit,
+    playingId: String?,
+    isPlaying: Boolean,
+    onPlaySong: (String) -> Unit,
+    onPlaySongs: (List<String>) -> Unit,
+) {
+    if (rows.isEmpty()) return
+    item {
+        Spacer(Modifier.height(20.dp))
+        Text("Albums (${rows.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+    }
+    for (row in rows) {
+        val songs = songsOf(row.key)
+        val isOpen = row.key in open
+        item(key = "Albums" + row.key) {
+            var menu by remember { mutableStateOf(false) }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .clickable(onClickLabel = if (isOpen) "Hide songs" else "Show songs") { onToggle(row.key) }
+                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.secondaryContainer)) {
+                    row.image?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val count = if (songs.isEmpty()) null else if (songs.size == 1) "1 song" else "${songs.size} songs"
+                    listOfNotNull(row.subtitle, count).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Icon(
+                    if (isOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${row.title}") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Play Album") },
+                            leadingIcon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+                            enabled = songs.isNotEmpty(),
+                            onClick = { menu = false; onPlaySongs(songs.map { it.id }) },
+                        )
+                    }
+                }
+            }
+        }
+        if (isOpen) {
+            if (songs.isEmpty()) {
+                item(key = "AlbumEmpty" + row.key) {
+                    Text(
+                        "This album's songs couldn't be read from its feed just now.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 64.dp, top = 4.dp, bottom = 8.dp),
+                    )
+                }
+            }
+            items(songs, key = { "AlbumSong" + row.key + it.id }) { song ->
+                val now = song.id == playingId
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 52.dp).clip(RoundedCornerShape(10.dp))
+                        .clickable(onClickLabel = "Play ${song.title}") { onPlaySong(song.id) }
+                        .padding(vertical = 10.dp, horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (now) {
+                        PlayingBars(isPlaying, MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(
+                        song.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
     }

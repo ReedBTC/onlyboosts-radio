@@ -49,6 +49,8 @@ class FavoritesRepository(private val context: Context) {
         val lockedCiphertext: String?,
         /** Everything playable: favorite songs plus every song of each favorite album. */
         val playable: List<Song>,
+        /** Each favorite album's songs (ids into [playable]), in the order its feed lists them. */
+        val albumSongs: Map<String, List<String>> = emptyMap(),
         /** Every song on the list (either half, any medium), as "feedGuid|itemGuid". */
         val itemKeys: Set<String> = emptySet(),
         /** Every album or show on the list (either half, any medium), straight from the list: no lookup involved. */
@@ -167,6 +169,7 @@ class FavoritesRepository(private val context: Context) {
             opened = opened,
             lockedCiphertext = locked,
             playable = playable,
+            albumSongs = musicFeeds.associate { f -> f.feedGuid to rss[f.feedGuid]?.items.orEmpty().map { i -> "${f.feedGuid}\n${i.guid}" } },
         )
     }
 
