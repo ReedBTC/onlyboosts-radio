@@ -6,7 +6,8 @@
 #                                           file app through this machine's "home" share)
 #   scripts/drop.sh --publish --notes FILE  the same, then tag the commit and attach the APK to a
 #                                           GitHub Release on this private repository, where Obtainium
-#                                           on his phone offers it as an update
+#                                           on his phone offers it as an update, and put it on the
+#                                           invited testers' private page (scripts/tester-upload.sh)
 #
 # The version is whatever app/build.gradle.kts says: bump versionCode and versionName in a commit first.
 # Android installs a drop over the last one, keeping the app's data, only if it carries the same signing
@@ -75,4 +76,6 @@ if $publish; then
     git tag -a "$name" -m "OB Radio $name"
     git push -q origin "refs/tags/$name"
     gh release create "$name" "$copy" --verify-tag --title "OB Radio $name" --notes-file "$notes"
+    # The invited testers' private page on the VPS, which their Obtainium follows (Reed, 2026-12-19).
+    scripts/tester-upload.sh "$copy" "$name" || { echo "The GitHub Release is out, but the tester page was not updated; rerun scripts/tester-upload.sh $copy $name." >&2; exit 1; }
 fi
