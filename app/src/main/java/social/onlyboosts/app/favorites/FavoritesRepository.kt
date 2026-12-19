@@ -45,6 +45,8 @@ class FavoritesRepository(private val context: Context) {
         val artists: List<Row>,
         /** Podcast-side favorites: kept on the list, not shown in a music app. */
         val otherCount: Int,
+        /** Favorited playlists (musicL feeds): kept on the list, never expanded into the radio (Reed, 2026-12-19). */
+        val playlistCount: Int = 0,
         /** The private part this phone has not opened yet (the member can open it with the signer). */
         val lockedCiphertext: String?,
         /** Everything playable: favorite songs plus every song of each favorite album. */
@@ -108,10 +110,9 @@ class FavoritesRepository(private val context: Context) {
         }
 
         val names = resolve(list)
-        fun medium(row: ResolveRow?, hint: String?) = row?.medium ?: hint
-        val musicFeeds = list.feeds.filter { medium(names.feeds[it.feedGuid], it.mediumHint) == "music" }
-        val musicItems = list.items.filter { medium(names.items["${it.feedGuid}|${it.itemGuid}"], it.mediumHint) == "music" }
-        val other = list.size - musicFeeds.size - musicItems.size - list.publishers.size
+        val kinds = sortKinds(list, { names.feeds[it]?.medium }, { f, i -> names.items["$f|$i"]?.medium })
+        val musicFeeds = kinds.musicFeeds
+        val musicItems = kinds.musicItems
 
         // Audio comes from each feed's own RSS: one fetch per feed, four at a time.
         val feedUrls = (musicFeeds.map { it.feedGuid to names.feeds[it.feedGuid]?.feed } +
@@ -160,7 +161,8 @@ class FavoritesRepository(private val context: Context) {
                 val row = names.publishers[it.publisherGuid]
                 Row(it.publisherGuid, row?.title ?: "Unknown artist", null, row?.artwork ?: row?.image)
             },
-            otherCount = other.coerceAtLeast(0),
+            otherCount = kinds.other,
+            playlistCount = kinds.playlists,
             itemKeys = list.items.mapTo(HashSet()) { "${it.feedGuid}|${it.itemGuid}" },
             feedKeys = list.feeds.mapTo(HashSet()) { it.feedGuid },
             seedAlbums = (musicFeeds.map { it.feedGuid } + musicItems.map { it.feedGuid }).distinct(),
@@ -240,6 +242,32 @@ class FavoritesRepository(private val context: Context) {
     }
 
     companion object {
+        /**
+         * Which favorites the app plays. Only medium "music" counts: an album's songs and single songs. A playlist
+         * (medium "musicL", a list of other feeds' songs, often thousands) is never expanded into songs, so the
+         * Favorites radio stays the member's own picks (Reed, 2026-12-19). The index's medium wins over the list's hint.
+         */
+        internal data class Kinds(
+            val musicFeeds: List<FavoritesList.Entry.Feed>,
+            val musicItems: List<FavoritesList.Entry.Item>,
+            val playlists: Int,
+            val other: Int,
+        )
+
+        internal fun sortKinds(
+            list: FavoritesList,
+            feedMedium: (String) -> String?,
+            itemMedium: (String, String) -> String?,
+        ): Kinds {
+            val feedKinds = list.feeds.map { it to (feedMedium(it.feedGuid) ?: it.mediumHint) }
+            val itemKinds = list.items.map { it to (itemMedium(it.feedGuid, it.itemGuid) ?: it.mediumHint) }
+            val musicFeeds = feedKinds.filter { it.second == "music" }.map { it.first }
+            val musicItems = itemKinds.filter { it.second == "music" }.map { it.first }
+            val playlists = feedKinds.count { it.second == "musicL" }
+            val other = list.size - musicFeeds.size - musicItems.size - list.publishers.size - playlists
+            return Kinds(musicFeeds, musicItems, playlists, other.coerceAtLeast(0))
+        }
+
         const val RESOLVE_URL = "https://onlyboosts.social/api/v1/favorites/resolve"
         const val FAVORITE_SONGS_FILE = "favorite-songs.json"
         const val CHOSEN_SONGS_FILE = "favorite-chosen-songs.txt"

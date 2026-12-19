@@ -260,6 +260,22 @@ class FavoritesWriterTest {
         assertEquals(1, w[A].published.size)
     }
 
+    @Test fun `a favorited playlist survives a write, in its own musicL run`() = go {
+        val w = twoRelays()
+        val playlist = "podcast:guid:dddddddd-0000-4000-8000-000000000004"
+        hold(w, list(listOf(listOf("alt", ALT), listOf("visibility", "public"),
+            listOf("medium", "musicL"), listOf("i", playlist), listOf("k", "podcast:guid"))))
+        val r = writer(w).sync(listOf(Change(true, "item", feedId = FEED, itemId = ITEM, medium = "music")))
+        assertEquals(Status.PUBLISHED, r.status)
+        val tags = r.event!!.tags
+        val pl = tags.indexOfFirst { it.getOrNull(0) == "i" && it.getOrNull(1) == playlist }
+        val song = tags.indexOfFirst { it.getOrNull(0) == "i" && it.getOrNull(2) == ITEM }
+        assertTrue(pl >= 0 && song >= 0)
+        fun runOf(i: Int) = tags.subList(0, i).lastOrNull { it.getOrNull(0) == "medium" }?.getOrNull(1)
+        assertEquals("musicL", runOf(pl))
+        assertEquals("music", runOf(song))
+    }
+
     // =================================================================================================================
     // The read gate
     // =================================================================================================================

@@ -453,6 +453,13 @@ private fun FavoritesList(
                 Note("${snap.otherCount} podcast ${if (snap.otherCount == 1) "favorite stays" else "favorites stay"} on your list; this app shows music only.")
             }
         }
+        if (snap.playlistCount > 0) {
+            item {
+                Spacer(Modifier.height(if (snap.otherCount > 0) 8.dp else 16.dp))
+                val n = snap.playlistCount
+                Note("$n favorite ${if (n == 1) "playlist stays" else "playlists stay"} on your list; the radio plays the songs and albums you favorite, not whole playlists.")
+            }
+        }
     }
 }
 

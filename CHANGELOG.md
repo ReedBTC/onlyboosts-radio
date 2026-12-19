@@ -21,6 +21,8 @@ The first release.
   playing is marked in the list. A song whose audio can't be found says so. A tap on a favorite album opens its
   songs underneath it, to play one; its ⋮ menu has Play Album, which plays the album in order before the radio
   carries on.
+  A favorited playlist stays on your list but is never added to the radio; the radio plays the songs and albums
+  you favorite.
 - **Recently Played.** The song playing now, marked with moving bars, then the ten before it, each with Favorite
   and Boost. Tap an earlier song to go back to it: it plays again, then the songs that followed it, in the same
   order, then the shuffle goes on.
