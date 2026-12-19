@@ -111,7 +111,7 @@ class Lnurl(private val http: HttpGet = OkHttpGet) {
         val cbHost = try { URI(callback).host?.lowercase() } catch (e: Exception) { null }
             ?: throw LnurlException("LNURL callback host check failed")
         val lud16Host = domain.lowercase()
-        if (cbHost != lud16Host && !cbHost.endsWith(".$lud16Host") && cbHost !in (CALLBACK_HOST_ALLOWLIST[lud16Host] ?: emptyList())) {
+        if (!callbackHostAllowed(lud16Host, cbHost)) {
             throw LnurlException("LNURL callback host check failed: callback host $cbHost does not belong to $lud16Host")
         }
         fun num(k: String) = (data[k] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
@@ -176,8 +176,32 @@ class Lnurl(private val http: HttpGet = OkHttpGet) {
         const val BODY_CAP = 64 * 1024
         const val ERROR_BODY_CAP = 2048
         const val ERROR_MSG_CHARS = 180
-        /** Cross-domain callbacks decided one by one (boostagram.js). Exact match only. */
+        /**
+         * Which host a Lightning address's invoice request may go to: the site's rule, ported as written
+         * (login-widget/src/lib/callbackHost.js; functions/api/lnurl.js restates it). The callback must be the
+         * address's own domain or a subdomain of it, so a compromised address server cannot send the request to an
+         * arbitrary host. Two exceptions, each exact-match, kept equal to the site's lists:
+         * - [CALLBACK_HOST_ALLOWLIST]: one address domain whose provider issues invoices from a second domain of
+         *   its own (Wallet of Satoshi).
+         * - [CALLBACK_HOSTS_ANY_DOMAIN]: providers that host Lightning addresses for other people's domains. The
+         *   member copies the provider's .well-known document onto their own domain, so the callback is the
+         *   provider's (2026-12-19: an address on its owner's domain serving Alby's document, callback on
+         *   getalby.com, failed here and on the site while other apps paid it). No recipient changes: the invoice
+         *   is the one the address's own document asks for.
+         * Add a provider only after checking it really serves invoices from that host, and on the site too.
+         */
         val CALLBACK_HOST_ALLOWLIST = mapOf("walletofsatoshi.com" to listOf("livingroomofsatoshi.com"))
+        val CALLBACK_HOSTS_ANY_DOMAIN = listOf("getalby.com")
+
+        /** True when an address on [lud16Host] may ask [cbHost] for its invoice (callbackHost.js#callbackHostAllowed). */
+        fun callbackHostAllowed(lud16Host: String?, cbHost: String?): Boolean {
+            val domain = lud16Host.orEmpty().lowercase()
+            val host = cbHost.orEmpty().lowercase()
+            if (domain.isEmpty() || host.isEmpty()) return false
+            if (host == domain || host.endsWith(".$domain")) return true
+            if (host in (CALLBACK_HOST_ALLOWLIST[domain] ?: emptyList())) return true
+            return host in CALLBACK_HOSTS_ANY_DOMAIN
+        }
 
         fun encodeURIComponent(s: String): String =
             URLEncoder.encode(s, "UTF-8").replace("+", "%20").replace("%21", "!").replace("%27", "'")

@@ -39,7 +39,7 @@ The first release.
   OnlyBoosts website, and played on its own from the Favorites tab. Saving to Nostr is on from the start; Save
   Favorites To Nostr in Account turns it off.
 - **Boosting.** Nostr Wallet Connect, with the website's payment rules: splits from the song's value block at boost
-  time, each confirmed separately, Retry for a failed split, and another wallet for a declined invoice. A boost
+  time, each confirmed separately (including Lightning addresses on their owner's own domain that Alby hosts), Retry for a failed split, and another wallet for a declined invoice. A boost
   interrupted by the app closing comes back on the next launch, and nothing in it is paid twice. The boost's note
   on Nostr links to the song's page on OnlyBoosts, as the website's notes do, so most apps show the cover and the
   artist under it. A **Default Boost Message** in Account fills the message box on every boost, where you can
