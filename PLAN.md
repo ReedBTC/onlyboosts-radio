@@ -23,6 +23,7 @@ This document records the decisions Reed has made about the app and the plan for
 | 11 | The first Zapstore release waits for a fuller app, one Reed is comfortable leaving without updates for several weeks; until then he uses test drops on his own phone. | 2026-12-14 |
 | 12 | **Podcasts will be a separate app**, not a part of OB Radio: listeners keep music and podcasts in different apps and switch between them often. OB Radio stays the music player. Its icon shows a play button, never music notes: Reed picked the OnlyBoosts bubble with a play button in it, so the site has waves in the bubble and a podcast app would have headphones. | 2026-12-14 |
 | 13 | **Layout, from Reed using the app** (2026-12-14): Recently Played puts the song playing on top, marked with moving bars, so the list shows which way it runs. Home's radio card is half its old height with an OnlyBoosts graphic in place of a wall of covers, and Radio Settings sits behind a menu (⋮) on Home. The Account tab is a plain settings list with no pill buttons; the wallet shows its name and balance; the lists show cover, song and artist with Remove beside each. | 2026-12-14 |
+| 14 | **The first release is a Nostr release**, to a few invited testers through a private page that Obtainium follows; no lock or login gate ("good enough privacy for what it is"). Zapstore comes after; **Google Play comes later, for the main launch.** | 2026-12-19 |
 
 ## The Radio's Song Pool
 
@@ -251,6 +252,27 @@ Added 2026-12-18 (Reed):
   site and app should follow one rule.
 - **Release pace** (Reed accepted): small fixes he asks for ship right away; features ship together.
 
+## Launch, Google Play and Android Developer Verification (Reed, 2026-12-19)
+
+- **The rule.** On certified Android phones (nearly every phone sold with Google Play), an app installed from any
+  source, Play, another store or a link, must come from a developer registered with Google. It has applied in
+  Brazil, Indonesia, Singapore and Thailand since 2026-09-30; Google says everywhere else in "2027 and beyond", with
+  no US date announced. An unregistered app needs Google's "advanced flow" (developer options, a restart, a one-day
+  wait, then Install Anyway) or an install over USB. Phones without Google's certification, such as GrapheneOS, are
+  not affected.
+- **What registering is.** Two parts: the developer's identity (a government ID check), and each app's package
+  name with the SHA-256 fingerprint of its signing certificate. For a package name already in use, an APK signed with
+  the private key proves it is yours. A Play Console account registers apps both on and off Play.
+- **The plan.** Before the rule reaches the US, Reed opens a Play Console account ($25, once per developer account,
+  not per app) and registers `social.onlyboosts.app` with the release key (SHA-256 fingerprint starting
+  85:76:24:05). OB Radio then installs normally from Zapstore, Obtainium and the tester page.
+- **When it goes to Play.** Give Play App Signing our own release key (Play asks before the first open-testing or
+  production release), so the Play copy and the Zapstore copy are the same app and nobody reinstalls to switch.
+  A personal account made after 2023-11-13 must first run a closed test with at least 12 testers opted in for 14
+  days; the invited testers can be part of it.
+- **The stores themselves.** Zapstore's app and Obtainium are installed outside Play too. Obtainium's developers
+  say they will not register; Zapstore's position was not public when checked (2026-12-19).
+
 ## Test Drops On Reed's Phone
 
 - `scripts/drop.sh` builds the release APK of the version in `app/build.gradle.kts`, runs the tests and lint, checks
@@ -259,5 +281,9 @@ Added 2026-12-18 (Reed):
   a GitHub Release on this private repository, for Obtainium on his phone (Reed approved 2026-12-14; the first release was 1.0.0-rc3).
 - Every drop bumps `versionCode` and `versionName` in a commit first. A drop installs over the last one and keeps
   the app's data because the key is the same; the final 1.0.0 must have a higher `versionCode` than every drop.
+- **The invited testers' page** (2026-12-19): `drop.sh --publish` also runs `scripts/tester-upload.sh`, which puts the
+  APK and the page (with Reed's install walkthrough video) in a private folder on the VPS, served by
+  relay.onlyboosts.social under `/app/` (OB-back set it up). Testers follow it with Obtainium. The folder's name is
+  in `~/.config/onlyboosts-app/tester-page.properties`, never in this repository.
 - When the repository goes public, its releases and tags go public with it. Before then, decide whether to delete
   the test releases, and check what zsp would pick up from the repository's releases.
