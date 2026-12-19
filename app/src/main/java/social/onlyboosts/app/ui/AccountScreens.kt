@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.Tune
@@ -61,6 +62,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import social.onlyboosts.app.downloads.Downloads
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -81,6 +83,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import social.onlyboosts.app.boost.DefaultBoostMessage
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -119,6 +122,8 @@ fun AccountScreen(
         if (r.resultCode == Activity.RESULT_OK) vm.onLoginResult(r.data)
     }
     var choosing by remember { mutableStateOf<String?>(null) }
+    var defaultMessage by remember { mutableStateOf(DefaultBoostMessage.load(context)) }
+    var editingMessage by rememberSaveable { mutableStateOf(false) }
     // The balance is asked for when this tab opens and again after a boost (the boost marks it out of date); never on a timer.
     LaunchedEffect(wallet.connected, balance.at) { if (wallet.connected) onRefreshWallet() }
 
@@ -168,6 +173,15 @@ fun AccountScreen(
         SectionLabel("Wallet")
         WalletRow(wallet, balance, onWallet)
 
+        // A message every boost starts with, editable each time (Reed, 2026-12-19).
+        SectionLabel("Boosts")
+        SettingRow(
+            Icons.Outlined.ChatBubbleOutline, "Default Boost Message",
+            defaultMessage.takeIf { it.isNotEmpty() }?.let { "“" + (if (it.length > 80) it.take(80).trimEnd() + "…" else it) + "”" }
+                ?: "Fills the message box on every boost. You can change it each time.",
+            chevron = true,
+        ) { editingMessage = true }
+
         SectionLabel("Your Radio")
         val canList = acct != null && acct.signerPackage != AmberSigner.VIEW_ONLY
         if (canList) {
@@ -205,6 +219,14 @@ fun AccountScreen(
             Spacer(Modifier.height(4.dp))
             SettingRow(Icons.AutoMirrored.Outlined.Logout, "Log Out", null, danger = true, onClick = vm::logOut)
         }
+    }
+
+    if (editingMessage) {
+        DefaultMessageDialog(
+            defaultMessage,
+            onSave = { text -> if (DefaultBoostMessage.save(context, text)) { defaultMessage = DefaultBoostMessage.load(context); editingMessage = false } },
+            onDismiss = { editingMessage = false },
+        )
     }
 
     when (choosing) {
@@ -302,6 +324,37 @@ private fun WalletRow(wallet: WalletConnection.Status, balance: WalletConnection
 }
 
 /** A setting with a few answers: one tap picks and closes. */
+@Composable
+private fun DefaultMessageDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var draft by rememberSaveable { mutableStateOf(current) }
+    val bytes = BoostRules.utf8Bytes(BoostRules.jsTrim(draft))
+    val tooLong = bytes > BoostRules.MAX_MESSAGE_BYTES
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Default Boost Message") },
+        text = {
+            Column {
+                Text(
+                    "Every boost starts with this message. You can change or delete it before you send. Leave it empty for none.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = draft, onValueChange = { draft = it }, minLines = 3, modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Say something to the artist.") },
+                )
+                Text(
+                    "$bytes/${BoostRules.MAX_MESSAGE_BYTES}", style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    color = if (tooLong) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(draft) }, enabled = !tooLong) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
 @Composable
 private fun ChoiceDialog(title: String, note: String, options: List<String>, selected: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(

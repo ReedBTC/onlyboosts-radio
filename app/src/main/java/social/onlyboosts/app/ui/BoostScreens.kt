@@ -180,7 +180,9 @@ private fun Form(vm: BoostViewModel, sp: SplitsState.Ready, signedIn: Boolean, p
     val awaiting by vm.awaitingWallet.collectAsStateWithLifecycle()
     val error by vm.formError.collectAsStateWithLifecycle()
     var amount by rememberSaveable { mutableStateOf("") }
-    var message by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    // The default boost message from Settings starts the box; the member can change or delete it (Reed, 2026-12-19).
+    var message by rememberSaveable { mutableStateOf(social.onlyboosts.app.boost.DefaultBoostMessage.load(context)) }
     var anonymous by rememberSaveable { mutableStateOf(false) }
     var fromName by rememberSaveable { mutableStateOf("") }
     var privateBoost by rememberSaveable { mutableStateOf(false) }

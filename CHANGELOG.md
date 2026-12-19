@@ -41,7 +41,8 @@ The first release.
   time, each confirmed separately, Retry for a failed split, and another wallet for a declined invoice. A boost
   interrupted by the app closing comes back on the next launch, and nothing in it is paid twice. The boost's note
   on Nostr links to the song's page on OnlyBoosts, as the website's notes do, so most apps show the cover and the
-  artist under it.
+  artist under it. A **Default Boost Message** in Account fills the message box on every boost, where you can
+  change or delete it before sending.
 - **Log In.** Through Amber; the app never holds your Nostr key.
 
 Not in this release: playlists, a For You tab, casting, GIFs in boosts and @mentions.
