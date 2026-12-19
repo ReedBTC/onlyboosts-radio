@@ -25,8 +25,20 @@ data class Song(
     val rankRange: String? = null,
     /** The album's RSS address, when known: OnlyBoosts' value lookup needs it for feeds Podcast Index can't find by guid. */
     val feedUrl: String? = null,
+    /** Why For You picked it (the site's `because`); null on every other song, and on For You lists saved before it. */
+    val because: Because? = null,
 ) {
     val id: String get() = idOf(albumGuid, itemGuid)
+
+    /** [kind] is [FAVORITE] or [BOOST] with the seed's [title] (a song or an album), or [POPULAR]: the site's fill. */
+    @Serializable
+    data class Because(val kind: String, val title: String?) {
+        companion object {
+            const val FAVORITE = "favorite"
+            const val BOOST = "boost"
+            const val POPULAR = "popular"
+        }
+    }
 
     companion object {
         fun idOf(albumGuid: String, itemGuid: String) = "$albumGuid\n$itemGuid"

@@ -27,10 +27,21 @@ enum class PickReason(val key: String) {
             }
 
         /** The line under the song on Now Playing, or null when there is nothing to say. */
-        fun line(reason: PickReason?, rank: Int?, rankRange: String?): String? = when (reason) {
+        fun line(reason: PickReason?, rank: Int?, rankRange: String?, because: Song.Because? = null): String? = when (reason) {
             FAVORITE -> "One of your favorites"
-            FOR_YOU -> "Recommended for you, from your favorites and boosts"
+            FOR_YOU -> forYouLine(because)
             CHART, null -> rank?.let { "No. $it on the OnlyBoosts song chart, ${RadioSettings.rankLabel(rankRange)}" }
+        }
+
+        /** For You's line: the seed it came from, when the site named one (its title is feed text, shown as text). */
+        private fun forYouLine(because: Song.Because?): String {
+            val title = because?.title
+            return when {
+                because?.kind == Song.Because.FAVORITE && title != null -> "Because you favorited “$title”"
+                because?.kind == Song.Because.BOOST && title != null -> "Because you boosted “$title”"
+                because?.kind == Song.Because.POPULAR -> "One of the most boosted songs on OnlyBoosts"
+                else -> "Recommended for you, from your favorites and boosts"
+            }
         }
     }
 }

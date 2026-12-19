@@ -576,8 +576,16 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
             if (snap != null && snap.trusted) {
                 val changed = favoritesChanged
                 favoritesChanged = false
-                try { forYou.refreshIfDue(acct.pubkey, snap.seedAlbums, changed) } catch (e: Exception) {}
                 try { readLists(acct) } catch (e: Exception) {}
+                // After the lists: For You asks without what the member has turned down (the last trusted read).
+                try {
+                    forYou.refreshIfDue(
+                        acct.pubkey,
+                        ForYouRepository.Seeds(snap.seedAlbums, snap.seedSongs),
+                        ForYouRepository.excludeOf(ListsCache.load(app).dontRecommend),
+                        changed,
+                    )
+                } catch (e: Exception) {}
             }
         }
     }

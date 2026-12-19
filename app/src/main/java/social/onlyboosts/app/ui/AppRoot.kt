@@ -723,7 +723,7 @@ private fun NowPlayingScreen(
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
             }
             // Why this song: a favorite, For You, or its place on the chart (Reed, 2026-12-14).
-            PickReason.line(np.reason, np.rank, np.rankRange)?.let { line ->
+            PickReason.line(np.reason, np.rank, np.rankRange, np.because)?.let { line ->
                 Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     val icon = when (np.reason) {
                         PickReason.FAVORITE -> Icons.Filled.Favorite

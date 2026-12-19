@@ -711,6 +711,9 @@ class RadioService : MediaLibraryService() {
         const val EXTRA_FEED_URL = "feed_url"
         /** Why the radio picked the song: a [PickReason] key. */
         const val EXTRA_REASON = "reason"
+        /** For You's own reason, when the song is there for For You: [Song.Because]'s kind and title. */
+        const val EXTRA_BECAUSE_KIND = "because_kind"
+        const val EXTRA_BECAUSE_TITLE = "because_title"
         private const val ROOT_ID = "root"
         private const val RADIO_ID = "radio"
         private const val KEEP_BEHIND = 20
@@ -748,6 +751,10 @@ private fun Song.toMediaItem(reason: PickReason?): MediaItem = MediaItem.Builder
                     feedUrl?.let { putString(RadioService.EXTRA_FEED_URL, it) }
                     putString(RadioService.EXTRA_AUDIO_URL, audioUrl)
                     reason?.let { putString(RadioService.EXTRA_REASON, it.key) }
+                    if (reason == PickReason.FOR_YOU) because?.let { b ->
+                        putString(RadioService.EXTRA_BECAUSE_KIND, b.kind)
+                        b.title?.let { putString(RadioService.EXTRA_BECAUSE_TITLE, it) }
+                    }
                 },
             )
             .build(),

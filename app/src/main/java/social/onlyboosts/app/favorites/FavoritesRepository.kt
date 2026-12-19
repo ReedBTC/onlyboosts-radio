@@ -57,8 +57,9 @@ class FavoritesRepository(private val context: Context) {
         val itemKeys: Set<String> = emptySet(),
         /** Every album or show on the list (either half, any medium), straight from the list: no lookup involved. */
         val feedKeys: Set<String> = emptySet(),
-        /** Album guids of every music favorite (a favorited song seeds its album): For You's seeds. */
+        /** For You's seeds: music albums favorited whole, and music songs favorited as (album, item). */
         val seedAlbums: List<String> = emptyList(),
+        val seedSongs: List<Pair<String, String>> = emptyList(),
         /** The relay read behind what is shown, and the write relays it used: the writer keeps it as its floor. */
         val relayRead: RelayReader.Result? = null,
         val writeRelays: List<String> = emptyList(),
@@ -165,7 +166,8 @@ class FavoritesRepository(private val context: Context) {
             playlistCount = kinds.playlists,
             itemKeys = list.items.mapTo(HashSet()) { "${it.feedGuid}|${it.itemGuid}" },
             feedKeys = list.feeds.mapTo(HashSet()) { it.feedGuid },
-            seedAlbums = (musicFeeds.map { it.feedGuid } + musicItems.map { it.feedGuid }).distinct(),
+            seedAlbums = musicFeeds.map { it.feedGuid }.distinct(),
+            seedSongs = musicItems.map { it.feedGuid to it.itemGuid }.distinct(),
             relayRead = read,
             writeRelays = writeRelays,
             opened = opened,

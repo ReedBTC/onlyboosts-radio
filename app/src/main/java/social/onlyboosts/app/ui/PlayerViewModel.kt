@@ -45,6 +45,8 @@ data class NowPlaying(
     val rankRange: String? = null,
     /** Why the radio picked the song, or null when not known. */
     val reason: PickReason? = null,
+    /** For You's reason for this song, when it has one. */
+    val because: Song.Because? = null,
 )
 
 fun Played.toNowPlaying() = NowPlaying(id, title, artist, album, artUrl, sats, boosts, boosters, rank, feedUrl)
@@ -235,6 +237,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 feedUrl = extras?.getString(RadioService.EXTRA_FEED_URL),
                 rankRange = extras?.getString(RadioService.EXTRA_RANK_RANGE),
                 reason = PickReason.of(extras?.getString(RadioService.EXTRA_REASON)),
+                because = extras?.getString(RadioService.EXTRA_BECAUSE_KIND)?.let { k ->
+                    Song.Because(k, extras.getString(RadioService.EXTRA_BECAUSE_TITLE))
+                },
             )
         }
         _ui.update {
