@@ -36,8 +36,17 @@ trap 'rm -rf "$stage"' EXIT
 # Two trees, uploaded in order: the APK first, then the pages, so a page never links to a file still uploading.
 mkdir -p "$stage/apk/$TESTER_DIR" "$stage/pages/$TESTER_DIR"
 cp "$apk" "$stage/apk/$TESTER_DIR/$file"
+# Reed's walkthrough recording (2026-12-19) and its cover image, kept outside the repository. It goes up with the
+# APK, before the pages; without it, the page's walkthrough section is left out.
+media=~/apk-builds/onlyboosts-radio/tester-media
+drop_walkthrough=()
+if [ -f "$media/walkthrough.mp4" ] && [ -f "$media/walkthrough.jpg" ]; then
+    cp "$media/walkthrough.mp4" "$media/walkthrough.jpg" "$stage/apk/$TESTER_DIR/"
+else
+    drop_walkthrough=(-e '/<!-- walkthrough/,/<!-- \/walkthrough -->/d')
+fi
 for page in index updates; do
-    sed -e "s|@VERSION@|$name|g" -e "s|@APK@|$file|g" -e "s|@UPDATES_URL@|${base}updates.html|g" \
+    sed "${drop_walkthrough[@]}" -e "s|@VERSION@|$name|g" -e "s|@APK@|$file|g" -e "s|@UPDATES_URL@|${base}updates.html|g" \
         "scripts/tester-page/$page.html" > "$stage/pages/$TESTER_DIR/$page.html"
 done
 if grep -q '@[A-Z_]*@' "$stage/pages/$TESTER_DIR"/*.html; then echo "A page still has a placeholder." >&2; exit 1; fi

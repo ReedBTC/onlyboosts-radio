@@ -31,6 +31,8 @@
   .button.secondary { background: transparent; color: var(--brand); border: 2px solid var(--brand); }
   .note { color: var(--muted); font-size: 0.92rem; margin: 6px 0 12px; }
   footer { color: var(--muted); font-size: 0.85rem; text-align: center; margin-top: 24px; }
+  video { display: block; width: auto; max-width: 100%; height: auto; max-height: 75vh; margin: 8px auto 16px;
+          border-radius: 14px; background: #000; }
 </style>
 </head>
 <body>
@@ -49,14 +51,22 @@
 
   <p class="lead">You are one of a few people invited to try the OnlyBoosts Radio app before it is released. Please keep this page to yourself.</p>
 
+  <!-- walkthrough: scripts/tester-upload.sh drops this section when there is no walkthrough video. -->
+  <section>
+    <h2>Watch How It Works</h2>
+    <p class="note">A one-minute recording of the whole install, from this page to the app, on a Pixel. It has no sound.</p>
+    <video controls playsinline preload="metadata" width="720" height="1600" poster="walkthrough.jpg" src="walkthrough.mp4"></video>
+  </section>
+  <!-- /walkthrough -->
+
   <section>
     <h2>Install With Obtainium</h2>
     <p class="note">Recommended. Obtainium installs OB Radio and tells you when a new test version is out.</p>
     <ol>
-      <li>Get Obtainium, if you don't have it already. Open the file once it downloads. Android may ask you to allow installs from your browser; allow it.
+      <li>Get Obtainium, if you don't have it already. Chrome may warn that the file might be harmful; tap Download anyway. Open the file once it downloads. Android may ask you to allow installs from your browser; allow it.
         <a class="button secondary" href="https://github.com/ImranR98/Obtainium/releases/latest/download/app-release.apk">Download Obtainium</a>
       </li>
-      <li>Come back to this page and add OB Radio. Obtainium opens with it filled in; tap Add.
+      <li>Come back to this page and add OB Radio. The first time Obtainium opens, it shows a few notes; tap Okay on each. Then it shows OB Radio filled in; tap Add.
         <a class="button" href="obtainium://add/@UPDATES_URL@">Add OB Radio to Obtainium</a>
       </li>
       <li>In Obtainium, tap Install. The first time, Android asks you to allow installs from Obtainium; allow it.</li>
@@ -65,7 +75,7 @@
 
   <section>
     <h2>Install Without Obtainium</h2>
-    <p class="note">Download the app and open the file. You won't be told about new versions; come back to this page for them. A new version installs over the old one and keeps your settings.</p>
+    <p class="note">Download the app and open the file; if Chrome warns that the file might be harmful, tap Download anyway. You won't be told about new versions; come back to this page for them. A new version installs over the old one and keeps your settings.</p>
     <a class="button secondary" href="@APK@">Download OB Radio @VERSION@</a>
     <p class="note"></p>
   </section>
