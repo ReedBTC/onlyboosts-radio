@@ -36,7 +36,8 @@ The first release.
 - **Account.** Your wallet's name and balance, and the Don't Recommend and Play Less Often lists with each song's
   cover and artist.
 - **Favorites.** Your Podcasting 2.0 favorites list (kind 10333), read and edited with the same rules as the
-  OnlyBoosts website, and played on its own from the Favorites tab.
+  OnlyBoosts website, and played on its own from the Favorites tab. Saving to Nostr is on from the start; Save
+  Favorites To Nostr in Account turns it off.
 - **Boosting.** Nostr Wallet Connect, with the website's payment rules: splits from the song's value block at boost
   time, each confirmed separately, Retry for a failed split, and another wallet for a declined invoice. A boost
   interrupted by the app closing comes back on the next launch, and nothing in it is paid twice. The boost's note

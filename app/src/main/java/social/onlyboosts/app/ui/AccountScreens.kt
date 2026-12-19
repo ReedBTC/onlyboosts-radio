@@ -205,7 +205,7 @@ fun AccountScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Save Favorites To Nostr", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "Lets Favorite and Don't Recommend save to your lists on Nostr. This is in testing: try it with a test account first.",
+                        "Favorite and Don't Recommend save to your lists on Nostr, the same lists OnlyBoosts and other apps use. Turn this off to keep the app from changing them.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

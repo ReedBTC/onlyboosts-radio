@@ -80,11 +80,17 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     private val writerPrefs = app.getSharedPreferences("favorites_writer", android.content.Context.MODE_PRIVATE)
     private val settings = app.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
 
-    /** Saving favorites to Nostr is off until the member turns it on (testing, 2026-12-12). */
-    private val _writing = MutableStateFlow(settings.getBoolean("write_favorites", false))
+    /**
+     * Saving favorites (and Don't Recommend) to Nostr. On unless the member turns it off (Reed, 2026-12-19, after a
+     * first try: a heart that asked him to find a switch first). It was opt-in while the writer was new
+     * (2026-12-12, key "write_favorites"); that key is left behind, so everyone starts on with this one. What guards a
+     * list is the writer itself (the site's rules: never write what could not be read, merge, ask before changing
+     * who can see it), not this switch.
+     */
+    private val _writing = MutableStateFlow(settings.getBoolean(WRITE_KEY, true))
     val writing: StateFlow<Boolean> = _writing
     fun setWriting(on: Boolean) {
-        settings.edit().putBoolean("write_favorites", on).apply()
+        settings.edit().putBoolean(WRITE_KEY, on).apply()
         _writing.value = on
     }
 
@@ -471,6 +477,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         /** Messages the player shows with a button to the Account tab beside them. */
         const val NEEDS_LOGIN = "Log in to use this."
         const val NEEDS_WRITING = "Turn on Save Favorites To Nostr to use this."
+        private const val WRITE_KEY = "save_to_nostr"
     }
 
     private fun messageFor(r: FavoritesWriter.Result): String = "Nothing was saved. " + when (r.status) {
@@ -517,8 +524,9 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         Downloads.clear(app)
         forYou.clear()
         sessionKeeps.clear()
-        // Writing is switched on per person: the next account to log in starts read-only (Coordinator's review).
-        setWriting(false)
+        // The switch is per person: the next account to log in starts from the default (on), not from this one's choice.
+        settings.edit().remove(WRITE_KEY).apply()
+        _writing.value = true
         ListsCache.clear(app)
         _lists.value = PrivateLists(null, LessOftenStore.load(app))
         ListsCache.save(app, null, _lists.value.lessOften)

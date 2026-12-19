@@ -20,8 +20,8 @@ android {
         applicationId = "social.onlyboosts.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.0.0-rc14"
+        versionCode = 15
+        versionName = "1.0.0-rc15"
     }
 
     signingConfigs {
