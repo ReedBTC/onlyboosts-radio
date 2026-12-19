@@ -270,6 +270,11 @@ Added 2026-12-18 (Reed):
   production release), so the Play copy and the Zapstore copy are the same app and nobody reinstalls to switch.
   A personal account made after 2023-11-13 must first run a closed test with at least 12 testers opted in for 14
   days; the invited testers can be part of it.
+- **Status (2026-12-19).** Reed opened a Personal Play Console account (non-trader); identity verification is in
+  review, then the phone number. Once approved: register `social.onlyboosts.app` and NWC Keys (`com.nwckeys`) for
+  distribution outside Play. A Personal account shows the developer's legal name on Play, which Reed is not happy
+  about; before the Play launch, weigh an Organization account (a business and a D-U-N-S number), to which apps can
+  be transferred.
 - **The stores themselves.** Zapstore's app and Obtainium are installed outside Play too. Obtainium's developers
   say they will not register; Zapstore's position was not public when checked (2026-12-19).
 
