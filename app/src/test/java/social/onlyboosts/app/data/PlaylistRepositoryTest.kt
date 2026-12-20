@@ -31,8 +31,8 @@ class PlaylistRepositoryTest {
     private val web = Web()
     private fun repo() = PlaylistRepository(tmp.root, web, origin) { clock }
 
-    private fun row(guid: String, songs: Int = 3, updated: Long = 10, changed: Long? = null, inPi: String = "true") =
-        """{"guid":"$guid","title":"List $guid","author":"ChadF","credit":"Curated by ChadF","img":"https://img.example/$guid.png","songs":$songs,"updated":$updated,"changed":${changed ?: "null"},"in_pi":$inPi,"boostable":false,"rank":1}"""
+    private fun row(guid: String, songs: Int = 3, updated: Long = 10, changed: Long? = null, inPi: String = "true", nonMusic: Int? = null) =
+        """{"guid":"$guid","title":"List $guid","author":"ChadF","credit":"Curated by ChadF","img":"https://img.example/$guid.png","songs":$songs,"updated":$updated,"changed":${changed ?: "null"},"in_pi":$inPi,${nonMusic?.let { "\"non_music\":$it," } ?: ""}"boostable":false,"rank":1}"""
 
     private fun directory(vararg rows: String, next: Int? = null) =
         """{"count":${rows.size},"total":${rows.size},"next_offset":${next ?: "null"},"pending":false,"playlists":[${rows.joinToString(",")}]}"""
@@ -238,6 +238,20 @@ class PlaylistRepositoryTest {
         assertEquals(listOf("pods", "b"), repo().directory()!!.playlists.map { it.guid })
         assertEquals(listOf(3), (repo().songs("pods", all = true) as PlaylistRepository.Songs.Ok).tracks.map { it.position })
         assertTrue(repo().directory()!!.noMusic.isEmpty())
+    }
+
+    @Test fun `the site's count of what is not music sets the size shown, and hides a playlist with nothing else in it`() = runBlocking {
+        serve(row("a", songs = 911, nonMusic = 15), row("pods", songs = 4, nonMusic = 4), row("old", songs = 7), row("zero", songs = 0, nonMusic = 0))
+        val d = repo().directory()!!
+        // Hidden before it is ever opened, with no request for its songs.
+        assertEquals(listOf("a", "old", "zero"), d.playlists.map { it.guid })
+        assertEquals(setOf("pods"), d.noMusic)
+        assertEquals(0, web.count("/api/v1/playlists/"))
+        assertEquals(896, d.playlists[0].musicSongs)
+        // Until the site sends the count, the feed's own size stands.
+        assertEquals(7, d.playlists[1].musicSongs)
+        assertNull(d.playlists[1].nonMusic)
+        assertTrue(repo().songs("pods", all = true) is PlaylistRepository.Songs.Gone)
     }
 
     @Test fun `a playlist is not written off before its last page is read, nor for being empty`() = runBlocking {

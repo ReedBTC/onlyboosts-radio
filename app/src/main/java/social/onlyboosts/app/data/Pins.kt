@@ -94,12 +94,12 @@ object Pins {
         val byGuid = directory.associateBy { it.guid }
         return pins.map { p ->
             val row = byGuid[p.guid]?.takeIf { p.kind == PLAYLIST } ?: return@map p
-            p.copy(title = row.title, subtitle = row.credit, artUrl = row.artUrl, songs = row.songs)
+            p.copy(title = row.title, subtitle = row.credit, artUrl = row.artUrl, songs = row.musicSongs)
         }
     }
 
     /** A playlist as a pin. */
-    fun of(p: Playlist) = Pin(PLAYLIST, p.guid, p.title, p.credit, p.artUrl, p.songs)
+    fun of(p: Playlist) = Pin(PLAYLIST, p.guid, p.title, p.credit, p.artUrl, p.musicSongs)
 
     private fun save(context: Context, pins: List<Pin>) {
         _pins.value = pins

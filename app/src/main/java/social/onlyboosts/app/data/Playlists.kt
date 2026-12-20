@@ -33,7 +33,18 @@ data class Playlist(
     val changed: Long? = null,
     /** Podcast Index holds the feed, so other apps can resolve a favorite of it: the heart's gate (the site's rule). */
     val inPi: Boolean = false,
-)
+    /**
+     * How many of [songs] declare a medium other than music (the site's `non_music`, OB-web, 2026-12-20; the same
+     * test as [PlaylistTrack.isMusic]). Null until the site sends it, which reads as none.
+     */
+    val nonMusic: Int? = null,
+) {
+    /** The size the app shows: the playlist's music. The app never lists, counts or plays the rest. */
+    val musicSongs: Int get() = (songs - (nonMusic ?: 0)).coerceAtLeast(0)
+
+    /** The site says it has entries and not one of them is music: the app does not show it. */
+    val hasNoMusic: Boolean get() = nonMusic != null && songs > 0 && nonMusic >= songs
+}
 
 /** One entry of a playlist, at the curator's [position] (positions skip; they are never renumbered). */
 @Serializable
@@ -197,8 +208,8 @@ class PlaylistRepository(
      * A playlist read to its end that holds entries and not one of them music is remembered, with the directory's
      * `changed` stamp it was read at, and the directory then leaves it out ("if you find a playlist that is all
      * podcasts, don't even show the playlist at all", Reed, 2026-12-20). It comes back when the curator changes it,
-     * to be looked at again. The phone learns this only by having read the playlist once; the site's own count of a
-     * playlist's music, when the directory carries one, hides it from the start.
+     * to be looked at again. The phone learns this only by having read the playlist once; the site's own count
+     * ([Playlist.nonMusic]), once the directory carries it, hides it from the start.
      */
     private fun noteMusic(saved: Saved) {
         if (saved.next != null) return
@@ -280,8 +291,8 @@ class PlaylistRepository(
         val ex = excludes()
         val known = readNoMusic()
         val listed = playlists.filterNot { ex.hidesPlaylist(it.guid) }
-        // Found to hold no music, and unchanged since it was found so.
-        val noMusic = listed.filter { it.guid in known && known[it.guid] == it.changed }.mapTo(HashSet()) { it.guid }
+        // The site's count says so; or the phone found it so by reading it, and it is unchanged since.
+        val noMusic = listed.filter { it.hasNoMusic || (it.guid in known && known[it.guid] == it.changed) }.mapTo(HashSet()) { it.guid }
         return Directory(listed.filterNot { it.guid in noMusic }, fetchedAt, noMusic)
     }
 
@@ -364,6 +375,7 @@ class PlaylistRepository(
         val updated: Long? = null,
         val changed: Long? = null,
         @SerialName("in_pi") val inPi: Boolean? = null,
+        @SerialName("non_music") val nonMusic: Int? = null,
     ) {
         fun toPlaylist(): Playlist? {
             val g = guid?.trim()?.takeIf { it.isNotEmpty() && it.length <= GUID_MAX } ?: return null
@@ -377,6 +389,7 @@ class PlaylistRepository(
                 changed = changed,
                 // False and null both mean no heart (the site's rule).
                 inPi = inPi == true,
+                nonMusic = nonMusic?.takeIf { it >= 0 },
             )
         }
     }

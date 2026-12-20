@@ -401,7 +401,7 @@ private fun PlaylistDirectory(
 }
 
 /** "141 songs · Curated by ChadF": the feed's own song count, then who made it. Feed text, shown as text. */
-internal fun sizeAndMaker(p: Playlist): String = listOfNotNull(songCount(p.songs), p.credit).joinToString(" · ")
+internal fun sizeAndMaker(p: Playlist): String = listOfNotNull(songCount(p.musicSongs), p.credit).joinToString(" · ")
 
 internal fun songCount(n: Int): String = if (n == 1) "1 song" else "%,d songs".format(n)
 
@@ -570,7 +570,7 @@ internal fun PlaylistScreen(
                     }
                     listed?.let {
                         Spacer(Modifier.height(2.dp))
-                        Text(songCount(it.songs), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(songCount(it.musicSongs), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
