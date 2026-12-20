@@ -126,6 +126,33 @@ class BoostRulesTest {
         assertEquals(listOf("client", "OnlyBoosts Radio"), app.tags[4])
     }
 
+    /**
+     * A song boosted from a playlist names the playlist (the site's shape, externalBoostagram.js): the song's feed
+     * and its `k`, the song's item and its `k`, then the playlist's `podcast:guid` last among them with no `k`.
+     */
+    @Test fun aSongBoostedFromAPlaylistNamesThePlaylistAfterTheSong() {
+        val plain = Boostagram.note(100, 1, 1, "hi", "Album", "Song", "fg", "ig", artist = "Band")
+        val from = Boostagram.note(100, 1, 1, "hi", "Album", "Song", "fg", "ig", artist = "Band", playlistGuid = "pg")
+        // The text is the song's, unchanged; one tag is added and nothing else moves.
+        assertEquals(plain.content, from.content)
+        assertEquals(plain.tags.size + 1, from.tags.size)
+        val at = from.tags.indexOf(listOf("i", "podcast:guid:pg"))
+        assertEquals(
+            listOf(listOf("i", "podcast:guid:fg"), listOf("k", "podcast:guid"), listOf("i", "podcast:item:guid:ig"), listOf("k", "podcast:item:guid"),
+                listOf("i", "podcast:guid:pg"), listOf("amount", "100000")),
+            from.tags.subList(at - 4, at + 2),
+        )
+        assertEquals(plain.tags, from.tags.filterIndexed { i, _ -> i != at })
+        // The song's feed stays first, where other apps credit the boost; the playlist's guid is the last podcast:guid.
+        assertEquals("podcast:guid:fg", from.tags.first { it[0] == "i" && it[1].startsWith("podcast:guid:") }[1])
+        assertEquals("podcast:guid:pg", from.tags.last { it[0] == "i" && it[1].startsWith("podcast:guid:") }[1])
+        assertEquals(2, from.tags.count { it[0] == "k" })
+        // Never without the song's own feed and item, and never the song's own feed twice.
+        assertEquals(plain.tags, Boostagram.note(100, 1, 1, "hi", "Album", "Song", "fg", "ig", artist = "Band", playlistGuid = "fg").tags)
+        assertTrue(Boostagram.note(100, 1, 1, "", "Album", "", "fg", "", playlistGuid = "pg").tags.none { it == listOf("i", "podcast:guid:pg") })
+        assertTrue(Boostagram.note(100, 1, 1, "", "Album", "Song", "", "ig", playlistGuid = "pg").tags.none { it == listOf("i", "podcast:guid:pg") })
+    }
+
     @Test fun episodeLinkMatchesTheSite() {
         for (c in arr("episodeLink")) {
             assertEquals(c.toString(), c["url"].str(), Boostagram.episodeLink(c.s("itemGuid"), c.s("title")))

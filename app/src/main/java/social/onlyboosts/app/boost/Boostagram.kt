@@ -175,6 +175,8 @@ object Boostagram {
         showTitle: String, episodeTitle: String, podcastGuid: String, itemGuid: String,
         artist: String = "", gif: Gif? = null, mentionPubkeys: List<String> = emptyList(),
         client: String = CLIENT_NAME, via: String = CLIENT_NAME,
+        /** The playlist the song was playing from, when it was: named in the tags only (see below). */
+        playlistGuid: String = "",
     ): Note {
         val (rest, voiceUrl) = splitVoice(message)
         val (msg, gifUrl) = splitGif(rest)
@@ -200,6 +202,14 @@ object Boostagram {
         if (link != null) tags += listOf("r", link)
         if (podcastGuid.isNotEmpty()) { tags += listOf("i", "podcast:guid:$podcastGuid"); tags += listOf("k", "podcast:guid") }
         if (itemGuid.isNotEmpty()) { tags += listOf("i", "podcast:item:guid:$itemGuid"); tags += listOf("k", "podcast:item:guid") }
+        // A song boosted while it plays from a playlist names the playlist, after the song (Reed, 2026-12-20; the
+        // site's shape, externalBoostagram.js and docs/money-paths.md "Boosting A Playlist", which is Boost Me
+        // Bitch's): the song's own feed and item, each with its `k`, then the playlist's `podcast:guid` with no `k`
+        // of its own. The song's feed keeps the feed position, where every other app credits the boost. Tags only:
+        // the text is the song's, and what is paid is the song's own block.
+        if (playlistGuid.isNotEmpty() && podcastGuid.isNotEmpty() && itemGuid.isNotEmpty() && playlistGuid != podcastGuid) {
+            tags += listOf("i", "podcast:guid:$playlistGuid")
+        }
         tags += listOf("amount", (sats * 1000).toString())
         gifImetaTag(gif, gifUrl)?.let { tags += it }
         val seen = mutableSetOf<String>()

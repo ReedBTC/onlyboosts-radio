@@ -37,6 +37,8 @@ import java.io.File
 data class BoostTarget(
     val albumGuid: String, val itemGuid: String, val title: String, val artist: String, val album: String, val artUrl: String?,
     val feedUrl: String? = null,
+    /** The playlist the song was playing from when the boost window opened; the note names it (tags only). */
+    val playlistGuid: String? = null,
 )
 
 sealed interface SplitsState {
@@ -122,7 +124,9 @@ class BoostViewModel(private val app: Application) : AndroidViewModel(app) {
         if (Boosts.active.value != null) { target.value = Boosts.target; return }
         val parts = np.id.split('\n')
         if (parts.size != 2) return
-        val t = BoostTarget(parts[0], parts[1], np.title, np.artist, np.album, np.artUrl, np.feedUrl)
+        // A song playing from a playlist carries the playlist; a favorited album played the same way is not one.
+        val playlist = np.playlistGuid?.takeIf { np.playlistKind == social.onlyboosts.app.data.Pins.PLAYLIST && it.isNotBlank() }
+        val t = BoostTarget(parts[0], parts[1], np.title, np.artist, np.album, np.artUrl, np.feedUrl, playlist)
         target.value = t
         formError.value = ""
         awaitingWallet.value = false
@@ -190,7 +194,7 @@ class BoostViewModel(private val app: Application) : AndroidViewModel(app) {
         val canSign = acct != null && acct.signerPackage != AmberSigner.VIEW_ONLY
         val route = if (usingProfile && (canSign || fakes != null) && !form.privateBoost) NoteRoute.DONOR else NoteRoute.NONE
         val senderName = if (usingProfile) (Boosts.profileName ?: "") else BoostRules.sanitizeSenderName(form.fromName).ifEmpty { Boostagram.DEFAULT_SENDER_NAME }
-        val meta = BoostMeta(showTitle = t.album, episodeTitle = t.title, podcastGuid = t.albumGuid, itemGuid = t.itemGuid, feedUrl = t.feedUrl ?: "", artist = t.artist)
+        val meta = BoostMeta(showTitle = t.album, episodeTitle = t.title, podcastGuid = t.albumGuid, itemGuid = t.itemGuid, feedUrl = t.feedUrl ?: "", artist = t.artist, playlistGuid = t.playlistGuid.orEmpty())
         val journal = BoostJournal(Boosts.journalFile ?: File(app.noBackupFilesDir, BoostJournal.FILE_NAME))
         val session = BoostSession(
             engine = if (fakes != null) BoostEngine(w, Lnurl(fakes.http), social.onlyboosts.app.boost.KeysendLookup(fakes.http)) else BoostEngine(w),

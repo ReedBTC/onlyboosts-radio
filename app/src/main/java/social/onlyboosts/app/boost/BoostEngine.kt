@@ -63,6 +63,11 @@ data class BoostMeta(
     val showTitle: String, val episodeTitle: String, val podcastGuid: String, val itemGuid: String, val feedUrl: String,
     /** The album feed's author, for the note's 🎵 line; empty when unknown. Every song the app plays is music. */
     val artist: String = "",
+    /**
+     * The playlist the song was playing from, when it was one; empty otherwise. It reaches the boost note's tags and
+     * nothing else: no split, no invoice and no boostagram reads it.
+     */
+    val playlistGuid: String = "",
 )
 
 /**
