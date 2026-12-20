@@ -37,7 +37,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handlePlayRequest(intent)
         if (BuildConfig.DEBUG) {
             intent?.getStringExtra("debug_audio")?.let { social.onlyboosts.app.playback.DebugAudio.set(this, it) }
-                ?: social.onlyboosts.app.playback.DebugAudio.restore(this)
+            intent?.getStringExtra("debug_check")?.let { social.onlyboosts.app.playback.DebugAudio.setCheck(this, it) }
+            social.onlyboosts.app.playback.DebugAudio.restore(this)
             // Search against the site's preview, to try an API change before it ships. OnlyBoosts' own hosts only.
             intent?.getStringExtra("debug_search_origin")
                 ?.takeIf { Regex("^https://([a-z0-9-]+\\.)?onlyboosts\\.social$").matches(it) }

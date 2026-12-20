@@ -10,6 +10,7 @@ import android.os.Looper
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -36,6 +37,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.guava.future
@@ -74,6 +76,7 @@ import social.onlyboosts.app.radio.SongRules
 class RadioService : MediaLibraryService() {
 
     private lateinit var player: ExoPlayer
+    private lateinit var sessionPlayer: SessionPlayer
     private var session: MediaLibrarySession? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val handler = Handler(Looper.getMainLooper())
@@ -157,6 +160,8 @@ class RadioService : MediaLibraryService() {
     private fun setMode(m: Mode, playing: PlayingPlaylist? = null) {
         mode = m
         playlist = playing.takeIf { m == Mode.PLAYLIST }
+        // What the session offers depends on the mode (Next on a list's last song), and nothing else tells it.
+        if (::sessionPlayer.isInitialized && Looper.myLooper() == player.applicationLooper) sessionPlayer.refresh()
         announce()
     }
 
@@ -192,6 +197,7 @@ class RadioService : MediaLibraryService() {
     private var appending = false
     private var networkRetryDelayMs = NETWORK_RETRY_START_MS
     private val connection = ConnectionTrouble()
+    private var connectionCheck: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -233,9 +239,47 @@ class RadioService : MediaLibraryService() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaLibrarySession.Builder(this, player, sessionCallback)
+        sessionPlayer = SessionPlayer(player)
+        session = MediaLibrarySession.Builder(this, sessionPlayer, sessionCallback)
             .setSessionActivity(openApp)
             .build()
+    }
+
+    /**
+     * The player as the session shows it to a headset, a car, the lock screen and the app's own screens. It differs
+     * from the player in one thing: Next on a list's last song.
+     *
+     * The player has no song after the last one, so by itself it tells everyone that Next cannot be pressed there
+     * and drops the press: a headset's button did nothing, and a car showed no Next. Here Next stays on offer for as
+     * long as a list plays, and on its last song does what the app's own Skip does: the list ends, back at its top,
+     * or starts over under Repeat. The service itself keeps working with the player directly.
+     */
+    private inner class SessionPlayer(player: Player) : ForwardingSimpleBasePlayer(player) {
+        override fun getState(): State {
+            val state = super.getState()
+            if (mode != Mode.PLAYLIST || playlist == null || player.mediaItemCount == 0 || player.isPlayingAd) return state
+            val has = state.availableCommands
+            if (has.contains(Player.COMMAND_SEEK_TO_NEXT) && has.contains(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)) return state
+            return state.buildUpon()
+                .setAvailableCommands(has.buildUpon().add(Player.COMMAND_SEEK_TO_NEXT).add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM).build())
+                .build()
+        }
+
+        override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+            val next = seekCommand == Player.COMMAND_SEEK_TO_NEXT || seekCommand == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM
+            if (next && mode == Mode.PLAYLIST && playlist != null) {
+                // The list's next songs first, if any are still to be handed over: only then is "none follows" true.
+                topUpPlaylist()
+                if (!player.hasNextMediaItem()) {
+                    finishPlaylist()
+                    return Futures.immediateVoidFuture()
+                }
+            }
+            return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
+        }
+
+        /** The mode changed: what is on offer may have, with no change in the player to say so. */
+        fun refresh() = invalidateState()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
@@ -779,7 +823,8 @@ class RadioService : MediaLibraryService() {
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY) {
                 networkRetryDelayMs = NETWORK_RETRY_START_MS
-                connection.reached()
+                connectionCheck?.cancel()
+                unavailable.unmark(connection.played())
                 skipIfNotASong()
             }
             // Only a playlist runs out of songs. The player's state now, not the event's: an event can arrive late,
@@ -798,17 +843,33 @@ class RadioService : MediaLibraryService() {
                 error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
             if (item == null || !couldNotConnect) {
                 // The host answered (not found, not audio): the song's own fault, and proof the connection works.
-                connection.reached()
+                connection.answered()
                 skipDeadSong()
                 return
             }
             // It would not connect, though Android says the phone is online: this song's link, or the connection?
-            val host = item.mediaMetadata.extras?.getString(EXTRA_AUDIO_URL)?.let { runCatching { it.toUri().host }.getOrNull() }
-            when (val verdict = connection.failed(item.mediaId, host)) {
-                ConnectionTrouble.Verdict.Dead -> skipDeadSong()
-                is ConnectionTrouble.Verdict.Connection -> {
-                    unavailable.unmark(verdict.giveBack)
-                    if (verdict.moveOn) removeCurrentAndContinue() else retryAfterNetworkLoss()
+            act(connection.failed(item.mediaId), item.mediaId)
+        }
+    }
+
+    /** What [ConnectionTrouble] decided for [songId], the song that would not connect. */
+    private fun act(verdict: ConnectionTrouble.Verdict, songId: String) {
+        when (verdict) {
+            ConnectionTrouble.Verdict.Dead -> skipDeadSong()
+            ConnectionTrouble.Verdict.MoveOn -> removeCurrentAndContinue()
+            is ConnectionTrouble.Verdict.Retry -> {
+                unavailable.unmark(verdict.giveBack)
+                if (!verdict.now) retryAfterNetworkLoss()
+                else if (player.playerError != null && player.playWhenReady) player.prepare()
+            }
+            ConnectionTrouble.Verdict.Check -> {
+                // One question at a time, and only the latest is answered: an older answer is about an older failure.
+                connectionCheck?.cancel()
+                connectionCheck = scope.launch {
+                    val works = ConnectionCheck.works()
+                    // The answer can come late. It counts only for the song still at hand, still failed.
+                    if (player.currentMediaItem?.mediaId != songId || player.playerError == null) return@launch
+                    act(connection.checked(songId, works), songId)
                 }
             }
         }

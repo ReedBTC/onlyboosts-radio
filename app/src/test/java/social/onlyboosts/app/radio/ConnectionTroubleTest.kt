@@ -5,55 +5,126 @@ import org.junit.Test
 import social.onlyboosts.app.radio.ConnectionTrouble.Verdict
 
 class ConnectionTroubleTest {
-    @Test fun `one song that will not connect is a dead link`() {
+    @Test fun `one or two songs that will not connect are dead links`() {
         val t = ConnectionTrouble()
-        assertEquals(Verdict.Dead, t.failed("a", "one.example"))
-        // The next one plays: whatever fails later starts a new count.
-        t.reached()
-        assertEquals(Verdict.Dead, t.failed("b", "two.example"))
-        assertEquals(Verdict.Dead, t.failed("c", "three.example"))
-        t.reached()
-        assertEquals(Verdict.Dead, t.failed("d", "four.example"))
+        assertEquals(Verdict.Dead, t.failed("a"))
+        // The next one plays: whatever fails later starts a new count, and nothing is given back.
+        assertEquals(emptyList<String>(), t.played())
+        assertEquals(Verdict.Dead, t.failed("b"))
+        assertEquals(Verdict.Dead, t.failed("c"))
+        assertEquals(emptyList<String>(), t.played())
+        assertEquals(Verdict.Dead, t.failed("d"))
     }
 
-    @Test fun `a host that is down takes its own songs with it, however many`() {
+    @Test fun `the third in a row is not guessed at`() {
         val t = ConnectionTrouble()
-        for (i in 1..12) assertEquals(Verdict.Dead, t.failed("song$i", "down.example"))
+        assertEquals(Verdict.Dead, t.failed("a"))
+        assertEquals(Verdict.Dead, t.failed("b"))
+        assertEquals(Verdict.Check, t.failed("c"))
     }
 
-    @Test fun `three in a row on different hosts is the connection, and the songs written off are given back`() {
+    @Test fun `no connection gives back the songs written off and waits on the song at hand`() {
         val t = ConnectionTrouble()
-        assertEquals(Verdict.Dead, t.failed("a", "one.example"))
-        assertEquals(Verdict.Dead, t.failed("b", "one.example"))
-        // The third is on another host: the first two are given back, and this one is tried again, not written off.
-        assertEquals(Verdict.Connection(listOf("a", "b"), moveOn = false), t.failed("c", "two.example"))
-        // Tried again and again while it will not connect, and nothing more is written off.
-        for (i in 2..ConnectionTrouble.PATIENCE) assertEquals(Verdict.Connection(emptyList(), moveOn = false), t.failed("c", "two.example"))
-        // After that it moves on, so dead links in a row cannot stop a playlist for good; the next gets the same patience.
-        assertEquals(Verdict.Connection(emptyList(), moveOn = true), t.failed("c", "two.example"))
-        assertEquals(Verdict.Connection(emptyList(), moveOn = false), t.failed("d", "three.example"))
+        t.failed("a"); t.failed("b")
+        assertEquals(Verdict.Check, t.failed("c"))
+        assertEquals(Verdict.Retry(now = false, giveBack = listOf("a", "b")), t.checked("c", works = false))
+        // Tried again and again while OnlyBoosts cannot be reached: nothing more is written off or given back.
+        repeat(ConnectionTrouble.PATIENCE - 1) {
+            assertEquals(Verdict.Check, t.failed("c"))
+            assertEquals(Verdict.Retry(now = false), t.checked("c", works = false))
+        }
+        // Then on to the next, not written off, and the next is waited on the same way.
+        assertEquals(Verdict.Check, t.failed("c"))
+        assertEquals(Verdict.MoveOn, t.checked("c", works = false))
+        assertEquals(Verdict.Check, t.failed("d"))
+        assertEquals(Verdict.Retry(now = false), t.checked("d", works = false))
     }
 
-    @Test fun `once a song plays the connection is trusted again`() {
+    @Test fun `a whole album on one host is held, not written off, when the connection is what failed`() {
         val t = ConnectionTrouble()
-        t.failed("a", "one.example"); t.failed("b", "two.example")
-        assertEquals(Verdict.Connection(listOf("a", "b"), moveOn = false), t.failed("c", "three.example"))
-        t.reached()
-        assertEquals(Verdict.Dead, t.failed("d", "four.example"))
+        assertEquals(Verdict.Dead, t.failed("track1"))
+        assertEquals(Verdict.Dead, t.failed("track2"))
+        assertEquals(Verdict.Check, t.failed("track3"))
+        assertEquals(Verdict.Retry(now = false, giveBack = listOf("track1", "track2")), t.checked("track3", works = false))
     }
 
-    @Test fun `the same song failing again is still one song`() {
+    @Test fun `dead links in a row cost one more try each third song, with no wait`() {
         val t = ConnectionTrouble()
-        assertEquals(Verdict.Dead, t.failed("a", "one.example"))
-        assertEquals(Verdict.Dead, t.failed("a", "one.example"))
-        assertEquals(Verdict.Dead, t.failed("b", "two.example"))
-        assertEquals(Verdict.Connection(listOf("a", "b"), moveOn = false), t.failed("c", "two.example"))
+        assertEquals(Verdict.Dead, t.failed("a"))
+        assertEquals(Verdict.Dead, t.failed("b"))
+        assertEquals(Verdict.Check, t.failed("c"))
+        // OnlyBoosts answers: the song is tried once more at once.
+        assertEquals(Verdict.Retry(now = true), t.checked("c", works = true))
+        // It fails again and OnlyBoosts still answers: its link is dead. Nothing is given back.
+        assertEquals(Verdict.Check, t.failed("c"))
+        assertEquals(Verdict.Dead, t.checked("c", works = true))
+        // The run is explained, and the count starts over.
+        assertEquals(Verdict.Dead, t.failed("d"))
+        assertEquals(Verdict.Dead, t.failed("e"))
+        assertEquals(Verdict.Check, t.failed("f"))
+        assertEquals(Verdict.Retry(now = true), t.checked("f", works = true))
+        assertEquals(Verdict.Check, t.failed("f"))
+        assertEquals(Verdict.Dead, t.checked("f", works = true))
     }
 
-    @Test fun `an address with no host counts as a host of its own`() {
+    @Test fun `a passing break gives back the songs it cost`() {
         val t = ConnectionTrouble()
-        t.failed("a", null); t.failed("b", null)
-        assertEquals(Verdict.Dead, t.failed("c", null))
-        assertEquals(Verdict.Connection(listOf("a", "b", "c"), moveOn = false), t.failed("d", "one.example"))
+        t.failed("a"); t.failed("b")
+        assertEquals(Verdict.Check, t.failed("c"))
+        // The connection is back by the time it is asked about: the song is tried again, and plays.
+        assertEquals(Verdict.Retry(now = true), t.checked("c", works = true))
+        assertEquals(listOf("a", "b"), t.played())
+        // Given back once only.
+        assertEquals(emptyList<String>(), t.played())
+    }
+
+    @Test fun `the connection dropping between the check and the retry is not the song's fault`() {
+        val t = ConnectionTrouble()
+        t.failed("a"); t.failed("b")
+        assertEquals(Verdict.Check, t.failed("c"))
+        assertEquals(Verdict.Retry(now = true), t.checked("c", works = true))
+        assertEquals(Verdict.Check, t.failed("c"))
+        assertEquals(Verdict.Retry(now = false, giveBack = listOf("a", "b")), t.checked("c", works = false))
+    }
+
+    @Test fun `once the connection returns a song that plays ends the wait and one that does not is a dead link`() {
+        val t = ConnectionTrouble()
+        t.failed("a"); t.failed("b"); t.failed("c")
+        t.checked("c", works = false)
+        // It plays on a later try: all is well, and there is nothing left to give back.
+        assertEquals(emptyList<String>(), t.played())
+        assertEquals(Verdict.Dead, t.failed("d"))
+
+        val u = ConnectionTrouble()
+        u.failed("a"); u.failed("b"); u.failed("c")
+        u.checked("c", works = false)
+        // The connection returns but this song still will not connect: tried once more, then written off.
+        assertEquals(Verdict.Check, u.failed("c"))
+        assertEquals(Verdict.Retry(now = true), u.checked("c", works = true))
+        assertEquals(Verdict.Check, u.failed("c"))
+        assertEquals(Verdict.Dead, u.checked("c", works = true))
+        assertEquals(Verdict.Dead, u.failed("d"))
+    }
+
+    @Test fun `a host that answers with an error proves the connection and starts the count over`() {
+        val t = ConnectionTrouble()
+        t.failed("a"); t.failed("b")
+        t.answered()
+        assertEquals(Verdict.Dead, t.failed("c"))
+        assertEquals(Verdict.Dead, t.failed("d"))
+        assertEquals(Verdict.Check, t.failed("e"))
+    }
+
+    @Test fun `patience is counted for each song by itself`() {
+        val t = ConnectionTrouble()
+        t.failed("a"); t.failed("b"); t.failed("c")
+        repeat(3) { t.checked("c", works = false); t.failed("c") }
+        // The listener moves to another song, which fails too: its own count.
+        assertEquals(Verdict.Check, t.failed("z"))
+        repeat(ConnectionTrouble.PATIENCE) {
+            assertEquals(Verdict.Retry(now = false), t.checked("z", works = false))
+            assertEquals(Verdict.Check, t.failed("z"))
+        }
+        assertEquals(Verdict.MoveOn, t.checked("z", works = false))
     }
 }

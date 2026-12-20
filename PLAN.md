@@ -431,7 +431,8 @@ and repeat it and stuff like that on the player, and it would give you that litt
   through a favorite album and never one favorited by itself, whatever the playlists setting says. With no
   connection, the list goes on to the next song kept on the phone (Download Favorites) and passes over the rest; a
   playlist or an album waits for the connection. A boost on a favorite names no playlist. Play Less Often does not
-  thin a list, so it no longer thins Shuffle Favorites; it still does on the radio.
+  thin a list, so it no longer thins Shuffle Favorites; it still does on the radio (Reed, 2026-12-20: "play less
+  often should only be a stations thing").
 - The list is read from the phone's copy of the favorites when it starts and again at each lap under Repeat, so a
   song favorited meanwhile joins at the next lap. A restart resumes on the song that was playing, found by the song
   and not by its number, since the numbers move when the favorites change.
@@ -453,13 +454,32 @@ song but not sure if it crashed before I hit the button or not." Nothing came wi
 - **Found on the way: a failing connection was treated as dead links.** When songs would not connect while Android
   still called the phone online (a network changing under the app, a Wi-Fi sign-in page, a VPN dropping), each was
   written off for a day and skipped, one every few seconds: 23 songs in a minute and a half on the emulator, the
-  screen walking down the playlist in silence. Now one host that will not connect loses only its own songs; three
-  songs in a row on different hosts, with nothing playing between, is taken as the connection: the songs written off
-  on the way are given back, nothing more is written off, and the song at hand is tried again after 5, 10, 20, 40
-  and 60 seconds, as when Android says there is no connection. If it still will not connect, the list moves on one
-  song, unmarked, so dead links in a row cannot stop it for good. The radio has the same fix. The cost: three truly
-  dead links in a row on three different hosts now mean two to three minutes of silence before the list moves on,
-  and since none is written off it happens again the next time those songs come round.
+  screen walking down the playlist in silence. The first fix guessed (three in a row on different hosts meant the
+  connection), which left three truly dead links in a row costing two to three minutes of silence, every time they
+  came round, and a whole album on one host written off when the connection was what failed. Reed, 2026-12-20:
+  "that's a problem."
+- **The rule now: ask.** One or two songs that will not connect are taken for dead links and skipped, as before. At
+  the third in a row, with nothing playing in between, the app asks whether it can reach OnlyBoosts at all (one HEAD
+  for `https://onlyboosts.social/robots.txt`).
+  - It cannot: the connection. The songs written off on the way are given back, nothing more is written off, and
+    the song at hand is tried again after 5, 10, 20, 40 and 60 seconds, as when Android says there is no connection.
+    If OnlyBoosts is still out of reach after five tries, the list moves on one song, not written off.
+  - It can: the song is tried once more at once. If it fails again and OnlyBoosts still answers, its link is dead and
+    it is written off like the two before it. If it plays, the failures were a passing break and the two before it
+    are given back.
+  - Seen on the emulator: with every link dead and OnlyBoosts reachable the radio passed a song about every three
+    seconds, seven or eight on each third; with OnlyBoosts out of reach too it wrote two songs off, gave both back
+    at the third, held that song, and played it within one retry of the connection returning.
+  - The request: a plain file that runs nothing on the site and reads no database (OB-web confirmed, 2026-12-20, and
+    will keep it out of any future site-wide code). The app's User-Agent, no cookies; any answer at all counts. Asked
+    only when songs have failed, never on a timer, and no answer is kept for later: at most twice for each song
+    written off this way, and once per retry while the connection is down.
+  - What it cannot tell: a network that reaches OnlyBoosts but blocks the hosts the music is on (a filtered office
+    or school network) looks like dead links, and its songs are written off for the day, a few seconds apart. And
+    while OnlyBoosts itself is down, dead links met three in a row cost the old two to three minutes.
+  - Untouched: a host that never answers at all (a timeout, as against a refusal) is still waited on without end,
+    as it always was; not seen in testing.
+  - The radio has the same rule.
 - **Found on the way: a song taken out at the moment the playlist handed over its next hundred** was looked up by a
   place that had just moved, which could take out a later song or end the playlist early. Fixed.
 - **Share A Problem Report** (Settings, under Help). The app now writes down the last error nothing caught as it goes
@@ -469,8 +489,14 @@ song but not sure if it crashed before I hit the button or not." Nothing came wi
   only for a stop on a build that has this. Nothing is sent by the app: the row opens Android's share sheet with the
   text. A key, wallet link, invoice, Nostr id or address in an error's words is taken out before it is written.
   Release builds shorten code names; `scripts/drop.sh` keeps each release's mapping beside its APK to read a report.
-- Known and left: a headset's or a car's Next on the last song of a playlist does nothing (the app's own Skip ends
-  the playlist, or starts it over under Repeat).
+- **Next on a list's last song, from a headset, a car or the lock screen** (Reed, 2026-12-20: "our app needs to
+  respect that"). The audio player has no song after the last one, so it told every outside control that Next could
+  not be pressed there and dropped the press. The session now shows a player that keeps Next on offer for as long
+  as a list plays, and on the last song does what the app's own Skip does: the list ends, back at its top, or starts
+  over under Repeat. Seen on the emulator, on a last song reached by the one before it ending: the system lists Next
+  as available, and the headset's key ended the list with Repeat off and started it over with Repeat on. The radio's
+  play, pause, Next, Previous and resume after the app is closed were tried again through it. A car itself was not
+  tried.
 
 ### Boosting
 
