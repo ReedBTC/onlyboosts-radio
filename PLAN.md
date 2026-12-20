@@ -667,9 +667,11 @@ Each phase goes on the Pixel 6a before the testers.
   only when the phone has no copy of the album at all, through `/api/v1/favorites/resolve` (OB-web's choice: no
   boosts read, and it finds an album the index never saw through Podcast Index); two messages that named the Favorites tab now say Your
   Favorites, from Home; Discover opened again starts at the top with the search box empty.
-- **A gap:** an artist marked Don't Recommend is left out of Albums For You (the site does it), but not out of the
-  chart part of Discover, because the chart's rows do not say who the artist is by their identifier. An album marked
-  Don't Recommend is left out of both.
+- **Don't Recommend in the chart fill (Reed, 2026-12-20: "I agree with your don't recommend idea. I think hide
+  them"):** Discover leaves out albums and artists the member marked Don't Recommend from the top albums too, as from
+  Albums For You. The artist match needs the chart's `publisher` (OB-web, on preview, then production on Reed's go);
+  until then only the album match applies. An album the index names no artist for (70 of 269 on the year's chart)
+  cannot be matched by artist.
 
 ## Launch, Google Play and Android Developer Verification (Reed, 2026-12-19)
 

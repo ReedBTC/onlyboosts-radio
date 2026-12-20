@@ -29,7 +29,7 @@ class TopAlbumsTest {
         val (mine, rest) = TopAlbums.merge(
             forYou = listOf(album("r1"), album("r2"), album("r1")),
             top = listOf(album("t1"), album("r2"), album("t2"), album("t1"), album("gone")),
-            hidden = { it == "gone" },
+            hidden = { it.guid == "gone" },
         )
         assertEquals(listOf("r1", "r2"), mine.map { it.guid })
         assertEquals("a recommended album is not shown again, nor one that moved across a page", listOf("t1", "t2"), rest.map { it.guid })
@@ -67,5 +67,28 @@ class TopAlbumsTest {
         now += TopAlbums.MAX_AGE_MS * 2
         assertEquals(listOf("a"), t.page(0)!!.albums.map { it.guid })
         assertNull(t.page(50))
+    }
+
+    @Test fun theChartNamesTheArtistWhereItCan() {
+        val page = TopAlbums.parse("""{"podcasts":[
+            {"guid":"a","title":"A","medium":"music","publisher":"P-1"},
+            {"guid":"b","title":"B","medium":"music","publisher":null},
+            {"guid":"c","title":"C","medium":"music"}]}""")!!
+        assertEquals(listOf("P-1", null, null), page.albums.map { it.publisher })
+    }
+
+    @Test fun dontRecommendHidesAnAlbumAndAnArtistsAlbumsButNeverMatchesAnUnknownArtist() {
+        val hidden = TopAlbums.hiddenBy(excluded = setOf("ex"), dontRecommendFeeds = listOf("DR-ALBUM"), dontRecommendArtists = listOf("p-1"))
+        val (_, rest) = TopAlbums.merge(
+            forYou = emptyList(),
+            top = listOf(
+                album("ex"), album("dr-album"),
+                album("by-artist").copy(publisher = "P-1"),
+                album("other-artist").copy(publisher = "p-2"),
+                album("no-artist").copy(publisher = null),
+            ),
+            hidden = hidden,
+        )
+        assertEquals(listOf("other-artist", "no-artist"), rest.map { it.guid })
     }
 }

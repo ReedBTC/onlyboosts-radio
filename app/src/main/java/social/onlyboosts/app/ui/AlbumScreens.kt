@@ -129,7 +129,7 @@ class AlbumsViewModel(app: Application) : AndroidViewModel(app) {
     val discover: StateFlow<DiscoverState> = _discover
     private var forYouRaw = emptyList<DiscoverAlbum>()
     private val topRaw = mutableListOf<DiscoverAlbum>()
-    private var hidden: (String) -> Boolean = { false }
+    private var hidden: (DiscoverAlbum) -> Boolean = { false }
     private var discoverStarted = false
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query
@@ -139,15 +139,15 @@ class AlbumsViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Opens Discover: the recommended albums as the phone last kept them (the For You request brings them once a
-     * day), then the chart's first page. The site's exclusions and the member's Don't Recommend albums are left out
-     * of both. Opened again, it keeps the pages already read and only takes up a newer recommended list.
+     * day), then the chart's first page. The site's exclusions and the member's Don't Recommend albums and artists are
+     * left out of both. Opened again, it keeps the pages already read and only takes up a newer recommended list.
      */
     fun openDiscover() {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
-            val dontRecommend = withContext(Dispatchers.IO) { ForYouRepository.excludeOf(ListsCache.load(ctx).dontRecommend).feeds.toHashSet() }
+            val dontRecommend = withContext(Dispatchers.IO) { ForYouRepository.excludeOf(ListsCache.load(ctx).dontRecommend) }
             val excluded = PlaylistRepository(ctx).freshExcludes().shows
-            hidden = { it in excluded || it in dontRecommend }
+            hidden = TopAlbums.hiddenBy(excluded, dontRecommend.feeds, dontRecommend.publishers)
             forYouRaw = withContext(Dispatchers.IO) { ForYouRepository.savedAlbums(ctx) }
             publish()
             if (!discoverStarted) { discoverStarted = true; loadMore() }

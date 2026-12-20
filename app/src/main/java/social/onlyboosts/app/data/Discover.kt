@@ -22,6 +22,8 @@ data class DiscoverAlbum(
     val artUrl: String?,
     /** Its RSS address, where the site gave it; null means it is looked up when the album is opened. */
     val feedUrl: String?,
+    /** The artist's publisher guid, where the chart gives it; null is "no artist known", never a match. */
+    val publisher: String? = null,
 ) {
     fun ref() = AlbumRef(guid, title, artist.ifBlank { null }, artUrl, feedUrl)
 }
@@ -70,7 +72,7 @@ class TopAlbums(
     @Serializable
     private data class Row(
         val guid: String? = null, val title: String? = null, val img: String? = null, val art2: String? = null,
-        val feed: String? = null, val medium: String? = null, val author: String? = null,
+        val feed: String? = null, val medium: String? = null, val author: String? = null, val publisher: String? = null,
     )
 
     @Serializable
@@ -91,7 +93,10 @@ class TopAlbums(
             val albums = a.podcasts.mapNotNull { r ->
                 if (r.medium != "music") return@mapNotNull null
                 val guid = r.guid?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                DiscoverAlbum(guid, r.title?.trim().orEmpty().ifEmpty { "Untitled" }, r.author?.trim().orEmpty(), web(r.art2) ?: web(r.img), web(r.feed))
+                DiscoverAlbum(
+                    guid, r.title?.trim().orEmpty().ifEmpty { "Untitled" }, r.author?.trim().orEmpty(), web(r.art2) ?: web(r.img), web(r.feed),
+                    publisher = r.publisher?.trim()?.takeIf { it.isNotEmpty() },
+                )
             }
             return Page(albums, a.nextOffset)
         }
@@ -101,11 +106,23 @@ class TopAlbums(
          * and the member's Don't Recommend albums. A chart page can repeat an album the page before showed (the
          * chart moves between reads), so the chart is deduplicated across pages too.
          */
-        fun merge(forYou: List<DiscoverAlbum>, top: List<DiscoverAlbum>, hidden: (String) -> Boolean): Pair<List<DiscoverAlbum>, List<DiscoverAlbum>> {
+        fun merge(forYou: List<DiscoverAlbum>, top: List<DiscoverAlbum>, hidden: (DiscoverAlbum) -> Boolean): Pair<List<DiscoverAlbum>, List<DiscoverAlbum>> {
             val seen = HashSet<String>()
-            val mine = forYou.filter { !hidden(it.guid) && seen.add(it.guid) }
-            val rest = top.filter { !hidden(it.guid) && seen.add(it.guid) }
+            val mine = forYou.filter { !hidden(it) && seen.add(it.guid) }
+            val rest = top.filter { !hidden(it) && seen.add(it.guid) }
             return mine to rest
+        }
+
+        /**
+         * What Discover leaves out (Reed, 2026-12-20: Don't Recommend albums and artists are hidden from the chart
+         * fill too, "I think hide them"): an album the site excludes, an album on the member's Don't Recommend list,
+         * or one whose artist is. Guids are compared lowercased, as the site's recommend does; an album whose artist
+         * the chart does not name is never matched by artist.
+         */
+        fun hiddenBy(excluded: Set<String>, dontRecommendFeeds: Collection<String>, dontRecommendArtists: Collection<String>): (DiscoverAlbum) -> Boolean {
+            val feeds = dontRecommendFeeds.mapTo(HashSet()) { it.lowercase() }
+            val artists = dontRecommendArtists.mapTo(HashSet()) { it.lowercase() }
+            return { a -> a.guid in excluded || a.guid.lowercase() in feeds || a.publisher?.lowercase()?.let { it in artists } == true }
         }
     }
 }
