@@ -258,14 +258,15 @@ Added 2026-12-18 (Reed):
   site and app should follow one rule.
 - **Release pace** (Reed accepted): small fixes he asks for ship right away; features ship together.
 
-## Playlists (Proposed 2026-12-20, Awaiting Reed's Approval)
+## Playlists (Approved By Reed, 2026-12-20)
 
 Reed's brief, 2026-12-20: the Playlists tab holds the member's favorited playlists, with a way to browse the rest and
 save them; a playlist can be pinned to Home; and "when you click play on a playlist, the player shouldn't go on
 forever like a station. It should just play the playlist. And it should offer to let you play it straight through or
 shuffle it." No playlist creation. The station creator and a stations tab are a separate, later project.
 
-Nothing below is built. The decisions marked **Open** are Reed's.
+Reed approved the plan the same day with the rulings recorded in each section ("other than those little things
+there, I approve. Why don't you start building with that feedback?").
 
 ### The Playlists Tab
 
@@ -283,10 +284,9 @@ Nothing below is built. The decisions marked **Open** are Reed's.
 - Cover, name, maker and size; **Play** and **Shuffle**; the heart where the playlist can be favorited; a ⋮ menu with
   Pin To Home.
 - The songs in the curator's order.
-- **Open:** the curator's own section headings between the songs ("166th Edition", "26 plays" on ChadF's lists),
-  which the website shows at Reed's request. The app's rule is no episode numbers and no figures beyond sats, boosts
-  and boosters, and the website's ruling does not carry over on its own. Proposed: show them, as plain text, since
-  they are the curator's words and not a number OnlyBoosts computed; the alternative is one flat list.
+- The curator's own section headings sit between the songs ("166th Edition", "26 plays" on ChadF's lists), as plain
+  text (Reed: "I think we try to respect the curator's section labels"). They are the curator's words, not a number
+  OnlyBoosts computed, so the rule against episode numbers does not reach them.
 - A tap on a song plays the playlist from that song onward.
 - A song with no audio address (about 7% of the largest playlist; the collector has not resolved its feed) is shown
   dimmed and is skipped. The app never reads album feeds to find it.
@@ -299,8 +299,12 @@ Nothing below is built. The decisions marked **Open** are Reed's.
   and Bluetooth behave as they do for the radio, and the four buttons act on the song.
 - A dead link is skipped, as on the radio. Anything over 20 minutes is skipped too (decision 1a; two of the first 500
   songs in the largest list).
-- **Open:** whether a song, album or artist on Don't Recommend is skipped inside a playlist. Proposed: skipped, since
-  the Don't Recommend button is on screen while a playlist plays. Play Less Often has no effect in a playlist.
+- **Don't Recommend inside a playlist (Reed):** by default a playlist plays everything in it, whether or not the
+  listener said Don't Recommend. A setting on the Account tab, off by default, leaves Don't Recommend songs, albums
+  and artists out of playlists too. Pressing Don't Recommend while a playlist plays still skips the song playing.
+  Play Less Often has no effect in a playlist.
+- A playlist entry that the index marks as something other than music (a podcast episode) is shown dimmed and not
+  played: the app is the music player (decision 12).
 - A favorite or a searched song tapped while a playlist plays is heard now, and then the playlist carries on.
   Starting the radio or Shuffle Favorites replaces the playlist, and the reverse.
 - After a restart, Android's resume card and a Bluetooth play press return to the playlist where it stopped.
@@ -311,13 +315,16 @@ Nothing below is built. The decisions marked **Open** are Reed's.
   play button. A tap opens the playlist; the button plays it.
 - Every playlist row has a ⋮ menu (Pin To Home or Unpin). A long press opens the same menu; it is a shortcut, never
   the only way.
-- **Open:** a **Discover Playlists** row under the pins, the chart's top few, so a new listener finds playlists from
-  Home (the website's homepage has the same rail). Proposed: yes.
-- **Open:** pins are kept on the phone only in this round. They work logged out and survive a logout; a reinstall or
-  a second phone starts empty. Following the account is proposed for the stations project, which needs the same
-  storage (app-specific data on Nostr, the Don't Recommend list's mechanism).
-- **Open:** albums on Home. Proposed: directly after playlists, reusing the playlist screen for an album, with
-  singles never offered as albums.
+- **No Discover Playlists row (Reed):** "I don't want to waste home screen space just showing them where the tab
+  is." With nothing pinned, Home shows one hint, that playlists can be pinned here, with a link to the Playlists tab.
+  The hint goes once something is pinned.
+- **Every playlist can be pinned**, favorited or not (Reed).
+- Pins are kept on the phone only in this round (Reed: "We'll do that when we build stations"). They work logged
+  out and survive a logout; a reinstall or a second phone starts empty. Following the account belongs to the
+  stations project, which needs the same storage (app-specific data on Nostr, the Don't Recommend list's mechanism).
+- **Albums on Home (Reed):** in this round, after playlists, and limited to favorited albums, since the app has no
+  way to browse albums yet: Pin To Home sits in a favorite album's ⋮ menu on the Favorites tab. A single is never
+  offered as an album. A pinned album opens on the playlist screen and plays the same way.
 
 ### The Heart On A Playlist
 
@@ -329,10 +336,8 @@ Nothing below is built. The decisions marked **Open** are Reed's.
   among them. Other apps resolve a favorite only through Podcast Index, so the website follows the same gate. A
   playlist submitted to Podcast Index (anyone can submit a feed) gains its heart a day later with no change to the
   app.
-- **Open:** what the tab does about them. Proposed: Your Playlists holds favorites only; a playlist that cannot be
-  favorited shows no heart and one line pointing to Pin To Home, so the heart means the member's list everywhere and
-  a pin means this phone's Home. The alternative is a tab that also lists pinned playlists. Asking the makers (or
-  submitting the feeds) closes the gap either way and is Reed's to decide.
+- **Your Playlists holds favorites only (Reed):** "if it can't be favorited, it can't be favorited. That's fine. But
+  it can be pinned." A playlist that cannot be favorited shows no heart and one line pointing to Pin To Home.
 - This is a new kind of write for the app's favorites writer, so it follows the stage 2 path: OB-web's review, the
   website's own test cases copied into the app's tests (`test-favorites-sync.mjs`, the Boost Me Bitch-shaped list),
   a throwaway account first, and Reed's go before any publish.
@@ -341,11 +346,10 @@ Nothing below is built. The decisions marked **Open** are Reed's.
 
 - A boost from the player pays the song's own value block, as today. No Boost Playlist button and no zap to a
   playlist's maker in this round.
-- **Open:** whether a boost on a song that was started from a playlist names the playlist in its note. The website
-  does this for a song boosted from a playlist's page: the song's feed and item tags as usual, then the playlist's
-  guid last. The payment is unchanged and other apps still credit the song. It lets the playlist's page count the
-  boost. OB-web recommends it, and so does this plan; it changes a note's shape, so it is Reed's decision. Never on a
-  song played inside an episode.
+- **A boost on a song that was started from a playlist names the playlist in its note (Reed: yes).** The website's
+  shape: the song's feed and item tags as usual, then the playlist's guid last, with no `k`. The payment is
+  unchanged and other apps still credit the song; the playlist's page can count the boost. Never on a song played
+  inside an episode.
 
 ### Data And Cost
 
@@ -383,10 +387,12 @@ playlist for offline play; playlists in Android Auto's list; pins that follow th
 
 ### Build Order
 
-1. Browse and play: the tab, the playlist screen, Play and Shuffle, favorited playlists read from the list.
-2. Pinning and Home's new sections. Emulator screenshots go to Reed before a drop.
-3. The heart on a playlist, by the path above.
-4. The playlist's tag on a boost, if Reed approves it.
+1. Browse and play: the tab, the playlist screen, Play and Shuffle, favorited playlists read from the list, the
+   Don't Recommend setting.
+2. Pinning and Home's Pinned section. Emulator screenshots go to Reed before a drop.
+3. Favorited albums pinned to Home.
+4. The heart on a playlist, by the path above.
+5. The playlist's tag on a boost.
 
 ## Launch, Google Play and Android Developer Verification (Reed, 2026-12-19)
 
