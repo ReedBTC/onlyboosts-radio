@@ -1,8 +1,10 @@
 package social.onlyboosts.app.ui
 
 import android.app.Application
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,13 +25,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +70,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import social.onlyboosts.app.data.Pin
+import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.data.Playlist
 import social.onlyboosts.app.data.PlaylistRepository
 import social.onlyboosts.app.data.PlaylistTrack
@@ -117,8 +125,36 @@ class PlaylistsViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { repo.cachedDirectory() }?.let { _directory.value = DirectoryState.Ready(it.playlists) }
             }
             val d = try { repo.directory() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-            if (d != null) _directory.value = DirectoryState.Ready(d.playlists)
-            else if (_directory.value !is DirectoryState.Ready) _directory.value = DirectoryState.Failed
+            if (d != null) {
+                _directory.value = DirectoryState.Ready(d.playlists)
+                // Pinned playlists take the directory's current names, pictures and sizes.
+                withContext(Dispatchers.IO) { Pins.refreshPlaylists(getApplication(), d.playlists) }
+            } else if (_directory.value !is DirectoryState.Ready) _directory.value = DirectoryState.Failed
+        }
+    }
+
+    /**
+     * For Home, which draws its pins with no request: the phone's copy of the directory, when it has one, so a pin
+     * OnlyBoosts no longer lists can say so. OnlyBoosts is not asked.
+     */
+    fun loadCachedDirectory() {
+        if (_directory.value is DirectoryState.Ready) return
+        viewModelScope.launch {
+            val d = withContext(Dispatchers.IO) { repo.cachedDirectory() } ?: return@launch
+            if (_directory.value !is DirectoryState.Ready) _directory.value = DirectoryState.Ready(d.playlists)
+        }
+    }
+
+    /** Pin To Home, or Unpin From Home. Pins are kept on this phone. */
+    fun setPinned(pin: Pin, pinned: Boolean) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val said = withContext(Dispatchers.IO) {
+                if (!pinned) { Pins.unpin(app, pin.kind, pin.guid); "Unpinned from Home" }
+                else if (Pins.pin(app, pin)) "Pinned to Home"
+                else "Home is full. Unpin something first."
+            }
+            android.widget.Toast.makeText(app, said, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -193,6 +229,8 @@ internal fun PlaylistsTab(
 ) {
     val directory by vm.directory.collectAsStateWithLifecycle()
     val favorites by accountVm.favorites.collectAsStateWithLifecycle()
+    val pins by Pins.pins.collectAsStateWithLifecycle()
+    val pinned = remember(pins) { pins.filter { it.kind == Pins.PLAYLIST }.mapTo(HashSet()) { it.guid } }
     LaunchedEffect(Unit) { vm.loadDirectory() }
     val mine = (favorites as? FavoritesState.Loaded)?.snapshot?.playlists.orEmpty()
     val open: (String) -> Unit = { guid -> onNavigate(stack + PlaylistRoutes.playlist(guid)) }
@@ -205,21 +243,21 @@ internal fun PlaylistsTab(
                 vm, guid,
                 listed = (directory as? DirectoryState.Ready)?.playlists?.firstOrNull { it.guid == guid },
                 directoryKnown = directory is DirectoryState.Ready,
-                favorite = mine.firstOrNull { it.key == guid },
-                ui = ui, onBack = back, onPlay = onPlay, onToggle = onToggle,
+                fallback = mine.firstOrNull { it.key == guid },
+                ui = ui, pinned = guid in pinned, onPin = vm::setPinned, onBack = back, onPlay = onPlay, onToggle = onToggle,
             )
             top == PlaylistRoutes.BROWSE -> PlaylistDirectory(
-                "Browse Playlists", directory, note = null, onBack = back, onRetry = vm::retryDirectory, onOpen = open,
+                "Browse Playlists", directory, note = null, pinned = pinned, onPin = vm::setPinned, onBack = back, onRetry = vm::retryDirectory, onOpen = open,
             )
             // Nothing favorited (or logged out): the tab is the list to browse.
             mine.isEmpty() && favorites !is FavoritesState.Loading -> PlaylistDirectory(
                 "Playlists", directory,
                 note = if (favorites is FavoritesState.LoggedOut) "Every playlist on OnlyBoosts. Log in on the Account tab and the playlists you favorite will be kept here."
                 else "Every playlist on OnlyBoosts. The playlists you favorite will be kept here.",
-                onBack = null, onRetry = vm::retryDirectory, onOpen = open,
+                pinned = pinned, onPin = vm::setPinned, onBack = null, onRetry = vm::retryDirectory, onOpen = open,
             )
             else -> YourPlaylists(
-                mine, loading = favorites is FavoritesState.Loading, directory = directory,
+                mine, loading = favorites is FavoritesState.Loading, directory = directory, pinned = pinned, onPin = vm::setPinned,
                 onBrowse = { onNavigate(stack + PlaylistRoutes.BROWSE) }, onOpen = open,
             )
         }
@@ -232,6 +270,8 @@ private fun YourPlaylists(
     mine: List<FavoritesRepository.Row>,
     loading: Boolean,
     directory: DirectoryState,
+    pinned: Set<String>,
+    onPin: (Pin, Boolean) -> Unit,
     onBrowse: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
@@ -278,6 +318,8 @@ private fun YourPlaylists(
                 art = p?.artUrl ?: row.image,
                 dimmed = unlisted,
                 onClick = { onOpen(row.key) },
+                // Any playlist OnlyBoosts lists can be pinned, favorited or not (Reed, 2026-12-20).
+                pin = p?.let { PinChoice(it.guid in pinned) { on -> onPin(Pins.of(it), on) } },
             )
         }
     }
@@ -289,6 +331,8 @@ private fun PlaylistDirectory(
     title: String,
     directory: DirectoryState,
     note: String?,
+    pinned: Set<String>,
+    onPin: (Pin, Boolean) -> Unit,
     onBack: (() -> Unit)?,
     onRetry: () -> Unit,
     onOpen: (String) -> Unit,
@@ -340,7 +384,10 @@ private fun PlaylistDirectory(
                 )
             }
             else -> items(shown, key = { "p" + it.guid }) { p ->
-                PlaylistRow(p.title, sizeAndMaker(p), p.artUrl, dimmed = false, onClick = { onOpen(p.guid) })
+                PlaylistRow(
+                    p.title, sizeAndMaker(p), p.artUrl, dimmed = false, onClick = { onOpen(p.guid) },
+                    pin = PinChoice(p.guid in pinned) { on -> onPin(Pins.of(p), on) },
+                )
             }
         }
     }
@@ -351,6 +398,21 @@ internal fun sizeAndMaker(p: Playlist): String = listOfNotNull(songCount(p.songs
 
 internal fun songCount(n: Int): String = if (n == 1) "1 song" else "%,d songs".format(n)
 
+/** Whether a row's playlist is pinned to Home, and how to change that. */
+internal class PinChoice(val pinned: Boolean, val set: (Boolean) -> Unit)
+
+/** The one entry of a playlist's menu: Pin To Home, or Unpin From Home once it is pinned. */
+@Composable
+internal fun PinMenuItem(choice: PinChoice, onDone: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(if (choice.pinned) "Unpin From Home" else "Pin To Home") },
+        leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
+        onClick = { onDone(); choice.set(!choice.pinned) },
+    )
+}
+
+/** One playlist in a list. A long press opens its menu (Reed, 2026-12-20), as the ⋮ on its own screen does. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PlaylistRow(
     title: String,
@@ -358,39 +420,50 @@ internal fun PlaylistRow(
     art: String?,
     dimmed: Boolean,
     onClick: () -> Unit,
+    pin: PinChoice? = null,
     trailing: @Composable () -> Unit = {},
 ) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Artwork(art, Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).alpha(if (dimmed) 0.5f else 1f))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f).alpha(if (dimmed) 0.6f else 1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            subtitle?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .combinedClickable(onClick = onClick, onLongClick = pin?.let { { menu = true } }, onLongClickLabel = pin?.let { "More for $title" })
+                .padding(vertical = 6.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Artwork(art, Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).alpha(if (dimmed) 0.5f else 1f))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f).alpha(if (dimmed) 0.6f else 1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                subtitle?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
+            trailing()
         }
-        trailing()
+        if (pin != null) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) { PinMenuItem(pin) { menu = false } }
+        }
     }
 }
 
 /**
  * One playlist (PLAN.md, A Playlist's Screen): what it is, Play and Shuffle, then its songs in the curator's order
  * under the curator's own section headings. A tap on a song plays the playlist from that song on. A song that cannot
- * be played here is dimmed.
+ * be played here is dimmed. The ⋮ at the top pins it to Home.
  */
 @Composable
-private fun PlaylistScreen(
+internal fun PlaylistScreen(
     vm: PlaylistsViewModel,
     guid: String,
     /** The directory's row for it; null while the directory is loading, or when OnlyBoosts does not list it. */
     listed: Playlist?,
     directoryKnown: Boolean,
-    /** The member's favorites row for it, which names one OnlyBoosts does not list. */
-    favorite: FavoritesRepository.Row?,
+    /** Its name and picture from elsewhere (the member's favorites, a pin), for one the directory does not give. */
+    fallback: FavoritesRepository.Row?,
     ui: PlayerUi,
+    pinned: Boolean,
+    onPin: (Pin, Boolean) -> Unit,
     onBack: () -> Unit,
     onPlay: (String, String, Boolean, Int?) -> Unit,
     onToggle: () -> Unit,
@@ -402,7 +475,7 @@ private fun PlaylistScreen(
     // The player reads every page to play it; the screen then shows the whole list too.
     LaunchedEffect(current, ui.startingPlaylist) { if (current && ui.startingPlaylist == null) vm.showPhoneCopy(guid) }
 
-    val title = listed?.title ?: favorite?.title ?: "Playlist"
+    val title = listed?.title ?: fallback?.title ?: "Playlist"
     val ready = state as? PlaylistSongsState.Ready
     val playable = remember(ready?.tracks) { ready?.tracks.orEmpty().associate { it.position to (PlaylistQueue.songOf(it) != null) } }
     val canPlay = playable.values.any { it }
@@ -412,10 +485,26 @@ private fun PlaylistScreen(
 
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp)) {
         item(key = "top") {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                Spacer(Modifier.weight(1f))
+                // Any playlist OnlyBoosts lists can be pinned to Home. One already pinned can always be unpinned.
+                val choice = when {
+                    listed != null -> PinChoice(pinned) { on -> onPin(Pins.of(listed), on) }
+                    pinned -> PinChoice(true) { onPin(Pin(Pins.PLAYLIST, guid, title), false) }
+                    else -> null
+                }
+                if (choice != null) {
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) { PinMenuItem(choice) { menu = false } }
+                    }
+                }
+            }
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Artwork(listed?.artUrl ?: favorite?.image, Modifier.size(120.dp).clip(RoundedCornerShape(12.dp)))
+                Artwork(listed?.artUrl ?: fallback?.image, Modifier.size(120.dp).clip(RoundedCornerShape(12.dp)))
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)

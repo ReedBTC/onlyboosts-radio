@@ -1,0 +1,117 @@
+package social.onlyboosts.app.data
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import java.io.File
+
+/**
+ * Something pinned to Home (Reed, 2026-12-20): a playlist, or a favorited album. The record carries what Home draws,
+ * its name, picture and size, so Home shows its pins with no request to anyone.
+ */
+@Serializable
+data class Pin(
+    /** [Pins.PLAYLIST] or [Pins.ALBUM]. */
+    val kind: String,
+    /** The playlist's or the album's feed guid. */
+    val guid: String,
+    val title: String,
+    /** Who made it: a playlist's credit line, an album's artist. Feed text, shown as text. */
+    val subtitle: String? = null,
+    val artUrl: String? = null,
+    /** How many songs it holds, as last seen. */
+    val songs: Int? = null,
+    /** An album's songs in its own order (album guid, newline, item guid), as last seen in the member's favorites. */
+    val songIds: List<String> = emptyList(),
+) {
+    val key: String get() = "$kind:$guid"
+}
+
+/**
+ * The pins, kept on this phone only (Reed, 2026-12-20: they join the app's synced settings when stations are built).
+ * In the order they were pinned.
+ */
+object Pins {
+    const val PLAYLIST = "playlist"
+    const val ALBUM = "album"
+    /** More than anyone scrolls through on Home; the oldest stay. */
+    const val MAX = 100
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val _pins = MutableStateFlow<List<Pin>>(emptyList())
+    val pins: StateFlow<List<Pin>> = _pins
+    @Volatile private var loaded = false
+
+    /** Reads the saved pins once; later calls do nothing. */
+    @Synchronized fun load(context: Context) {
+        if (loaded) return
+        _pins.value = try {
+            json.decodeFromString(ListSerializer(Pin.serializer()), file(context).readText()).filter { it.guid.isNotEmpty() }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        loaded = true
+    }
+
+    /** Pins it, or replaces the record of one already pinned. False when Home is full. */
+    @Synchronized fun pin(context: Context, pin: Pin): Boolean {
+        load(context)
+        val next = added(_pins.value, pin) ?: return false
+        save(context, next)
+        return true
+    }
+
+    @Synchronized fun unpin(context: Context, kind: String, guid: String) {
+        load(context)
+        save(context, _pins.value.filterNot { it.kind == kind && it.guid == guid })
+    }
+
+    /** The playlist directory arrived: pinned playlists take its current names, pictures and sizes. */
+    @Synchronized fun refreshPlaylists(context: Context, directory: List<Playlist>) {
+        load(context)
+        val next = refreshed(_pins.value, directory)
+        if (next != _pins.value) save(context, next)
+    }
+
+    /** The member's favorites arrived: pinned albums take their current names, pictures and songs. */
+    @Synchronized fun refreshAlbums(context: Context, albums: List<Pin>) {
+        load(context)
+        val byGuid = albums.associateBy { it.guid }
+        val next = _pins.value.map { p -> if (p.kind == ALBUM) byGuid[p.guid] ?: p else p }
+        if (next != _pins.value) save(context, next)
+    }
+
+    internal fun added(pins: List<Pin>, pin: Pin): List<Pin>? {
+        val at = pins.indexOfFirst { it.key == pin.key }
+        if (at >= 0) return pins.toMutableList().also { it[at] = pin }
+        return if (pins.size >= MAX) null else pins + pin
+    }
+
+    internal fun refreshed(pins: List<Pin>, directory: List<Playlist>): List<Pin> {
+        val byGuid = directory.associateBy { it.guid }
+        return pins.map { p ->
+            val row = byGuid[p.guid]?.takeIf { p.kind == PLAYLIST } ?: return@map p
+            p.copy(title = row.title, subtitle = row.credit, artUrl = row.artUrl, songs = row.songs)
+        }
+    }
+
+    /** A playlist as a pin. */
+    fun of(p: Playlist) = Pin(PLAYLIST, p.guid, p.title, p.credit, p.artUrl, p.songs)
+
+    private fun save(context: Context, pins: List<Pin>) {
+        _pins.value = pins
+        try {
+            val f = file(context)
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            tmp.writeText(json.encodeToString(ListSerializer(Pin.serializer()), pins))
+            if (!tmp.renameTo(f)) { f.writeText(tmp.readText()); tmp.delete() }
+        } catch (e: Exception) {
+            // The pin stands for this session; it could not be kept.
+        }
+    }
+
+    private fun file(context: Context) = File(context.applicationContext.filesDir, "pins.json")
+}

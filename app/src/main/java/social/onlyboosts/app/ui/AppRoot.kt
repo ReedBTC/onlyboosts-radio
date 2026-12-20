@@ -42,6 +42,8 @@ import coil3.toBitmap
 import coil3.request.SuccessResult
 import coil3.SingletonImageLoader
 import social.onlyboosts.app.data.ArtCache
+import social.onlyboosts.app.data.Pins
+import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.radio.PickReason
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Leaderboard
@@ -165,6 +167,13 @@ fun AppRoot(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     // Where the listener is inside the Playlists tab, newest last; empty is its front page.
     var playlistStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // A pin opened from Home (its key): it shows on the Home tab, and back returns to Home.
+    var homePin by rememberSaveable { mutableStateOf<String?>(null) }
+    val pins by Pins.pins.collectAsStateWithLifecycle()
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Pins.load(appContext) } }
+    // Unpinned while its screen was open: back to Home, and no stale screen if it is pinned again later.
+    LaunchedEffect(pins, homePin) { if (homePin != null && pins.none { it.key == homePin }) homePin = null }
 
     FavoriteCards(accountVm)
     LaunchedEffect(accountVm, vm) { accountVm.onListsChanged = { skip -> vm.listsChanged(skip) } }
@@ -192,6 +201,19 @@ fun AppRoot(
                             onAccount = { searchOpen = false; tab = Tab.Account },
                             onClose = { searchOpen = false },
                         )
+                    } else if (pins.firstOrNull { it.key == homePin }?.kind == Pins.PLAYLIST) {
+                        val pin = pins.first { it.key == homePin }
+                        val directory by playlistsVm.directory.collectAsStateWithLifecycle()
+                        // The same copy of the directory the playlist's own read uses: asked for only when it is old.
+                        LaunchedEffect(Unit) { playlistsVm.loadDirectory() }
+                        PlaylistScreen(
+                            playlistsVm, pin.guid,
+                            listed = (directory as? DirectoryState.Ready)?.playlists?.firstOrNull { it.guid == pin.guid },
+                            directoryKnown = directory is DirectoryState.Ready,
+                            fallback = FavoritesRepository.Row(pin.guid, pin.title, pin.subtitle, pin.artUrl),
+                            ui = ui, pinned = true, onPin = playlistsVm::setPinned,
+                            onBack = { homePin = null }, onPlay = vm::playPlaylist, onToggle = vm::togglePlay,
+                        )
                     } else {
                         val settings by vm.radioSettings.collectAsStateWithLifecycle()
                         val favState by accountVm.favorites.collectAsStateWithLifecycle()
@@ -209,7 +231,23 @@ fun AppRoot(
                             onStart = vm::setRadioStart,
                             onTimes = vm::setFavoriteTimes,
                             onSearch = { searchOpen = true },
-                        )
+                        ) {
+                            val directory by playlistsVm.directory.collectAsStateWithLifecycle()
+                            // The phone's copy only, so a pin OnlyBoosts no longer lists can say so. Home asks no one.
+                            LaunchedEffect(pins.isNotEmpty()) { if (pins.isNotEmpty()) playlistsVm.loadCachedDirectory() }
+                            val listed = remember(directory) { (directory as? DirectoryState.Ready)?.playlists?.mapTo(HashSet()) { it.guid } }
+                            PinnedSection(
+                                pins, ui,
+                                status = { pin ->
+                                    PinStatus(unavailable = "No longer on OnlyBoosts".takeIf { pin.kind == Pins.PLAYLIST && listed != null && pin.guid !in listed })
+                                },
+                                onOpen = { pin -> homePin = pin.key },
+                                onPlay = { pin -> if (pin.kind == Pins.PLAYLIST) vm.playPlaylist(pin.guid, pin.title, false) },
+                                onToggle = vm::togglePlay,
+                                onUnpin = { pin -> playlistsVm.setPinned(pin, false) },
+                                onGoToPlaylists = { playlistStack = emptyList(); tab = Tab.Playlists },
+                            )
+                        }
                     }
                     Tab.Favorites -> FavoritesScreen(
                         accountVm,
@@ -276,13 +314,14 @@ fun AppRoot(
       TabBar(
           tab, playerOpen = nowPlayingOpen && ui.nowPlaying != null,
           onSelect = { t ->
-              if (t == Tab.Home && tab == Tab.Home) searchOpen = false
+              if (t == Tab.Home && tab == Tab.Home) { searchOpen = false; homePin = null }
               // The tab's own button, pressed while on it, goes back to its front page.
               if (t == Tab.Playlists && tab == Tab.Playlists) playlistStack = emptyList()
               tab = t; nowPlayingOpen = false
           },
       )
     }
+    BackHandler(enabled = homePin != null && !searchOpen && tab == Tab.Home && !nowPlayingOpen) { homePin = null }
     BackHandler(enabled = searchOpen && tab == Tab.Home && !nowPlayingOpen) { searchOpen = false }
     BackHandler(enabled = playlistStack.isNotEmpty() && tab == Tab.Playlists && !nowPlayingOpen) { playlistStack = playlistStack.dropLast(1) }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
@@ -314,6 +353,8 @@ private fun HomeScreen(
     onStart: (RadioSettings.Start) -> Unit,
     onTimes: (Int) -> Unit,
     onSearch: () -> Unit,
+    /** What follows the radio card: the listener's pins. */
+    below: @Composable () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -354,6 +395,8 @@ private fun HomeScreen(
             Spacer(Modifier.height(12.dp))
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
+        Spacer(Modifier.height(20.dp))
+        below()
     }
     if (settingsOpen) RadioSettingsSheet(ui, settings, favoritesCount, loggedIn, onStart, onTimes, onDismiss = { settingsOpen = false })
 }

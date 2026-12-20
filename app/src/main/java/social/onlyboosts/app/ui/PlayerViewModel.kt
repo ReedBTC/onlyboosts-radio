@@ -81,7 +81,8 @@ data class PlayerUi(
     val radioOn: Boolean get() = nowPlaying != null && !shufflingFavorites && playlist == null
 }
 
-data class PlayingPlaylist(val guid: String, val title: String, val shuffle: Boolean)
+/** [kind] is what it is: a playlist, or a favorited album played the same way ([social.onlyboosts.app.data.Pins]). */
+data class PlayingPlaylist(val guid: String, val title: String, val shuffle: Boolean, val kind: String = social.onlyboosts.app.data.Pins.PLAYLIST)
 
 /** The screens' side of the radio: a MediaController connected to [RadioService]. */
 @UnstableApi
