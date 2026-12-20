@@ -418,6 +418,16 @@ class RadioService : MediaLibraryService() {
     private fun setPlaylistShuffle(on: Boolean) {
         val p = playlist?.takeIf { mode == Mode.PLAYLIST } ?: return
         if (p.shuffle == on || player.mediaItemCount == 0) return
+        if (p.ended) {
+            // Stopped at its top after its last song: there is no song playing to keep, so it is set up again from
+            // its top in the order asked for, still stopped (and still asking for no song's file).
+            p.shuffle = on
+            p.entries = PlaylistQueue.arrange(p.base, on)
+            val (items, index) = windowAt(p, 0)
+            player.setMediaItems(items, index, 0)
+            announce()
+            return
+        }
         val playing = player.currentMediaItem?.let(::playlistPositionOf)
         val r = PlaylistQueue.reorder(p.base, on, playing, carryOn = playlistCarriesOnAt())
         p.shuffle = on
