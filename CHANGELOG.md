@@ -37,7 +37,9 @@ The first release.
 - **Account.** Your wallet's name and balance, and the Don't Recommend and Play Less Often lists with each song's
   cover and artist.
 - **Favorites.** Your Podcasting 2.0 favorites list (kind 10333), read and edited with the same rules as the
-  OnlyBoosts website, and played on its own from the Favorites tab. Saving to Nostr is on from the start; Save
+  OnlyBoosts website, and played on its own from the Favorites tab. A single (a one-track release) counts as its
+  song: hearting it saves the song, a single saved earlier as an album shows among your songs with its heart
+  filled, and unhearting it takes off whichever of the two your list holds. Saving to Nostr is on from the start; Save
   Favorites To Nostr in Account turns it off.
 - **Boosting.** Nostr Wallet Connect, with the website's payment rules: splits from the song's value block at boost
   time, each confirmed separately (including Lightning addresses on their owner's own domain that Alby hosts), Retry for a failed split, and another wallet for a declined invoice. A boost

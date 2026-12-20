@@ -37,18 +37,18 @@ android {
 
     buildTypes {
         debug {
-            // For You from a preview of the site, for checking an API change before it reaches production:
-            // ./gradlew assembleDebug -PobRecommendOrigin=https://<branch>.onlyboosts.pages.dev
-            val recommendOrigin = (project.findProperty("obRecommendOrigin") as String?) ?: "https://onlyboosts.social"
-            require(Regex("""https://[a-z0-9.-]+""").matches(recommendOrigin)) { "obRecommendOrigin must be an https origin" }
-            buildConfigField("String", "RECOMMEND_ORIGIN", "\"$recommendOrigin\"")
+            // For You and the favorites lookup from a preview of the site, for checking an API change before it
+            // reaches production: ./gradlew assembleDebug -PobApiOrigin=https://<branch>.onlyboosts.pages.dev
+            val apiOrigin = (project.findProperty("obApiOrigin") as String?) ?: "https://onlyboosts.social"
+            require(Regex("""https://[a-z0-9.-]+""").matches(apiOrigin)) { "obApiOrigin must be an https origin" }
+            buildConfigField("String", "API_ORIGIN", "\"$apiOrigin\"")
             // Debug builds install beside a future release build and never replace it.
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             resValue("string", "app_name", "OB Radio Dev")
         }
         release {
-            buildConfigField("String", "RECOMMEND_ORIGIN", "\"https://onlyboosts.social\"")
+            buildConfigField("String", "API_ORIGIN", "\"https://onlyboosts.social\"")
             resValue("string", "app_name", "OB Radio")
             isMinifyEnabled = true
             isShrinkResources = true

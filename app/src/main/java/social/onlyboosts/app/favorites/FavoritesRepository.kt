@@ -57,6 +57,12 @@ class FavoritesRepository(private val context: Context) {
         val itemKeys: Set<String> = emptySet(),
         /** Every album or show on the list (either half, any medium), straight from the list: no lookup involved. */
         val feedKeys: Set<String> = emptySet(),
+        /**
+         * Singles on the list as their album (the site's single rule, docs/favorites.md "The Heart"): feed guid to
+         * the single's one song id ("feedGuid\nitemGuid"). Its heart is filled through the album entry, and a remove
+         * takes the album entry off too. Shown among Songs, not Albums.
+         */
+        val singleAlbumSong: Map<String, String> = emptyMap(),
         /** For You's seeds: music albums favorited whole, and music songs favorited as (album, item). */
         val seedAlbums: List<String> = emptyList(),
         val seedSongs: List<Pair<String, String>> = emptyList(),
@@ -76,6 +82,8 @@ class FavoritesRepository(private val context: Context) {
         val feed: String? = null,
         /** A show's author: for an album, its artist. */
         val author: String? = null,
+        /** A music feed of one track by the index's count (the site's single; never true for a count it hasn't read). */
+        val single: Boolean? = null,
     )
 
     @Serializable
@@ -140,19 +148,31 @@ class FavoritesRepository(private val context: Context) {
             }
         }.distinctBy { it.id }
         saveForRadio(playable)
-        // Songs favorited one by one (not through their album): Don't Recommend never removes these from the radio.
-        File(context.filesDir, CHOSEN_SONGS_FILE).writeText(musicItems.joinToString("\n") { "${it.feedGuid}|${it.itemGuid}" })
+        val singles = singleAlbumSongs(musicFeeds.map { it.feedGuid }, { names.feeds[it]?.single == true },
+            { f -> rss[f]?.items?.map { i -> i.guid } })
+        // Songs the member chose one by one (a single on the list as its album counts: a single is its song). Don't
+        // Recommend never removes these from the radio.
+        File(context.filesDir, CHOSEN_SONGS_FILE).writeText(
+            (musicItems.map { "${it.feedGuid}|${it.itemGuid}" } + singles.values.map { it.replace('\n', '|') }).distinct().joinToString("\n"),
+        )
 
         Snapshot(
             trusted = read.trusted,
             found = ev != null,
-            songs = musicItems.map {
+            songs = (musicItems.map {
                 val row = names.items["${it.feedGuid}|${it.itemGuid}"]
                 val feed = rss[it.feedGuid]
                 Row("${it.feedGuid}|${it.itemGuid}", row?.title ?: feed?.items?.firstOrNull { i -> i.guid == it.itemGuid }?.title ?: "Unknown song",
                     feed?.author?.takeIf { a -> a.isNotBlank() } ?: feed?.title, row?.artwork ?: row?.image ?: feed?.image)
-            },
-            albums = musicFeeds.map {
+            } + singles.map { (feedGuid, songId) ->
+                // A single on the list as its album is shown as its song.
+                val row = names.feeds[feedGuid]
+                val feed = rss[feedGuid]
+                val item = feed?.items?.firstOrNull { i -> "$feedGuid\n${i.guid}" == songId }
+                Row(songId.replace('\n', '|'), item?.title ?: row?.title ?: "Unknown song",
+                    feed?.author?.takeIf { a -> a.isNotBlank() } ?: row?.author, item?.image ?: row?.artwork ?: row?.image ?: feed?.image)
+            }).distinctBy { it.key },
+            albums = musicFeeds.filter { it.feedGuid !in singles }.map {
                 val row = names.feeds[it.feedGuid]
                 val feed = rss[it.feedGuid]
                 Row(it.feedGuid, row?.title ?: feed?.title ?: "Unknown album", feed?.author?.takeIf { a -> a.isNotBlank() },
@@ -166,8 +186,11 @@ class FavoritesRepository(private val context: Context) {
             playlistCount = kinds.playlists,
             itemKeys = list.items.mapTo(HashSet()) { "${it.feedGuid}|${it.itemGuid}" },
             feedKeys = list.feeds.mapTo(HashSet()) { it.feedGuid },
-            seedAlbums = musicFeeds.map { it.feedGuid }.distinct(),
-            seedSongs = musicItems.map { it.feedGuid to it.itemGuid }.distinct(),
+            // A single seeds For You as its song, which seeds its album too (the site's request rule).
+            seedAlbums = musicFeeds.map { it.feedGuid }.filter { it !in singles }.distinct(),
+            seedSongs = (musicItems.map { it.feedGuid to it.itemGuid } +
+                singles.values.map { it.substringBefore('\n') to it.substringAfter('\n') }).distinct(),
+            singleAlbumSong = singles,
             relayRead = read,
             writeRelays = writeRelays,
             opened = opened,
@@ -249,6 +272,17 @@ class FavoritesRepository(private val context: Context) {
          * (medium "musicL", a list of other feeds' songs, often thousands) is never expanded into songs, so the
          * Favorites radio stays the member's own picks (Reed, 2026-12-19). The index's medium wins over the list's hint.
          */
+        /**
+         * The singles among albums favorited whole: those the index counts as one track ([isSingle]) whose own feed
+         * lists exactly one song ([itemsOf]). With no feed read, or more songs than the count says, it stays an album,
+         * as the site's /show keeps the album's heart.
+         */
+        internal fun singleAlbumSongs(albums: List<String>, isSingle: (String) -> Boolean, itemsOf: (String) -> List<String>?): Map<String, String> =
+            albums.distinct().mapNotNull { f ->
+                val items = itemsOf(f)?.distinct() ?: return@mapNotNull null
+                if (!isSingle(f) || items.size != 1) null else f to "$f\n${items[0]}"
+            }.toMap()
+
         internal data class Kinds(
             val musicFeeds: List<FavoritesList.Entry.Feed>,
             val musicItems: List<FavoritesList.Entry.Item>,
@@ -270,7 +304,8 @@ class FavoritesRepository(private val context: Context) {
             return Kinds(musicFeeds, musicItems, playlists, other.coerceAtLeast(0))
         }
 
-        const val RESOLVE_URL = "https://onlyboosts.social/api/v1/favorites/resolve"
+        /** Debug builds can point it at a preview of the site (-PobApiOrigin); release builds never do. */
+        val RESOLVE_URL = "${social.onlyboosts.app.BuildConfig.API_ORIGIN}/api/v1/favorites/resolve"
         const val FAVORITE_SONGS_FILE = "favorite-songs.json"
         const val CHOSEN_SONGS_FILE = "favorite-chosen-songs.txt"
 

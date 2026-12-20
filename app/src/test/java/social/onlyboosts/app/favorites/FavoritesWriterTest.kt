@@ -358,6 +358,33 @@ class FavoritesWriterTest {
         assertEquals(Merge.Baseline(emptyList(), emptyList()), writer(w, store).loadBaseline())
     }
 
+    @Test fun `a single held as its song and its album - one heart's remove takes both off in one publish`() = go {
+        val w = twoRelays()
+        val other = "podcast:guid:cccccccc-0000-4000-8000-000000000003"
+        hold(w, list(listOf(listOf("alt", ALT), listOf("visibility", "public"), listOf("medium", "music"),
+            listOf("i", FEED), listOf("i", FEED, ITEM), listOf("i", other), listOf("k", "podcast:guid"))))
+        val album = FEED.removePrefix("podcast:guid:")
+        val item = ITEM.removePrefix("podcast:item:guid:")
+        val changes = social.onlyboosts.app.ui.AccountViewModel.favoriteChanges(album, item, add = false, itemHeld = true, albumHeld = true)
+        val r = writer(w).sync(changes)
+        assertEquals(Status.PUBLISHED, r.status)
+        assertEquals(1, w[A].published.size)
+        // Only the single's two entries left; the other album is untouched.
+        assertEquals(listOf(listOf("i", other)), iTags(r.event!!))
+    }
+
+    @Test fun `a single held as its album alone - the remove takes the album entry off and adds nothing`() = go {
+        val w = twoRelays()
+        hold(w, list(listOf(listOf("alt", ALT), listOf("visibility", "public"), listOf("medium", "music"),
+            listOf("i", FEED), listOf("k", "podcast:guid"))))
+        val changes = social.onlyboosts.app.ui.AccountViewModel.favoriteChanges(
+            FEED.removePrefix("podcast:guid:"), ITEM.removePrefix("podcast:item:guid:"), add = false, itemHeld = false, albumHeld = true,
+        )
+        val r = writer(w).sync(changes)
+        assertEquals(Status.PUBLISHED, r.status)
+        assertEquals(emptyList<List<String>>(), iTags(r.event!!))
+    }
+
     // =================================================================================================================
     // Adopting another app's list
     // =================================================================================================================

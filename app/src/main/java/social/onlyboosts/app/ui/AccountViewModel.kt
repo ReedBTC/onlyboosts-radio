@@ -32,14 +32,15 @@ import social.onlyboosts.app.nostr.AmberSigner
 
 /** A question the writer needs answered before it will save anything. */
 sealed interface FavoriteCard {
-    val change: FavoritesWriter.Change
-    data class Shrunk(override val change: FavoritesWriter.Change, val info: FavoritesWriter.Shrunk) : FavoriteCard
-    data class Uncheckable(override val change: FavoritesWriter.Change, val eventId: String) : FavoriteCard
-    data class NeedsMode(override val change: FavoritesWriter.Change, val eventId: String?) : FavoriteCard
+    /** One heart's changes: one, or two for a single held as both its song and its album (one publish). */
+    val changes: List<FavoritesWriter.Change>
+    data class Shrunk(override val changes: List<FavoritesWriter.Change>, val info: FavoritesWriter.Shrunk) : FavoriteCard
+    data class Uncheckable(override val changes: List<FavoritesWriter.Change>, val eventId: String) : FavoriteCard
+    data class NeedsMode(override val changes: List<FavoritesWriter.Change>, val eventId: String?) : FavoriteCard
 }
 
 /** Don't Recommend on something that is also a favorite: ask before saving (Reed, 2026-12-12). */
-data class AlsoUnfavorite(val change: PrivateList.Change, val favoriteChange: FavoritesWriter.Change, val what: String, val skip: Boolean)
+data class AlsoUnfavorite(val change: PrivateList.Change, val favoriteChanges: List<FavoritesWriter.Change>, val what: String, val skip: Boolean)
 
 /** A private list that lost most of itself since this phone last saw it: nothing saved until the member keeps it. */
 data class ListShrunkCard(val dTag: String, val change: PrivateList.Change, val eventId: String, val from: Int, val to: Int)
@@ -275,8 +276,8 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         val change = PrivateList.Change(true, tag)
         if (isFavorite(songId)) {
-            val fav = FavoritesWriter.Change(add = false, kind = "item", feedId = Merge.feedIdOf(albumGuid), itemId = "podcast:item:guid:$itemGuid")
-            _alsoUnfavorite.value = AlsoUnfavorite(change, fav, title, skip = true)
+            val (itemHeld, albumHeld) = held(songId)
+            _alsoUnfavorite.value = AlsoUnfavorite(change, favoriteChanges(albumGuid, itemGuid, add = false, itemHeld, albumHeld), title, skip = true)
             return
         }
         onListsChanged(true)
@@ -288,7 +289,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         _alsoUnfavorite.value = null
         if (remove == null) return // dismissed: nothing at all
         onListsChanged(true)
-        runListChange(PrivateListWriter.DONT_RECOMMEND, a.change, skip = a.skip, thenUnfavorite = if (remove) a.favoriteChange else null)
+        runListChange(PrivateListWriter.DONT_RECOMMEND, a.change, skip = a.skip, thenUnfavorite = if (remove) a.favoriteChanges else null)
     }
 
     /**
@@ -326,7 +327,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         else whyNot()?.let { _message.value = it } ?: runListChange(dTag, PrivateList.Change(false, tag), skip = false)
 
     private fun runListChange(
-        dTag: String, change: PrivateList.Change, skip: Boolean, thenUnfavorite: FavoritesWriter.Change? = null, keep: FavoritesWriter.Keep? = null,
+        dTag: String, change: PrivateList.Change, skip: Boolean, thenUnfavorite: List<FavoritesWriter.Change>? = null, keep: FavoritesWriter.Keep? = null,
     ) {
         val acct = account.value ?: return
         val pendingKey = (if (dTag == PrivateListWriter.DONT_RECOMMEND) "dont:" else "less:") + (songIdOf(change.tag) ?: "")
@@ -374,8 +375,18 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Whether a song (its id: album guid, newline, item guid) is on the list as read. */
     fun isFavorite(songId: String): Boolean {
         _pending.value["fav:$songId"]?.let { return it }
-        val snap = (favorites.value as? FavoritesState.Loaded)?.snapshot ?: return false
-        return songId.replace('\n', '|') in snap.itemKeys
+        val (itemHeld, albumHeld) = held(songId)
+        return itemHeld || albumHeld
+    }
+
+    /**
+     * What the list holds for this song's heart: the song entry, and (for a single on the list as its album) the
+     * album entry. The site's single rule (docs/favorites.md, The Heart): filled on either.
+     */
+    private fun held(songId: String): Pair<Boolean, Boolean> {
+        val snap = (favorites.value as? FavoritesState.Loaded)?.snapshot ?: return false to false
+        val albumGuid = songId.substringBefore('\n')
+        return (songId.replace('\n', '|') in snap.itemKeys) to (snap.singleAlbumSong[albumGuid] == songId)
     }
 
     /** Whether the heart can act now: logged in with a signer, writing on, and the list read and readable. */
@@ -394,11 +405,8 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     fun toggleFavorite(songId: String) {
         whyNot()?.let { _message.value = it; return }
         val (albumGuid, itemGuid) = songId.split('\n').takeIf { it.size == 2 } ?: return
-        val change = FavoritesWriter.Change(
-            add = !isFavorite(songId), kind = "item",
-            feedId = Merge.feedIdOf(albumGuid), itemId = "podcast:item:guid:$itemGuid", medium = "music",
-        )
-        runChange(change)
+        val (itemHeld, albumHeld) = held(songId)
+        runChange(favoriteChanges(albumGuid, itemGuid, add = !isFavorite(songId), itemHeld, albumHeld))
     }
 
     /** The member's answer to a card. */
@@ -409,50 +417,56 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         when (c) {
             is FavoriteCard.Shrunk -> {
                 account.value?.let { keepsFor(it.pubkey) += FavoritesWriter.Keep("shrunk", c.info.current.id, c.info.from) }
-                runChange(c.change)
+                runChange(c.changes)
             }
             is FavoriteCard.Uncheckable -> {
                 account.value?.let { keepsFor(it.pubkey) += FavoritesWriter.Keep("uncheckable", c.eventId) }
-                runChange(c.change)
+                runChange(c.changes)
             }
-            is FavoriteCard.NeedsMode -> runChange(c.change, mode = mode, userChose = true, expect = c.eventId)
+            is FavoriteCard.NeedsMode -> runChange(c.changes, mode = mode, userChose = true, expect = c.eventId)
         }
     }
 
     private fun runChange(
-        change: FavoritesWriter.Change,
+        changes: List<FavoritesWriter.Change>,
         keep: List<FavoritesWriter.Keep> = emptyList(),
         mode: String? = null,
         userChose: Boolean = false,
         expect: String? = null,
     ) {
         val acct = account.value ?: return
-        val songId = change.itemId?.removePrefix("podcast:item:guid:")?.let { "${Merge.feedGuidOf(change.feedId)}\n$it" }
-        songId?.let { setPending("fav:$it", change.add) }
+        if (changes.isEmpty()) return
+        // One heart, one direction: every change in it adds, or every change removes.
+        val add = changes.first().add
+        val song = changes.firstOrNull { it.kind == "item" } ?: changes.first()
+        val songId = changes.firstNotNullOfOrNull { c -> c.itemId?.removePrefix("podcast:item:guid:")?.let { "${Merge.feedGuidOf(c.feedId)}\n$it" } }
+            ?: (_favorites.value as? FavoritesState.Loaded)?.snapshot?.singleAlbumSong?.get(Merge.feedGuidOf(song.id ?: song.feedId))
+        songId?.let { setPending("fav:$it", add) }
         queued {
             val w = writer(acct)
             if (userChose && mode != null) w.saveMode(mode)
-            val r = w.sync(listOf(change), mode = if (userChose) mode else w.loadMode(), userChose = userChose, keep = keep + keepsFor(acct.pubkey), expectEvent = expect)
+            val r = w.sync(changes, mode = if (userChose) mode else w.loadMode(), userChose = userChose, keep = keep + keepsFor(acct.pubkey), expectEvent = expect)
             _message.value = null
             if (r.status == FavoritesWriter.Status.PUBLISHED && songId != null) {
                 // The heart stays as tapped while the list reloads behind it.
                 (_favorites.value as? FavoritesState.Loaded)?.let { l ->
                     val k = songId.replace('\n', '|')
-                    val keys = if (change.add) l.snapshot.itemKeys + k else l.snapshot.itemKeys - k
-                    _favorites.value = FavoritesState.Loaded(l.snapshot.copy(itemKeys = keys))
+                    val keys = if (add) l.snapshot.itemKeys + k else l.snapshot.itemKeys - k
+                    val singles = if (add) l.snapshot.singleAlbumSong else l.snapshot.singleAlbumSong - songId.substringBefore('\n')
+                    _favorites.value = FavoritesState.Loaded(l.snapshot.copy(itemKeys = keys, singleAlbumSong = singles))
                 }
             }
             songId?.let { setPending("fav:$it", null) }
             when (r.status) {
                 FavoritesWriter.Status.PUBLISHED -> {
-                    _message.value = if (change.add) "Added to your favorites." else "Removed from your favorites."
+                    _message.value = if (add) "Added to your favorites." else "Removed from your favorites."
                     favoritesChanged = true
                     refreshFavorites()
                 }
                 FavoritesWriter.Status.UNCHANGED -> refreshFavorites()
-                FavoritesWriter.Status.SHRUNK -> _card.value = FavoriteCard.Shrunk(change, r.shrunk!!)
-                FavoritesWriter.Status.UNCHECKABLE -> _card.value = FavoriteCard.Uncheckable(change, r.uncheckable!!.current.id)
-                FavoritesWriter.Status.NEEDS_MODE -> _card.value = FavoriteCard.NeedsMode(change, r.event?.id)
+                FavoritesWriter.Status.SHRUNK -> _card.value = FavoriteCard.Shrunk(changes, r.shrunk!!)
+                FavoritesWriter.Status.UNCHECKABLE -> _card.value = FavoriteCard.Uncheckable(changes, r.uncheckable!!.current.id)
+                FavoritesWriter.Status.NEEDS_MODE -> _card.value = FavoriteCard.NeedsMode(changes, r.event?.id)
                 else -> _message.value = messageFor(r)
             }
         }
@@ -478,6 +492,25 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         const val NEEDS_LOGIN = "Log in to use this."
         const val NEEDS_WRITING = "Turn on Save Favorites To Nostr to use this."
         private const val WRITE_KEY = "save_to_nostr"
+
+        /**
+         * A song heart's changes (the site's changesFor, docs/favorites.md, The Heart). Add writes the song entry
+         * alone. Remove takes off exactly what the list holds of the song entry and, for a single on the list as its
+         * album, the album entry: both in one publish when both are there, and nothing else. A stored favorite is
+         * never rewritten.
+         */
+        internal fun favoriteChanges(albumGuid: String, itemGuid: String, add: Boolean, itemHeld: Boolean, albumHeld: Boolean): List<FavoritesWriter.Change> {
+            val item = FavoritesWriter.Change(
+                add = add, kind = "item", feedId = Merge.feedIdOf(albumGuid), itemId = "podcast:item:guid:$itemGuid", medium = "music",
+            )
+            if (add) return listOf(item)
+            val album = FavoritesWriter.Change(add = false, kind = "feed", id = Merge.feedIdOf(albumGuid), medium = "music")
+            return when {
+                itemHeld && albumHeld -> listOf(item, album)
+                albumHeld -> listOf(album)
+                else -> listOf(item)
+            }
+        }
     }
 
     private fun messageFor(r: FavoritesWriter.Result): String = "Nothing was saved. " + when (r.status) {

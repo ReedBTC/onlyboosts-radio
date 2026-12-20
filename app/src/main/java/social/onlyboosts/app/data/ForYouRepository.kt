@@ -28,8 +28,8 @@ import java.net.URL
  */
 class ForYouRepository(
     private val context: Context,
-    /** The site; debug builds can point at a preview of it (-PobRecommendOrigin), release builds never do. */
-    private val origin: String = BuildConfig.RECOMMEND_ORIGIN,
+    /** The site; debug builds can point at a preview of it (-PobApiOrigin), release builds never do. */
+    private val origin: String = BuildConfig.API_ORIGIN,
 ) {
     private val state = context.getSharedPreferences("for_you", Context.MODE_PRIVATE)
 
