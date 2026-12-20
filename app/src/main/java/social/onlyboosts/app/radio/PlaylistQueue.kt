@@ -42,8 +42,26 @@ object PlaylistQueue {
         skip: (Entry) -> Boolean = { false },
         first: Int? = null,
         random: Random = Random.Default,
+    ): List<Entry> = arrange(tracks.mapNotNull { t -> songOf(t)?.let { Entry(t.position, it) } }, shuffle, skip, first, random)
+
+    /**
+     * A favorited album's songs as entries, numbered from 1 in the album's own order (Reed, 2026-12-20). [songIds] is
+     * that order; [saved] is what the phone holds of the member's favorites, by song id. A song the phone no longer
+     * holds, or a live stream, is left out. The album's screen and the player both number the songs here, so a tap
+     * on a song starts at that song.
+     */
+    fun albumEntries(songIds: List<String>, saved: Map<String, Song>): List<Entry> =
+        songIds.distinct().mapNotNull { saved[it] }.filter { !SongRules.isStream(it.audioUrl) }.mapIndexed { i, s -> Entry(i + 1, s) }
+
+    /** As [order], for entries already known to be songs: an album played the way a playlist is. */
+    fun arrange(
+        all: List<Entry>,
+        shuffle: Boolean,
+        skip: (Entry) -> Boolean = { false },
+        first: Int? = null,
+        random: Random = Random.Default,
     ): List<Entry> {
-        val entries = tracks.mapNotNull { t -> songOf(t)?.let { Entry(t.position, it) } }.filterNot(skip)
+        val entries = all.filterNot(skip)
         if (!shuffle) return entries
         val once = entries.distinctBy { it.song.id }.shuffled(random)
         val lead = first?.let { p -> entries.firstOrNull { it.position == p } } ?: return once

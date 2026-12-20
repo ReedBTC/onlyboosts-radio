@@ -39,8 +39,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import social.onlyboosts.app.data.Pin
 import social.onlyboosts.app.data.Pins
+import social.onlyboosts.app.favorites.FavoritesRepository
+import social.onlyboosts.app.radio.PlaylistQueue
 
 /** What Home knows about one pin beyond its record. */
 internal class PinStatus(
@@ -145,6 +160,133 @@ private fun PinRow(
                     leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
                     onClick = { menu = false; onUnpin() },
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Why a pinned album cannot be played, or null when it can: it plays from the member's favorites, so one taken off
+ * the list (here or in another app) has nothing to play. Said only on a list the relays answered for.
+ */
+internal fun albumUnavailable(pin: Pin, favorites: FavoritesState): String? {
+    val snap = (favorites as? FavoritesState.Loaded)?.snapshot?.takeIf { it.trusted } ?: return null
+    return "No longer in your favorites".takeIf { snap.albums.none { it.key == pin.guid } }
+}
+
+/**
+ * A pinned favorite album, opened from Home (Reed, 2026-12-20): the playlist's screen for an album. Play and Shuffle
+ * play it through once; a tap on a song plays the album from that song on. Its songs are the ones the phone kept
+ * from the member's favorites, so the screen asks no one for anything.
+ */
+@Composable
+internal fun PinnedAlbumScreen(
+    pin: Pin,
+    ui: PlayerUi,
+    unavailable: String?,
+    onUnpin: () -> Unit,
+    onBack: () -> Unit,
+    /** Shuffled or not, and the place of a tapped song. */
+    onPlay: (Boolean, Int?) -> Unit,
+    onToggle: () -> Unit,
+) {
+    val context = LocalContext.current.applicationContext
+    val entries by produceState<List<PlaylistQueue.Entry>?>(null, pin.songIds) {
+        value = withContext(Dispatchers.IO) {
+            PlaylistQueue.albumEntries(pin.songIds, FavoritesRepository.savedSongs(context).associateBy { it.id })
+        }
+    }
+    val current = ui.playlist?.let { it.guid == pin.guid && it.kind == Pins.ALBUM } == true
+    val active = current && (ui.isPlaying || ui.buffering)
+    val starting = ui.startingPlaylist == pin.guid
+    val canPlay = unavailable == null && !entries.isNullOrEmpty()
+    val playingPosition = ui.nowPlaying?.takeIf { it.playlistGuid == pin.guid && it.playlistKind == Pins.ALBUM }?.playlistPosition
+    var menu by remember { mutableStateOf(false) }
+    LazyColumn(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
+    ) {
+        item(key = "top") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                Spacer(Modifier.weight(1f))
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Unpin From Home") },
+                            leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
+                            onClick = { menu = false; onUnpin() },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Artwork(pin.artUrl, Modifier.size(120.dp).clip(RoundedCornerShape(12.dp)))
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(pin.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    pin.subtitle?.takeIf { it.isNotBlank() }?.let {
+                        Spacer(Modifier.height(2.dp))
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    (entries?.size ?: pin.songs)?.takeIf { it > 0 }?.let {
+                        Spacer(Modifier.height(2.dp))
+                        Text(songCount(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            if (unavailable == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = { if (current) onToggle() else onPlay(false, null) }, enabled = (canPlay || current) && !starting) {
+                        if (starting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Icon(if (active) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (active) "Pause" else "Play")
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    OutlinedButton(onClick = { onPlay(true, null) }, enabled = canPlay && !starting) {
+                        Icon(Icons.Filled.Shuffle, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Shuffle")
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text("Plays through once and stops.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+        val list = entries
+        when {
+            unavailable != null || (list != null && list.isEmpty()) -> item(key = "gone") {
+                Text(
+                    "This album is no longer in your favorites, so it can't be played from here.",
+                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            list == null -> item(key = "loading") {
+                Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
+            else -> items(list, key = { "t" + it.position }) { e ->
+                val now = playingPosition == e.position
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .clickable(onClickLabel = "Play from ${e.song.title}") { onPlay(false, e.position) }
+                        .padding(vertical = 12.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) {
+                        if (now) PlayingBars(ui.isPlaying, MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
+                        else Text(e.position.toString(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        e.song.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
     }

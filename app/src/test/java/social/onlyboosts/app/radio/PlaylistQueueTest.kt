@@ -89,4 +89,37 @@ class PlaylistQueueTest {
         assertEquals(PlaylistQueue.Window(0, 12), PlaylistQueue.window(size = 12, start = 5, behind = 20, ahead = 100))
         assertEquals(PlaylistQueue.Window(1975, 2000), PlaylistQueue.window(size = 2000, start = 1995, behind = 20, ahead = 100))
     }
+
+    private fun albumSong(n: Int, url: String = "https://example.invalid/a$n.mp3") =
+        social.onlyboosts.app.data.Song(itemGuid = "i$n", albumGuid = "album", title = "Track $n", artist = "Band", album = "Album", artUrl = null, audioUrl = url)
+
+    @Test fun `a favorited album plays in its own order, numbered from one`() {
+        val saved = (1..4).map { albumSong(it) }.associateBy { it.id }
+        val entries = PlaylistQueue.albumEntries(listOf("album\ni3", "album\ni1", "album\ni2"), saved)
+        assertEquals(listOf("Track 3", "Track 1", "Track 2"), entries.map { it.song.title })
+        assertEquals(listOf(1, 2, 3), entries.map { it.position })
+        // In order, a tap on the second song starts there; the order holds each song once.
+        val order = PlaylistQueue.arrange(entries, shuffle = false)
+        assertEquals(1, PlaylistQueue.startIndex(order, 2))
+    }
+
+    @Test fun `an album song the phone no longer holds, a repeat, or a stream is left out`() {
+        val saved = listOf(albumSong(1), albumSong(2, url = "https://example.invalid/live.m3u8"), albumSong(3)).associateBy { it.id }
+        val entries = PlaylistQueue.albumEntries(listOf("album\ni1", "album\ni1", "album\ni2", "album\ngone", "album\ni3"), saved)
+        assertEquals(listOf("Track 1", "Track 3"), entries.map { it.song.title })
+        assertEquals(listOf(1, 2), entries.map { it.position })
+        assertEquals(emptyList<PlaylistQueue.Entry>(), PlaylistQueue.albumEntries(listOf("album\ni9"), saved))
+    }
+
+    @Test fun `a shuffled album plays every song once and can lead with the one it resumes on`() {
+        val saved = (1..8).map { albumSong(it) }.associateBy { it.id }
+        val entries = PlaylistQueue.albumEntries((1..8).map { "album\ni$it" }, saved)
+        val order = PlaylistQueue.arrange(entries, shuffle = true, first = 5, random = Random(7))
+        assertEquals(5, order.first().position)
+        assertEquals((1..8).toSet(), order.map { it.position }.toSet())
+        assertEquals(8, order.size)
+        // A song the listener's setting keeps out is not in the order at all.
+        val without = PlaylistQueue.arrange(entries, shuffle = false, skip = { it.position == 2 })
+        assertEquals(listOf(1, 3, 4, 5, 6, 7, 8), without.map { it.position })
+    }
 }

@@ -172,6 +172,18 @@ fun AppRoot(
     val pins by Pins.pins.collectAsStateWithLifecycle()
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Pins.load(appContext) } }
+    // The member's favorites arrived: pinned albums take their current names, pictures and songs.
+    val favoritesForPins by accountVm.favorites.collectAsStateWithLifecycle()
+    val albumPins = pins.count { it.kind == Pins.ALBUM }
+    LaunchedEffect(favoritesForPins, albumPins) {
+        val snap = (favoritesForPins as? FavoritesState.Loaded)?.snapshot ?: return@LaunchedEffect
+        if (albumPins == 0) return@LaunchedEffect
+        val byId = snap.playable.associateBy { it.id }
+        val fresh = snap.albums.mapNotNull { row ->
+            snap.albumSongs[row.key]?.mapNotNull { byId[it] }?.takeIf { it.isNotEmpty() }?.let { albumPin(row, it) }
+        }
+        withContext(Dispatchers.IO) { Pins.refreshAlbums(appContext, fresh) }
+    }
     // Unpinned while its screen was open: back to Home, and no stale screen if it is pinned again later.
     LaunchedEffect(pins, homePin) { if (homePin != null && pins.none { it.key == homePin }) homePin = null }
 
@@ -200,6 +212,17 @@ fun AppRoot(
                             onBoost = { song -> boostVm.open(song.toNowPlaying()) },
                             onAccount = { searchOpen = false; tab = Tab.Account },
                             onClose = { searchOpen = false },
+                        )
+                    } else if (pins.firstOrNull { it.key == homePin }?.kind == Pins.ALBUM) {
+                        val pin = pins.first { it.key == homePin }
+                        val favState by accountVm.favorites.collectAsStateWithLifecycle()
+                        PinnedAlbumScreen(
+                            pin, ui,
+                            unavailable = albumUnavailable(pin, favState),
+                            onUnpin = { playlistsVm.setPinned(pin, false) },
+                            onBack = { homePin = null },
+                            onPlay = { shuffle, position -> vm.playAlbum(pin.guid, pin.title, pin.songIds, shuffle, position) },
+                            onToggle = vm::togglePlay,
                         )
                     } else if (pins.firstOrNull { it.key == homePin }?.kind == Pins.PLAYLIST) {
                         val pin = pins.first { it.key == homePin }
@@ -239,10 +262,16 @@ fun AppRoot(
                             PinnedSection(
                                 pins, ui,
                                 status = { pin ->
-                                    PinStatus(unavailable = "No longer on OnlyBoosts".takeIf { pin.kind == Pins.PLAYLIST && listed != null && pin.guid !in listed })
+                                    PinStatus(
+                                        unavailable = if (pin.kind == Pins.ALBUM) albumUnavailable(pin, favState)
+                                        else "No longer on OnlyBoosts".takeIf { listed != null && pin.guid !in listed },
+                                    )
                                 },
                                 onOpen = { pin -> homePin = pin.key },
-                                onPlay = { pin -> if (pin.kind == Pins.PLAYLIST) vm.playPlaylist(pin.guid, pin.title, false) },
+                                onPlay = { pin ->
+                                    if (pin.kind == Pins.ALBUM) vm.playAlbum(pin.guid, pin.title, pin.songIds, false)
+                                    else vm.playPlaylist(pin.guid, pin.title, false)
+                                },
                                 onToggle = vm::togglePlay,
                                 onUnpin = { pin -> playlistsVm.setPinned(pin, false) },
                                 onGoToPlaylists = { playlistStack = emptyList(); tab = Tab.Playlists },
@@ -257,6 +286,8 @@ fun AppRoot(
                         onPlaySong = vm::playSong,
                         onPlaySongs = vm::playSongs,
                         onGoToAccount = { tab = Tab.Account },
+                        pinnedAlbums = remember(pins) { pins.filter { it.kind == Pins.ALBUM }.mapTo(HashSet()) { it.guid } },
+                        onPin = playlistsVm::setPinned,
                     )
                     Tab.Playlists -> PlaylistsTab(
                         playlistsVm, accountVm, ui,
@@ -712,7 +743,7 @@ private fun NowPlayingScreen(
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
                 }
                 // What is playing: the radio, or a playlist (its name is on the line under the song's figures).
-                Text(if (ui.playlist != null) "Playlist" else "OnlyBoosts Radio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
+                Text(when (ui.playlist?.kind) { null -> "OnlyBoosts Radio"; Pins.ALBUM -> "Album"; else -> "Playlist" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
                 Row(Modifier.align(Alignment.CenterEnd)) {
                     IconButton(onClick = { historyOpen = true }) {
                         Icon(Icons.Outlined.History, contentDescription = "Recently Played")

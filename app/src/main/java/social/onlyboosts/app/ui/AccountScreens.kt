@@ -1,5 +1,7 @@
 package social.onlyboosts.app.ui
 
+import social.onlyboosts.app.data.Pin
+import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.dontrecommend.PrivateListWriter
 import androidx.compose.foundation.clickable
@@ -409,6 +411,9 @@ fun FavoritesScreen(
     onPlaySong: (String) -> Unit,
     /** Play Album: its songs in order. */
     onPlaySongs: (List<String>) -> Unit,
+    /** The albums pinned to Home, and Pin To Home or Unpin From Home for one (Reed, 2026-12-20). */
+    pinnedAlbums: Set<String>,
+    onPin: (Pin, Boolean) -> Unit,
 ) {
     val state by vm.favorites.collectAsStateWithLifecycle()
     val decrypt = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -447,6 +452,8 @@ fun FavoritesScreen(
                 isPlaying = isPlaying,
                 onPlaySong = onPlaySong,
                 onPlaySongs = onPlaySongs,
+                pinnedAlbums = pinnedAlbums,
+                onPin = onPin,
                 onRefresh = { vm.refreshFavorites() },
                 onUnlock = { s.snapshot.lockedCiphertext?.let { ct -> vm.decryptIntent(ct)?.let { decrypt.launch(it) } } },
             )
@@ -466,6 +473,8 @@ private fun FavoritesList(
     isPlaying: Boolean,
     onPlaySong: (String) -> Unit,
     onPlaySongs: (List<String>) -> Unit,
+    pinnedAlbums: Set<String>,
+    onPin: (Pin, Boolean) -> Unit,
     onRefresh: () -> Unit,
     onUnlock: () -> Unit,
 ) {
@@ -518,6 +527,8 @@ private fun FavoritesList(
             playingId = playingId, isPlaying = isPlaying,
             onPlaySong = { onPlaySong(it.id) },
             onPlayAlbum = { key -> snap.albumSongs[key]?.takeIf { it.isNotEmpty() }?.let(onPlaySongs) },
+            // A favorite album can be pinned to Home; singles are listed among Songs and are never pinned.
+            pinOf = { row, songs -> PinChoice(row.key in pinnedAlbums) { on -> onPin(albumPin(row, songs), on) } },
         )
         section("Artists", snap.artists)
         if (snap.otherCount > 0) {
@@ -583,6 +594,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     }
 }
 
+/** A favorite album as a pin: what Home draws, and the album's songs in its own order. */
+internal fun albumPin(row: FavoritesRepository.Row, songs: List<Song>) =
+    Pin(Pins.ALBUM, row.key, row.title, row.subtitle, row.image ?: songs.firstOrNull()?.artUrl, songs.size, songs.map { it.id })
+
 /**
  * Favorite albums (Reed, 2026-12-18): a tap opens the album's songs underneath it, like a drawer, and a tap on one
  * of them plays it. The ⋮ menu plays the whole album in order. Either way the radio carries on afterwards.
@@ -600,6 +615,8 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
     isPlaying: Boolean,
     onPlaySong: (Song) -> Unit,
     onPlayAlbum: (String) -> Unit,
+    /** Pin To Home for an album, where the screen offers it (favorite albums; Reed, 2026-12-20); null where it does not. */
+    pinOf: ((FavoritesRepository.Row, List<Song>) -> PinChoice?)? = null,
 ) {
     if (rows.isEmpty()) return
     item(key = keyPrefix + "Heading") {
@@ -643,6 +660,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
                             enabled = songs == null || songs.isNotEmpty(),
                             onClick = { menu = false; onPlayAlbum(row.key) },
                         )
+                        if (!songs.isNullOrEmpty()) pinOf?.invoke(row, songs)?.let { PinMenuItem(it) { menu = false } }
                     }
                 }
             }

@@ -26,6 +26,7 @@ import social.onlyboosts.app.radio.PickReason
 import social.onlyboosts.app.radio.RadioSettings
 import social.onlyboosts.app.playback.Played
 import social.onlyboosts.app.playback.RadioService
+import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.data.Song
 import kotlinx.serialization.builtins.ListSerializer
 
@@ -51,6 +52,8 @@ data class NowPlaying(
     val playlistGuid: String? = null,
     val playlistTitle: String? = null,
     val playlistPosition: Int? = null,
+    /** What [playlistGuid] names: a playlist, or a favorited album played the same way. */
+    val playlistKind: String? = null,
 )
 
 fun Played.toNowPlaying() = NowPlaying(id, title, artist, album, artUrl, sats, boosts, boosters, rank, feedUrl)
@@ -82,7 +85,7 @@ data class PlayerUi(
 }
 
 /** [kind] is what it is: a playlist, or a favorited album played the same way ([social.onlyboosts.app.data.Pins]). */
-data class PlayingPlaylist(val guid: String, val title: String, val shuffle: Boolean, val kind: String = social.onlyboosts.app.data.Pins.PLAYLIST)
+data class PlayingPlaylist(val guid: String, val title: String, val shuffle: Boolean, val kind: String = Pins.PLAYLIST)
 
 /** The screens' side of the radio: a MediaController connected to [RadioService]. */
 @UnstableApi
@@ -147,7 +150,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      * Plays a playlist (Reed, 2026-12-20): in order from the top, in order from the song at [startPosition], or
      * shuffled. It plays through once and stops. The player reads the playlist's songs itself, from the phone's copy.
      */
-    fun playPlaylist(guid: String, title: String, shuffle: Boolean, startPosition: Int? = null) {
+    fun playPlaylist(guid: String, title: String, shuffle: Boolean, startPosition: Int? = null) =
+        startList(Pins.PLAYLIST, guid, title, shuffle, startPosition, emptyList())
+
+    /**
+     * Plays a favorited album the way a playlist plays (Reed, 2026-12-20): its songs once, in the album's order or
+     * shuffled, and then it stops. [songIds] are its songs in order, as the member's favorites list them.
+     */
+    fun playAlbum(guid: String, title: String, songIds: List<String>, shuffle: Boolean, startPosition: Int? = null) =
+        startList(Pins.ALBUM, guid, title, shuffle, startPosition, songIds)
+
+    private fun startList(kind: String, guid: String, title: String, shuffle: Boolean, startPosition: Int?, songIds: List<String>) {
         val c = controller ?: return
         if (_ui.value.startingPlaylist != null) return
         _ui.update { it.copy(startingPlaylist = guid) }
@@ -157,9 +170,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 putString(RadioService.EXTRA_PLAYLIST_TITLE, title)
                 putBoolean(RadioService.EXTRA_PLAYLIST_SHUFFLE, shuffle)
                 startPosition?.let { putInt(RadioService.EXTRA_PLAYLIST_POSITION, it) }
+                putString(RadioService.EXTRA_PLAYLIST_KIND, kind)
+                if (songIds.isNotEmpty()) putStringArrayList(RadioService.EXTRA_SONG_IDS, ArrayList(songIds))
             }
             val session = runCatching { c.sendCustomCommand(SessionCommand(RadioService.COMMAND_START_PLAYLIST, Bundle.EMPTY), args).await() }.getOrNull()
-            val failure = if (session == null || session.resultCode != SessionResult.RESULT_SUCCESS) "Something went wrong starting that playlist. Try again."
+            val failure = if (session == null || session.resultCode != SessionResult.RESULT_SUCCESS) "Something went wrong starting that. Try again."
             else session.extras.getString(RadioService.EXTRA_FAILURE)
             _ui.update { it.copy(startingPlaylist = null) }
             if (failure != null) android.widget.Toast.makeText(getApplication(), failure, android.widget.Toast.LENGTH_LONG).show()
@@ -283,6 +298,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 playlistGuid = extras?.getString(RadioService.EXTRA_PLAYLIST_GUID),
                 playlistTitle = extras?.getString(RadioService.EXTRA_PLAYLIST_TITLE),
                 playlistPosition = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_PLAYLIST_POSITION) }?.getInt(RadioService.EXTRA_PLAYLIST_POSITION),
+                playlistKind = extras?.getString(RadioService.EXTRA_PLAYLIST_KIND),
             )
         }
         _ui.update {
@@ -295,7 +311,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 durationMs = c.duration.takeIf { d -> d != C.TIME_UNSET && d > 0 && !c.isCurrentMediaItemLive },
                 shufflingFavorites = now != null && c.sessionExtras.getBoolean(RadioService.EXTRA_SHUFFLING_FAVORITES),
                 playlist = c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_GUID)?.takeIf { now != null }?.let { g ->
-                    PlayingPlaylist(g, c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_TITLE).orEmpty(), c.sessionExtras.getBoolean(RadioService.EXTRA_PLAYLIST_SHUFFLE))
+                    PlayingPlaylist(
+                        g, c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_TITLE).orEmpty(), c.sessionExtras.getBoolean(RadioService.EXTRA_PLAYLIST_SHUFFLE),
+                        c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_KIND) ?: Pins.PLAYLIST,
+                    )
                 },
             )
         }

@@ -471,7 +471,7 @@ internal fun PlaylistScreen(
     val all by vm.songs.collectAsStateWithLifecycle()
     val state = all[guid] ?: PlaylistSongsState.Loading
     LaunchedEffect(guid) { vm.open(guid) }
-    val current = ui.playlist?.guid == guid
+    val current = ui.playlist?.let { it.guid == guid && it.kind == Pins.PLAYLIST } == true
     // The player reads every page to play it; the screen then shows the whole list too.
     LaunchedEffect(current, ui.startingPlaylist) { if (current && ui.startingPlaylist == null) vm.showPhoneCopy(guid) }
 
@@ -563,7 +563,7 @@ internal fun PlaylistScreen(
             ready != null -> {
                 playlistSongs(
                     ready.tracks, playable,
-                    playingPosition = ui.nowPlaying?.takeIf { it.playlistGuid == guid }?.playlistPosition,
+                    playingPosition = ui.nowPlaying?.takeIf { it.playlistGuid == guid && it.playlistKind != Pins.ALBUM }?.playlistPosition,
                     isPlaying = ui.isPlaying,
                     onTap = { t -> onPlay(guid, title, false, t.position) },
                 )

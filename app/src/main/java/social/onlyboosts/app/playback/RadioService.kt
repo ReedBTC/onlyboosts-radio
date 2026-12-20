@@ -45,6 +45,7 @@ import social.onlyboosts.app.R
 import social.onlyboosts.app.data.ArtCache
 import social.onlyboosts.app.data.ChartRepository
 import social.onlyboosts.app.data.ForYouRepository
+import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.data.PlaylistRepository
 import social.onlyboosts.app.radio.PlaylistQueue
 import kotlinx.serialization.builtins.ListSerializer
@@ -108,6 +109,9 @@ class RadioService : MediaLibraryService() {
         val shuffle: Boolean,
         var entries: List<PlaylistQueue.Entry>,
         var next: Int = 0,
+        /** A playlist, or a favorited album played the same way ([Pins.ALBUM]) with [songIds] in the album's order. */
+        val kind: String = Pins.PLAYLIST,
+        val songIds: List<String> = emptyList(),
     ) {
         /**
          * It ran to its end and sits stopped at its top. Pressing play starts it over; a song the listener picks
@@ -127,13 +131,14 @@ class RadioService : MediaLibraryService() {
         mode = m
         val p = playing.takeIf { m == Mode.PLAYLIST }
         playlist = p
-        lastPlayed.setPlaylist(p?.let { LastPlayed.Playlist(it.guid, it.title, it.shuffle) })
+        lastPlayed.setPlaylist(p?.let { LastPlayed.Playlist(it.guid, it.title, it.shuffle, it.kind, it.songIds) })
         session?.setSessionExtras(Bundle().apply {
             putBoolean(EXTRA_SHUFFLING_FAVORITES, m == Mode.FAVORITES)
             if (p != null) {
                 putString(EXTRA_PLAYLIST_GUID, p.guid)
                 putString(EXTRA_PLAYLIST_TITLE, p.title)
                 putBoolean(EXTRA_PLAYLIST_SHUFFLE, p.shuffle)
+                putString(EXTRA_PLAYLIST_KIND, p.kind)
             }
         })
     }
@@ -284,33 +289,47 @@ class RadioService : MediaLibraryService() {
      * A playlist's songs in play order, or the reason there are none. [keep] is a position the listener picked: it is
      * tried even if its link was dead earlier today. [first] leads a shuffle (a resume).
      */
-    private suspend fun playlistOrder(guid: String, shuffle: Boolean, keep: Int?, first: Int? = null): Pair<List<PlaylistQueue.Entry>?, String?> {
-        val tracks = when (val got = PlaylistRepository(this).songs(guid, all = true)) {
-            // Part of a list is never played as if it were the list.
-            is PlaylistRepository.Songs.Ok -> if (got.complete) got.tracks else return null to CANT_REACH
-            PlaylistRepository.Songs.Gone -> return null to "OnlyBoosts no longer lists this playlist."
-            PlaylistRepository.Songs.Failed -> return null to CANT_REACH
+    private suspend fun playlistOrder(
+        guid: String, shuffle: Boolean, keep: Int?, first: Int? = null,
+        kind: String = Pins.PLAYLIST, songIds: List<String> = emptyList(),
+    ): Pair<List<PlaylistQueue.Entry>?, String?> {
+        val album = kind == Pins.ALBUM
+        val all = if (album) {
+            // A favorited album (Reed, 2026-12-20): its songs as the phone kept them from the member's favorites.
+            PlaylistQueue.albumEntries(songIds, FavoritesRepository.savedSongs(this).associateBy { it.id })
+                .ifEmpty { return null to "This album is no longer in your favorites, so it can't be played from here." }
+        } else {
+            val tracks = when (val got = PlaylistRepository(this).songs(guid, all = true)) {
+                // Part of a list is never played as if it were the list.
+                is PlaylistRepository.Songs.Ok -> if (got.complete) got.tracks else return null to CANT_REACH
+                PlaylistRepository.Songs.Gone -> return null to "OnlyBoosts no longer lists this playlist."
+                PlaylistRepository.Songs.Failed -> return null to CANT_REACH
+            }
+            tracks.mapNotNull { t -> PlaylistQueue.songOf(t)?.let { PlaylistQueue.Entry(t.position, it) } }
         }
         val notSong = notSongs.all()
         val dead = unavailable.current()
         // A playlist plays everything in it, unless the listener's setting leaves Don't Recommend out (Reed, 2026-12-20).
         val lists = if (RadioSettings.load(this).skipDontRecommendInPlaylists) ListsCache.load(this) else null
-        val order = PlaylistQueue.order(tracks, shuffle, first = first, skip = { e ->
+        val order = PlaylistQueue.arrange(all, shuffle, first = first, skip = { e ->
             e.song.id in notSong || (e.song.id in dead && e.position != keep) || lists?.excludes(e.song) == true
         })
-        return if (order.isEmpty()) null to "Nothing in this playlist can be played right now." else order to null
+        return if (order.isEmpty()) null to "Nothing in this ${if (album) "album" else "playlist"} can be played right now." else order to null
     }
 
     /**
      * Plays a playlist: in the curator's order from the top, or from the song at [startPosition] the listener tapped;
      * or every song once, shuffled. It stops at its end. Null when it plays; otherwise what to tell the listener.
      */
-    private suspend fun startPlaylist(guid: String, title: String, shuffle: Boolean, startPosition: Int?): String? {
+    private suspend fun startPlaylist(
+        guid: String, title: String, shuffle: Boolean, startPosition: Int?,
+        kind: String = Pins.PLAYLIST, songIds: List<String> = emptyList(),
+    ): String? {
         if (guid.isEmpty()) return CANT_PLAY
-        val (order, failure) = playlistOrder(guid, shuffle, keep = startPosition)
+        val (order, failure) = playlistOrder(guid, shuffle, keep = startPosition, kind = kind, songIds = songIds)
         if (order == null) return failure
         val start = if (shuffle) 0 else PlaylistQueue.startIndex(order, startPosition)
-        val (items, index) = enterPlaylist(PlayingPlaylist(guid, title, shuffle, order), start)
+        val (items, index) = enterPlaylist(PlayingPlaylist(guid, title, shuffle, order, kind = kind, songIds = songIds), start)
         player.setMediaItems(items, index, 0)
         player.prepare()
         player.play()
@@ -325,8 +344,9 @@ class RadioService : MediaLibraryService() {
         return p.entries.subList(w.from, w.to).map { it.toMediaItem(p) } to (start - w.from)
     }
 
+    /** A favorite album's song is a favorite; a playlist's song says which playlist it came from. */
     private fun PlaylistQueue.Entry.toMediaItem(p: PlayingPlaylist) =
-        song.toMediaItem(PickReason.PLAYLIST, FromPlaylist(p.guid, p.title, position))
+        song.toMediaItem(if (p.kind == Pins.ALBUM) PickReason.FAVORITE else PickReason.PLAYLIST, FromPlaylist(p.guid, p.title, position, p.kind))
 
     /** Hands the player the playlist's next songs when few are left; nothing once its order has run out. */
     private fun topUpPlaylist() {
@@ -358,7 +378,7 @@ class RadioService : MediaLibraryService() {
                 player.prepare()
                 player.stop()
             }
-            val again = PlayingPlaylist(p.guid, p.title, p.shuffle, if (p.shuffle) p.entries.shuffled() else p.entries)
+            val again = PlayingPlaylist(p.guid, p.title, p.shuffle, if (p.shuffle) p.entries.shuffled() else p.entries, kind = p.kind, songIds = p.songIds)
             again.ended = true
             val (items, index) = enterPlaylist(again, 0)
             player.setMediaItems(items, index, 0)
@@ -379,7 +399,7 @@ class RadioService : MediaLibraryService() {
         val last = lastPlayed.playlist() ?: return null
         val at = lastPlayed.playlistPosition()
         val order = try {
-            playlistOrder(last.guid, last.shuffle, keep = at, first = at.takeIf { last.shuffle }).first
+            playlistOrder(last.guid, last.shuffle, keep = at, first = at.takeIf { last.shuffle }, kind = last.kind, songIds = last.songIds).first
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -387,7 +407,7 @@ class RadioService : MediaLibraryService() {
         } ?: return null
         val start = if (last.shuffle) 0 else PlaylistQueue.startIndex(order, at)
         val positionMs = lastPlayed.get()?.takeIf { it.first == order[start].song.id }?.second ?: 0L
-        val p = PlayingPlaylist(last.guid, last.title, last.shuffle, order)
+        val p = PlayingPlaylist(last.guid, last.title, last.shuffle, order, kind = last.kind, songIds = last.songIds)
         if (forPlayback) {
             val (items, index) = enterPlaylist(p, start)
             return MediaSession.MediaItemsWithStartPosition(items, index, positionMs)
@@ -846,9 +866,13 @@ class RadioService : MediaLibraryService() {
                         title = args.getString(EXTRA_PLAYLIST_TITLE).orEmpty(),
                         shuffle = args.getBoolean(EXTRA_PLAYLIST_SHUFFLE),
                         startPosition = args.takeIf { it.containsKey(EXTRA_PLAYLIST_POSITION) }?.getInt(EXTRA_PLAYLIST_POSITION),
+                        kind = if (args.getString(EXTRA_PLAYLIST_KIND) == Pins.ALBUM) Pins.ALBUM else Pins.PLAYLIST,
+                        songIds = args.getStringArrayList(EXTRA_SONG_IDS).orEmpty(),
                     )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    "Something went wrong starting that playlist. Try again."
+                    "Something went wrong starting that. Try again."
                 }
                 return@future if (failure == null) SessionResult(SessionResult.RESULT_SUCCESS)
                 else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
@@ -946,6 +970,8 @@ class RadioService : MediaLibraryService() {
         const val EXTRA_PLAYLIST_TITLE = "playlist_title"
         const val EXTRA_PLAYLIST_SHUFFLE = "playlist_shuffle"
         const val EXTRA_PLAYLIST_POSITION = "playlist_position"
+        /** [Pins.PLAYLIST], or [Pins.ALBUM] for a favorited album played the same way, its songs in [EXTRA_SONG_IDS]. */
+        const val EXTRA_PLAYLIST_KIND = "playlist_kind"
         /** With [COMMAND_PLAY_SONG]: several songs, played in this order (Play Album). */
         const val EXTRA_SONG_IDS = "song_ids"
         /** With [COMMAND_PLAY_SONG]: whole songs as JSON, for songs the radio doesn't know (search). */
@@ -981,8 +1007,8 @@ class RadioService : MediaLibraryService() {
     }
 }
 
-/** The playlist a song is playing from, and its place in it. */
-private class FromPlaylist(val guid: String, val title: String, val position: Int)
+/** The playlist (or favorited album, by [kind]) a song is playing from, and its place in it. */
+private class FromPlaylist(val guid: String, val title: String, val position: Int, val kind: String)
 
 @UnstableApi
 private fun Song.toMediaItem(reason: PickReason?, from: FromPlaylist? = null): MediaItem = MediaItem.Builder()
@@ -1018,6 +1044,7 @@ private fun Song.toMediaItem(reason: PickReason?, from: FromPlaylist? = null): M
                         putString(RadioService.EXTRA_PLAYLIST_GUID, p.guid)
                         putString(RadioService.EXTRA_PLAYLIST_TITLE, p.title)
                         putInt(RadioService.EXTRA_PLAYLIST_POSITION, p.position)
+                        putString(RadioService.EXTRA_PLAYLIST_KIND, p.kind)
                     }
                 },
             )
