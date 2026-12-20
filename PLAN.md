@@ -661,10 +661,11 @@ Each phase goes on the Pixel 6a before the testers.
   without showing a single.
 - Found while building: a song from an album no longer says "One of your favorites" under it; the player names the
   album already.
-- **Owed before the testers:** the site's exclusion list is applied to Discover's lists but not yet to an album's
-  screen, pins or play; an album with no feed address asks OnlyBoosts for it before looking in the phone's own
-  copies (a read OB-web has not cleared); two messages still name the Favorites tab; Discover's search text stays
-  when Discover is opened again.
+- **Fixed the same day, before any drop:** the site's exclusion list now applies to an album's screen ("OnlyBoosts no
+  longer lists this album"), its pin on Home and its play, by the website's match (the album's guid, or a song's);
+  an album with no feed address is looked for in the phone's own copies before OnlyBoosts is asked, and OnlyBoosts
+  only when the phone has no copy of the album at all; two messages that named the Favorites tab now say Your
+  Favorites, from Home; Discover opened again starts at the top with the search box empty.
 - **A gap:** an artist marked Don't Recommend is left out of Albums For You (the site does it), but not out of the
   chart part of Discover, because the chart's rows do not say who the artist is by their identifier. An album marked
   Don't Recommend is left out of both.

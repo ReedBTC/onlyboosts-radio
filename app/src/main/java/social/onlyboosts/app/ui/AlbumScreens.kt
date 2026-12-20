@@ -89,6 +89,8 @@ sealed interface AlbumSongsState {
     data object Loading : AlbumSongsState
     data class Ready(val songs: List<Song>) : AlbumSongsState
     data object Failed : AlbumSongsState
+    /** The site excludes it (excludes.json): it is not played here. */
+    data object Excluded : AlbumSongsState
 }
 
 /**
@@ -203,6 +205,10 @@ class AlbumsViewModel(app: Application) : AndroidViewModel(app) {
         if (now !is AlbumSongsState.Ready) _songs.update { it + (ref.guid to AlbumSongsState.Loading) }
         viewModelScope.launch {
             val got = Albums.songs(getApplication(), ref, favorite)
+            if (withContext(Dispatchers.IO) { Albums.excluded(getApplication(), ref.guid) }) {
+                _songs.update { it + (ref.guid to AlbumSongsState.Excluded) }
+                return@launch
+            }
             _songs.update { m ->
                 // A read that failed keeps what was shown before.
                 m + (ref.guid to (got?.let { AlbumSongsState.Ready(it) } ?: (now as? AlbumSongsState.Ready) ?: AlbumSongsState.Failed))
@@ -274,7 +280,8 @@ internal fun AlbumsTab(
                 snap?.albums.orEmpty(), snap, accountVm,
                 loading = favorites is FavoritesState.Loading, loggedOut = favorites is FavoritesState.LoggedOut,
                 pinned = pinned, onPin = onPin, onOpen = open, onAccount = onAccount,
-                onDiscover = { discoverVisit++; onNavigate(stack + AlbumRoutes.DISCOVER) },
+                // Opened afresh: at the top, with the search box empty.
+                onDiscover = { discoverVisit++; vm.setQuery(""); onNavigate(stack + AlbumRoutes.DISCOVER) },
             )
         }
     }
@@ -446,6 +453,9 @@ internal fun AlbumScreen(
             Spacer(Modifier.height(12.dp))
         }
         when {
+            state is AlbumSongsState.Excluded -> item(key = "excluded") {
+                Text("OnlyBoosts no longer lists this album, so it can't be played here.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             state is AlbumSongsState.Failed -> item(key = "failed") {
                 Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Couldn't read this album's songs from its feed. Check your connection and try again.", color = MaterialTheme.colorScheme.onSurfaceVariant)

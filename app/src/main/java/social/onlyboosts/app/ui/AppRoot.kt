@@ -37,6 +37,8 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
+import social.onlyboosts.app.data.PlaylistRepository
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import coil3.toBitmap
@@ -314,6 +316,10 @@ fun AppRoot(
                             // The phone's copy only, so a pin OnlyBoosts no longer lists can say so. Home asks no one.
                             LaunchedEffect(pins.isNotEmpty()) { if (pins.isNotEmpty()) playlistsVm.loadCachedDirectory() }
                             val listed = remember(directory) { (directory as? DirectoryState.Ready)?.playlists?.mapTo(HashSet()) { it.guid } }
+                            // The phone's copy of the site's exclusion list, for album pins. Read from the phone only.
+                            val excludedShows by produceState(emptySet<String>(), pins, directory) {
+                                value = withContext(Dispatchers.IO) { PlaylistRepository(appContext).excludes().shows }
+                            }
                             // A pinned playlist that turned out to hold no music is not shown (music only).
                             val noMusic = (directory as? DirectoryState.Ready)?.noMusic.orEmpty()
                             FavoritesHomeSection(
@@ -326,8 +332,9 @@ fun AppRoot(
                                 if (noMusic.isEmpty()) pins else pins.filterNot { it.kind == Pins.PLAYLIST && it.guid in noMusic }, ui,
                                 status = { pin ->
                                     PinStatus(
-                                        // An album plays from the phone's copy of its songs, favorite or not.
-                                        unavailable = if (pin.kind == Pins.ALBUM) null
+                                        // An album plays from the phone's copy of its songs, favorite or not,
+                                        // unless the site excludes it.
+                                        unavailable = if (pin.kind == Pins.ALBUM) "No longer on OnlyBoosts".takeIf { pin.guid in excludedShows }
                                         else "No longer on OnlyBoosts".takeIf { listed != null && pin.guid !in listed },
                                     )
                                 },

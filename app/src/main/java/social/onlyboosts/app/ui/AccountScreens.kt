@@ -834,7 +834,7 @@ private fun PrivateListScreen(vm: AccountViewModel, dTag: String, onBack: () -> 
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
             Spacer(Modifier.height(8.dp))
             val empty = when {
-                list == null && !less -> "This list hasn't been read yet. Turn on Save Favorites To Nostr, open the Favorites tab, then come back."
+                list == null && !less -> "This list hasn't been read yet. Turn on Save Favorites To Nostr, open Your Favorites from Home, then come back."
                 tags.isEmpty() && less -> "Nothing here yet. Tap Play Less Often on the player to add the song playing."
                 tags.isEmpty() -> "Nothing here yet. Tap Don't Recommend on the player to add the song playing."
                 else -> null

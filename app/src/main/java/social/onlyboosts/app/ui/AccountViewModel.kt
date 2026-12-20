@@ -598,7 +598,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun messageFor(r: FavoritesWriter.Result): String = "Nothing was saved. " + when (r.status) {
         FavoritesWriter.Status.DEGRADED -> "Not enough relays answered to be sure of your list. Try again in a moment."
-        FavoritesWriter.Status.PRIVATE_UNREAD -> "Open the private part of your list with Amber first (Favorites tab)."
+        FavoritesWriter.Status.PRIVATE_UNREAD -> "Open the private part of your list with Amber first (Your Favorites, from Home)."
         FavoritesWriter.Status.SIGNER_TIMEOUT -> "Amber didn't answer in time."
         FavoritesWriter.Status.SIGN_FAILED -> "Amber didn't sign the change."
         FavoritesWriter.Status.NO_NIP44 -> "Your signer can't encrypt the private part of your list."

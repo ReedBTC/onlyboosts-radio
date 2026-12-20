@@ -40,14 +40,34 @@ data class AlbumRef(
 object Albums {
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** Its songs in the album's order, from the favorites, the feed or the phone's copy; null when none can be found. */
+    /**
+     * Its songs in the album's order, from the favorites, the feed or the phone's copy, less what the site excludes;
+     * null when none can be found. The feed's address is looked for on the phone before OnlyBoosts is asked for it,
+     * and OnlyBoosts is asked only when the phone has no copy of the album at all.
+     */
     suspend fun songs(context: Context, ref: AlbumRef, favorite: List<Song>? = null): List<Song>? = withContext(Dispatchers.IO) {
         val app = context.applicationContext
-        val fromFeed = if (favorite.isNullOrEmpty()) (ref.feedUrl ?: feedUrlOf(ref.guid))?.let { url -> read(app, ref, url) } else null
-        val got = favorite?.takeIf { it.isNotEmpty() } ?: fromFeed ?: saved(app, ref.guid).takeIf { it.isNotEmpty() }
+        val copy = saved(app, ref.guid)
+        val fromFeed = if (favorite.isNullOrEmpty()) {
+            val url = ref.feedUrl ?: copy.firstNotNullOfOrNull { it.feedUrl }
+                ?: FavoritesRepository.savedSongs(app).firstOrNull { it.albumGuid == ref.guid && it.feedUrl != null }?.feedUrl
+                ?: if (copy.isEmpty()) feedUrlOf(ref.guid) else null
+            url?.let { read(app, ref, it) }
+        } else null
+        val got = favorite?.takeIf { it.isNotEmpty() } ?: fromFeed ?: copy.takeIf { it.isNotEmpty() }
         if (got != null) keep(app, ref.guid, got)
-        got
+        got?.let { visible(it, PlaylistRepository(app).freshExcludes()) }
     }
+
+    /**
+     * What the app may play of an album (CLAUDE.md: honor excludes.json): nothing when the site excludes the album,
+     * otherwise its songs less any the site excludes by item guid. The website's match, as for a playlist.
+     */
+    fun visible(songs: List<Song>, ex: Excludes): List<Song> =
+        songs.filter { it.albumGuid !in ex.shows && it.itemGuid !in ex.episodes }
+
+    /** Whether the site excludes the album, by the phone's copy of the list: its screen and its pin say so. */
+    fun excluded(context: Context, guid: String): Boolean = guid in PlaylistRepository(context.applicationContext).excludes().shows
 
     private suspend fun read(context: Context, ref: AlbumRef, url: String): List<Song>? {
         val feed = try { FeedReader(context).read(url) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } ?: return null
@@ -82,9 +102,11 @@ object Albums {
         emptyList()
     }
 
-    /** What playing an album looks its songs up in: the favorites' songs and the album's own copy. */
-    fun lookup(context: Context, guid: String): Map<String, Song> =
-        FavoritesRepository.savedSongs(context).associateBy { it.id } + saved(context, guid).associateBy { it.id }
+    /** What playing an album looks its songs up in: the favorites' songs and the album's own copy, less what the site excludes. */
+    fun lookup(context: Context, guid: String): Map<String, Song> {
+        val ex = PlaylistRepository(context.applicationContext).excludes()
+        return visible(FavoritesRepository.savedSongs(context) + saved(context, guid), ex).associateBy { it.id }
+    }
 
     private fun keep(context: Context, guid: String, songs: List<Song>) {
         if (songs.isEmpty() || saved(context, guid) == songs) return
