@@ -108,8 +108,16 @@ class RadioService : MediaLibraryService() {
         val shuffle: Boolean,
         var entries: List<PlaylistQueue.Entry>,
         var next: Int = 0,
-    )
+    ) {
+        /**
+         * It ran to its end and sits stopped at its top. Pressing play starts it over; a song the listener picks
+         * instead (a favorite, a search result, Recently Played) finds nothing playing, and the radio starts with it.
+         */
+        var ended = false
+    }
     private var playlist: PlayingPlaylist? = null
+
+    private fun playlistEnded() = mode == Mode.PLAYLIST && playlist?.ended == true
 
     /**
      * Sets [mode] and tells the screens what is playing, so Home can say when the radio is not. It is also what a
@@ -351,6 +359,7 @@ class RadioService : MediaLibraryService() {
                 player.stop()
             }
             val again = PlayingPlaylist(p.guid, p.title, p.shuffle, if (p.shuffle) p.entries.shuffled() else p.entries)
+            again.ended = true
             val (items, index) = enterPlaylist(again, 0)
             player.setMediaItems(items, index, 0)
         } finally {
@@ -501,8 +510,26 @@ class RadioService : MediaLibraryService() {
 
     private fun saveLastPlayed() {
         val item = player.currentMediaItem ?: return
-        val e = item.mediaMetadata.extras
-        lastPlayed.set(item.mediaId, player.currentPosition, e?.takeIf { it.containsKey(EXTRA_PLAYLIST_POSITION) }?.getInt(EXTRA_PLAYLIST_POSITION))
+        lastPlayed.set(item.mediaId, player.currentPosition, playlistPositionOf(item) ?: playlistCarriesOnAt())
+    }
+
+    /** The song's place in the playlist playing, when it is one of the playlist's own songs. */
+    private fun playlistPositionOf(item: MediaItem): Int? {
+        val p = playlist ?: return null
+        val e = item.mediaMetadata.extras ?: return null
+        return if (e.getString(EXTRA_PLAYLIST_GUID) == p.guid && e.containsKey(EXTRA_PLAYLIST_POSITION)) e.getInt(EXTRA_PLAYLIST_POSITION) else null
+    }
+
+    /**
+     * While a song the listener cut in with plays (a favorite, a search result): the place in the playlist it carries
+     * on from afterwards, so a resume after a restart returns there and not to the playlist's top.
+     */
+    private fun playlistCarriesOnAt(): Int? {
+        if (mode != Mode.PLAYLIST) return null
+        for (i in player.currentMediaItemIndex + 1 until player.mediaItemCount) {
+            playlistPositionOf(player.getMediaItemAt(i))?.let { return it }
+        }
+        return null
     }
 
     private val playerListener = object : Player.Listener {
@@ -524,6 +551,11 @@ class RadioService : MediaLibraryService() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) saveLastPlayed() else recordPlayed()
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // Play was pressed on a playlist stopped at its end: it is playing again.
+            if (playWhenReady) playlist?.ended = false
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -588,8 +620,14 @@ class RadioService : MediaLibraryService() {
      * Recently Played: back to [id] and on from there, in the order it went the first time, then the shuffle goes on
      * (Reed, 2026-12-16). Null when it plays; otherwise what to tell the listener.
      */
-    private fun playFromHistory(id: String): String? {
+    private suspend fun playFromHistory(id: String): String? {
         if (id.isEmpty() || player.mediaItemCount == 0) return CANT_REPLAY
+        if (playlistEnded()) {
+            // The playlist is over: the song and the ones that followed it play, and then the radio.
+            val again = PlayHistory.replayFrom(PlayHistory.songs.value, id) ?: return CANT_REPLAY
+            val first = songFor(again.first()) ?: return CANT_REPLAY
+            return playSongs(listOf(first) + again.drop(1).mapNotNull { songFor(it) })
+        }
         val current = player.currentMediaItemIndex
         // This session's playlist keeps the songs behind the one playing (trimHistory). Backwards, so a favorite that
         // plays more than once a pass finds the play just behind, never one still to come.
@@ -613,8 +651,8 @@ class RadioService : MediaLibraryService() {
 
     /**
      * Songs the member picked (a favorite song, or Play Album; Reed 2026-12-18): they play now, in order, and then
-     * whatever was playing carries on, the radio or Shuffle Favorites. With nothing playing yet, the radio starts
-     * with them.
+     * whatever was playing carries on: the radio, Shuffle Favorites or a playlist. With nothing playing yet, or a
+     * playlist that already ran to its end, the radio starts with them.
      */
     private suspend fun playSongIds(ids: List<String>): String? {
         val saved by lazy { FavoritesRepository.savedSongs(this) }
@@ -625,14 +663,15 @@ class RadioService : MediaLibraryService() {
     private suspend fun playSongs(given: List<Song>): String? {
         val songs = given.distinctBy { it.id }
         if (songs.isEmpty()) return CANT_PLAY
-        if (songs.size == 1 && player.currentMediaItem?.mediaId == songs[0].id) {
+        val ended = playlistEnded()
+        if (!ended && songs.size == 1 && player.currentMediaItem?.mediaId == songs[0].id) {
             if (player.playbackState == Player.STATE_IDLE) player.prepare()
             player.play()
             return null
         }
         val wanted = songs.mapTo(HashSet()) { it.id }
         val items = songs.map { it.toMediaItem(reasons[it.id]) }
-        if (player.mediaItemCount == 0) {
+        if (player.mediaItemCount == 0 || ended) {
             // The radio's first pass, with these songs in front (and not again later in the pass).
             val rest = freshStart(resume = false).first?.mediaItems.orEmpty().filter { it.mediaId !in wanted }
             player.setMediaItems(items + rest, 0, 0)

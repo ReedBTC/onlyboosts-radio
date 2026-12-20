@@ -669,7 +669,7 @@ private fun NowPlayingScreen(
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
                 }
                 // What is playing: the radio, or a playlist (its name is on the line under the song's figures).
-                Text(if (np.playlistGuid != null) "Playlist" else "OnlyBoosts Radio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
+                Text(if (ui.playlist != null) "Playlist" else "OnlyBoosts Radio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
                 Row(Modifier.align(Alignment.CenterEnd)) {
                     IconButton(onClick = { historyOpen = true }) {
                         Icon(Icons.Outlined.History, contentDescription = "Recently Played")

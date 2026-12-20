@@ -191,7 +191,13 @@ fun AccountScreen(
         }
         SettingRow(Icons.Outlined.Snooze, "Play Less Often", "Comes up less often on the radio",
             value = activeLessOften(lists.lessOften).size.toString(), chevron = true) { managing = PrivateListWriter.PLAY_LESS_OFTEN }
+        // How Play Less Often behaves (Reed, 2026-12-14): how long a tap lasts, and how much less the song comes up.
+        SectionLabel("Play Less Often")
+        SettingRow(Icons.Outlined.Schedule, "How Long", "For each song you add from now on", value = settings.lessOftenFor.label) { choosing = "for" }
+        SettingRow(Icons.Outlined.Tune, "How Much Less", "Compared with any other song", value = RadioSettings.everyLabel(settings.lessOftenEvery)) { choosing = "every" }
+
         if (canList) {
+            SectionLabel("Playlists")
             // A playlist plays every song in it unless the listener turns this on (Reed, 2026-12-20).
             val skip = settings.skipDontRecommendInPlaylists
             Row(Modifier.fillMaxWidth().clickable { vm.setSkipDontRecommendInPlaylists(!skip) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -209,11 +215,6 @@ fun AccountScreen(
                 Switch(checked = skip, onCheckedChange = vm::setSkipDontRecommendInPlaylists)
             }
         }
-
-        // How Play Less Often behaves (Reed, 2026-12-14): how long a tap lasts, and how much less the song comes up.
-        SectionLabel("Play Less Often")
-        SettingRow(Icons.Outlined.Schedule, "How Long", "For each song you add from now on", value = settings.lessOftenFor.label) { choosing = "for" }
-        SettingRow(Icons.Outlined.Tune, "How Much Less", "Compared with any other song", value = RadioSettings.everyLabel(settings.lessOftenEvery)) { choosing = "every" }
 
         if (canList) {
             val writing by vm.writing.collectAsStateWithLifecycle()

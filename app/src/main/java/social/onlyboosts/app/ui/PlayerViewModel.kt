@@ -142,13 +142,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         controller?.sendCustomCommand(SessionCommand(RadioService.COMMAND_SETTINGS_CHANGED, Bundle.EMPTY), Bundle.EMPTY)
     }
 
-    /** Whether Don't Recommend songs are left out of playlists too; a playlist playing now follows it from the next song. */
-    fun setSkipDontRecommendInPlaylists(skip: Boolean) {
-        if (RadioSettings.settings.value.skipDontRecommendInPlaylists == skip) return
-        RadioSettings.setSkipDontRecommendInPlaylists(getApplication(), skip)
-        listsChanged(skipCurrent = false)
-    }
-
     /**
      * Plays a playlist (Reed, 2026-12-20): in order from the top, in order from the song at [startPosition], or
      * shuffled. It plays through once and stops. The player reads the playlist's songs itself, from the phone's copy.
