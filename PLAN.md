@@ -473,12 +473,23 @@ song but not sure if it crashed before I hit the button or not." Nothing came wi
   - The request: a plain file that runs nothing on the site and reads no database (OB-web confirmed, 2026-12-20, and
     will keep it out of any future site-wide code). The app's User-Agent, no cookies; any answer at all counts. Asked
     only when songs have failed, never on a timer, and no answer is kept for later: at most twice for each song
-    written off this way, and once per retry while the connection is down.
+    written off this way, once per retry while the connection is down, and once for each song that times out.
   - What it cannot tell: a network that reaches OnlyBoosts but blocks the hosts the music is on (a filtered office
     or school network) looks like dead links, and its songs are written off for the day, a few seconds apart. And
     while OnlyBoosts itself is down, dead links met three in a row cost the old two to three minutes.
-  - Untouched: a host that never answers at all (a timeout, as against a refusal) is still waited on without end,
-    as it always was; not seen in testing.
+  - What it still costs a good song: a break shorter than three songs, or one Android notices before the third,
+    is never asked about, so up to two songs can be written off for a day by a connection that failed and came
+    back. That was so before, and is the price of passing one or two dead links without a pause.
+  - **A host that never answers** (a timeout, as against a refusal) used to be waited on without end: the song sat
+    there in silence until the listener skipped it. Now, when the player's own four tries have timed out (about 35
+    seconds), the same question is asked. If OnlyBoosts answers, the list goes on to the next song; the song is not
+    written off, because a weak signal can look the same, and then the cost is one song passed over. If OnlyBoosts
+    does not answer either, the song is waited on as before. Seen on the emulator against a local server that
+    accepts and never replies: on to the next song after 35 to 37 seconds each, nothing written off; and with the
+    check made to fail, the same song held and retried. The cost: an album whose host has gone silent takes 35
+    seconds a song to pass, each time it is played.
+  - The check gives up after six seconds whatever the network does (a name lookup on a broken connection can hang
+    for longer than the request's own timeouts), and that counts as no connection.
   - The radio has the same rule.
 - **Found on the way: a song taken out at the moment the playlist handed over its next hundred** was looked up by a
   place that had just moved, which could take out a later song or end the playlist early. Fixed.

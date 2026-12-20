@@ -833,9 +833,13 @@ class RadioService : MediaLibraryService() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            if (!isOnline() || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT) {
-                if (!isOnline() && continueOffline()) return
+            if (!isOnline()) {
+                if (continueOffline()) return
                 retryAfterNetworkLoss()
+                return
+            }
+            if (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT) {
+                timedOut(player.currentMediaItem?.mediaId)
                 return
             }
             val item = player.currentMediaItem
@@ -849,6 +853,24 @@ class RadioService : MediaLibraryService() {
             }
             // It would not connect, though Android says the phone is online: this song's link, or the connection?
             act(connection.failed(item.mediaId), item.mediaId)
+        }
+    }
+
+    /**
+     * [songId]'s host did not answer in time (the player has already tried it four times over) while Android says
+     * the phone is online: a slow connection, or a host that is not there any more? Waiting is right for the first
+     * and never ends for the second, so the question is asked. If OnlyBoosts answers, the song's host is what is
+     * slow, and the list goes on to the next song. The song is not written off: a weak signal can look the same,
+     * and then the cost is one song passed over, not a song lost for a day. If OnlyBoosts does not answer either, it
+     * is the connection, and the song is waited on as before.
+     */
+    private fun timedOut(songId: String?) {
+        if (songId == null) { retryAfterNetworkLoss(); return }
+        connectionCheck?.cancel()
+        connectionCheck = scope.launch {
+            val works = ConnectionCheck.works()
+            if (player.currentMediaItem?.mediaId != songId || player.playerError == null) return@launch
+            if (works) removeCurrentAndContinue() else retryAfterNetworkLoss()
         }
     }
 

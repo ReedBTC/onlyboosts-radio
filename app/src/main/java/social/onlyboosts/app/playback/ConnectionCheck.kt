@@ -3,9 +3,10 @@ package social.onlyboosts.app.playback
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import social.onlyboosts.app.data.ChartRepository
 
@@ -21,11 +22,19 @@ import social.onlyboosts.app.data.ChartRepository
 object ConnectionCheck {
     const val URL_PRODUCTION = "https://onlyboosts.social/robots.txt"
 
-    suspend fun works(): Boolean = coroutineScope {
-        val address = DebugAudio.checkUrl ?: URL_PRODUCTION
-        // The wait is capped here: a name lookup on a broken connection can hang far longer than the timeouts below.
-        withTimeoutOrNull(TOTAL_MS) { async(Dispatchers.IO) { head(address) }.await() } ?: false
+    suspend fun works(): Boolean = within(TOTAL_MS) { head(DebugAudio.checkUrl ?: URL_PRODUCTION) }
+
+    /**
+     * [ask]'s answer if it comes within [totalMs], otherwise false. [ask] blocks and cannot be stopped (a name
+     * lookup on a broken connection can hang far longer than the request's own timeouts), so it runs apart from the
+     * caller: the caller is released on time, and [ask] is left to end by itself.
+     */
+    internal suspend fun within(totalMs: Long, ask: () -> Boolean): Boolean {
+        val answer = apart.async { ask() }
+        return withTimeoutOrNull(totalMs) { answer.await() } ?: false
     }
+
+    private val apart = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private fun head(address: String): Boolean {
         var conn: HttpURLConnection? = null
