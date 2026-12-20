@@ -134,6 +134,8 @@ class RadioService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        // Debug builds: a silent test file set by an earlier launch stands in for every song after a restart too.
+        DebugAudio.restore(this)
         unavailable = UnavailableSongs(this)
         notSongs = NotSongs(this)
         lastPlayed = LastPlayed(this)
@@ -336,12 +338,28 @@ class RadioService : MediaLibraryService() {
      */
     private fun finishPlaylist() {
         val p = playlist ?: return
-        player.stop()
-        player.pause()
-        val again = PlayingPlaylist(p.guid, p.title, p.shuffle, if (p.shuffle) p.entries.shuffled() else p.entries)
-        val (items, index) = enterPlaylist(again, 0)
-        player.setMediaItems(items, index, 0)
+        if (finishingPlaylist) return
+        finishingPlaylist = true
+        try {
+            player.stop()
+            player.pause()
+            // A last song that could not play leaves its error on the player, and stop() keeps it there for a car or
+            // a watch to go on showing. Only prepare() clears it; with nothing queued, prepare() asks for no file.
+            if (player.playerError != null) {
+                player.clearMediaItems()
+                player.prepare()
+                player.stop()
+            }
+            val again = PlayingPlaylist(p.guid, p.title, p.shuffle, if (p.shuffle) p.entries.shuffled() else p.entries)
+            val (items, index) = enterPlaylist(again, 0)
+            player.setMediaItems(items, index, 0)
+        } finally {
+            finishingPlaylist = false
+        }
     }
+
+    /** True while [finishPlaylist] is resetting the player, whose own steps would otherwise call it again. */
+    private var finishingPlaylist = false
 
     /**
      * A resume after a restart, when a playlist was what played last: back to it, where it stopped. Null when the
@@ -513,8 +531,9 @@ class RadioService : MediaLibraryService() {
                 networkRetryDelayMs = NETWORK_RETRY_START_MS
                 skipIfNotASong()
             }
-            // Only a playlist runs out of songs.
-            if (playbackState == Player.STATE_ENDED && mode == Mode.PLAYLIST) finishPlaylist()
+            // Only a playlist runs out of songs. The player's state now, not the event's: an event can arrive late,
+            // after the playlist was already reset.
+            if (player.playbackState == Player.STATE_ENDED && mode == Mode.PLAYLIST) finishPlaylist()
         }
 
         override fun onPlayerError(error: PlaybackException) {

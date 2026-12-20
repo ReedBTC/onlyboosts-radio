@@ -11,3 +11,6 @@ adb -s $E shell "am start -n social.onlyboosts.app.debug/social.onlyboosts.app.M
 ```
 
 Release builds ignore the extra, and only debug builds may use plain http to 127.0.0.1 (`app/src/debug`).
+
+A debug build remembers the address across restarts, so a resume after the process died (the system's resume card,
+a headset button) plays the silent file too. `--es debug_audio off` clears it.

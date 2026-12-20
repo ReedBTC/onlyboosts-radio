@@ -300,8 +300,9 @@ there, I approve. Why don't you start building with that feedback?").
 - A dead link is skipped, as on the radio. Anything over 20 minutes is skipped too (decision 1a; two of the first 500
   songs in the largest list).
 - **Don't Recommend inside a playlist (Reed):** by default a playlist plays everything in it, whether or not the
-  listener said Don't Recommend. A setting on the Account tab, off by default, leaves Don't Recommend songs, albums
-  and artists out of playlists too. Pressing Don't Recommend while a playlist plays still skips the song playing.
+  listener said Don't Recommend. A setting on the Account tab, off by default, leaves Don't Recommend songs and
+  albums out of playlists too (the same match the radio makes: a song, or the album it is on; an artist is not
+  matched by either). Pressing Don't Recommend while a playlist plays still skips the song playing.
   Play Less Often has no effect in a playlist.
 - A playlist entry that the index marks as something other than music (a podcast episode) is shown dimmed and not
   played: the app is the music player (decision 12).
@@ -371,14 +372,12 @@ from here the same day), so the app builds against production and needs no previ
   when its item guid is in `episodes`, or its feed guid or its index show guid is in `shows`; a playlist goes when
   its own guid is in `shows`. `boosts`, `boosters` and keys starting with `_` are ignored. A playlist that leaves
   the directory is no longer playable and its pin says so.
-- **Kept on the phone and refetched only on change:** until a proper stamp exists, a playlist is refetched when its
-  `updated` or its song count moves in the directory, and once a week regardless. `updated` is the curator's own
-  feed date and is not reliable alone. A `changed` stamp is coming (epoch seconds, or null, on each directory row
-  and on the playlist record): it moves when a song is added, removed or swapped, when a song's title, art, audio
-  or length changes, when a show is excluded or restored, or when the playlist's title or art changes, and never on
-  an unchanged refetch. Both halves are built on branches (OB-back's `playlists-changed-at`, OB-web's
-  `playlist-changed`) and each needs Reed's go in its own tab. Until both are live, and whenever `changed` is null,
-  the interim rule applies. Once it is live, a playlist is refetched only when `changed` moves.
+- **Kept on the phone and refetched only on change:** a playlist is refetched only when its `changed` stamp moves
+  (epoch seconds, on each directory row and on the playlist record; live on production since 2026-12-20). The stamp
+  moves when a song is added, removed or swapped, when a song's title, art, audio or length changes, when a show is
+  excluded or restored, or when the playlist's title or art changes, and never on an unchanged refetch. Should
+  `changed` ever be null for a row, the earlier rule applies to that row: refetch when its `updated` or its song
+  count moves, and once a week regardless (`updated` is the curator's own feed date and is not reliable alone).
 
 ### Outside This Round
 
