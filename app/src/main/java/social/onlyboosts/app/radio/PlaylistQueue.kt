@@ -84,4 +84,53 @@ object PlaylistQueue {
 
     fun window(size: Int, start: Int, behind: Int, ahead: Int): Window =
         Window((start - behind).coerceAtLeast(0), (start + ahead).coerceAtMost(size))
+
+    /**
+     * Repeat, the listener's choice on the player while a playlist or an album plays (Reed, 2026-12-20). OFF is how
+     * every playlist starts: it plays through once and stops. ALL starts it over at its end; ONE plays the song
+     * playing again until the listener skips. The radio has no repeat: a station never ends.
+     */
+    enum class Repeat {
+        OFF, ALL, ONE;
+
+        /** The button goes round: off, all, one, off. */
+        fun next(): Repeat = entries[(ordinal + 1) % entries.size]
+
+        companion object {
+            fun of(name: String?): Repeat = entries.firstOrNull { it.name == name } ?: OFF
+        }
+    }
+
+    /** Where the entry at [position] is in [entries]; -1 when it is not there. */
+    fun indexOf(entries: List<Entry>, position: Int?): Int =
+        if (position == null) -1 else entries.indexOfFirst { it.position == position }
+
+    /**
+     * The order after shuffle is turned on or off while it plays: [entries], with the song playing at [at] (-1 when
+     * the song playing is not one of the playlist's own) and the songs to come starting at [from].
+     */
+    data class Reorder(val entries: List<Entry>, val at: Int, val from: Int)
+
+    /**
+     * Shuffle turned on or off while a playlist plays. The song playing is never interrupted and never moved: only
+     * what comes after it changes.
+     *
+     * On: every song once in a new random order, with the song playing in front, so what follows is the rest of the
+     * playlist. Off: the curator's order again, carrying on from the song playing.
+     *
+     * [base] is everything in the playlist that can play, in the curator's order. [playing] is the position of the
+     * song playing now, null when the listener cut in with a song of their own; then [carryOn], the position that
+     * was coming up next, is where the curator's order is picked up.
+     */
+    fun reorder(base: List<Entry>, shuffle: Boolean, playing: Int?, carryOn: Int?, random: Random = Random.Default): Reorder {
+        if (shuffle) {
+            val lead = playing?.takeIf { indexOf(base, it) >= 0 }
+            val entries = arrange(base, shuffle = true, first = lead, random = random)
+            return if (lead != null) Reorder(entries, 0, 1) else Reorder(entries, -1, 0)
+        }
+        val at = indexOf(base, playing)
+        if (at >= 0) return Reorder(base, at, at + 1)
+        val next = indexOf(base, carryOn)
+        return Reorder(base, -1, if (next >= 0) next else base.size)
+    }
 }

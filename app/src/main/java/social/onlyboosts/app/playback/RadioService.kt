@@ -106,18 +106,41 @@ class RadioService : MediaLibraryService() {
     private class PlayingPlaylist(
         val guid: String,
         val title: String,
-        val shuffle: Boolean,
-        var entries: List<PlaylistQueue.Entry>,
+        /** The listener can turn it on and off from the player while it plays (Reed, 2026-12-20). */
+        var shuffle: Boolean,
+        /** Everything in it that can play, in the curator's order: what a change of shuffle or another lap is built from. */
+        var base: List<PlaylistQueue.Entry>,
+        entries: List<PlaylistQueue.Entry>,
         var next: Int = 0,
         /** A playlist, or a favorited album played the same way ([Pins.ALBUM]) with [songIds] in the album's order. */
         val kind: String = Pins.PLAYLIST,
         val songIds: List<String> = emptyList(),
+        /** Off unless the listener turns it on from the player. */
+        var repeat: PlaylistQueue.Repeat = PlaylistQueue.Repeat.OFF,
     ) {
+        /** The play order: [base], or each of its songs once in a random order. */
+        var entries: List<PlaylistQueue.Entry> = entries
+            set(value) { field = value; places = null }
+        private var places: Map<Int, Int>? = null
+
+        /** Where the entry at [position] is in the play order; -1 when it is not there. */
+        fun indexOf(position: Int?): Int {
+            if (position == null) return -1
+            val known = places ?: HashMap<Int, Int>(entries.size * 2).also { m ->
+                entries.forEachIndexed { i, e -> m.putIfAbsent(e.position, i) }
+                places = m
+            }
+            return known[position] ?: -1
+        }
+
         /**
          * It ran to its end and sits stopped at its top. Pressing play starts it over; a song the listener picks
          * instead (a favorite, a search result, Recently Played) finds nothing playing, and the radio starts with it.
          */
         var ended = false
+
+        /** A song has played since it last started from its top. Repeat never starts a lap after one in which nothing could play. */
+        var played = false
     }
     private var playlist: PlayingPlaylist? = null
 
@@ -129,18 +152,39 @@ class RadioService : MediaLibraryService() {
      */
     private fun setMode(m: Mode, playing: PlayingPlaylist? = null) {
         mode = m
-        val p = playing.takeIf { m == Mode.PLAYLIST }
-        playlist = p
-        lastPlayed.setPlaylist(p?.let { LastPlayed.Playlist(it.guid, it.title, it.shuffle, it.kind, it.songIds) })
+        playlist = playing.takeIf { m == Mode.PLAYLIST }
+        announce()
+    }
+
+    /**
+     * Says what is playing and how (shuffled, on repeat): to the screens, to the record a restart resumes from, and
+     * to the player, which does Repeat One itself. Called again when the listener changes shuffle or repeat.
+     */
+    private fun announce() {
+        val p = playlist
+        lastPlayed.setPlaylist(p?.let { LastPlayed.Playlist(it.guid, it.title, it.shuffle, it.kind, it.songIds, it.repeat.name) })
+        // Repeat One is the player's own: the song starts again at its end, and Skip still moves on. Repeat All is
+        // not: the player only ever holds part of a long playlist, so its "all" would loop that part (finishPlaylist).
+        player.repeatMode = if (p?.repeat == PlaylistQueue.Repeat.ONE) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         session?.setSessionExtras(Bundle().apply {
-            putBoolean(EXTRA_SHUFFLING_FAVORITES, m == Mode.FAVORITES)
+            putBoolean(EXTRA_SHUFFLING_FAVORITES, mode == Mode.FAVORITES)
             if (p != null) {
                 putString(EXTRA_PLAYLIST_GUID, p.guid)
                 putString(EXTRA_PLAYLIST_TITLE, p.title)
                 putBoolean(EXTRA_PLAYLIST_SHUFFLE, p.shuffle)
                 putString(EXTRA_PLAYLIST_KIND, p.kind)
+                putString(EXTRA_PLAYLIST_REPEAT, p.repeat.name)
             }
         })
+        publishQueue()
+    }
+
+    /** The play order and the place in it, for the player's queue panel. */
+    private fun publishQueue() {
+        val p = playlist
+        if (p == null || mode != Mode.PLAYLIST) { PlayQueue.state.value = null; return }
+        val at = p.indexOf(player.currentMediaItem?.let(::playlistPositionOf))
+        PlayQueue.state.value = PlayQueue.State(p.guid, p.entries, if (at >= 0) at else p.indexOf(playlistCarriesOnAt()), playing = at >= 0)
     }
     private var appending = false
     private var networkRetryDelayMs = NETWORK_RETRY_START_MS
@@ -286,11 +330,11 @@ class RadioService : MediaLibraryService() {
     }
 
     /**
-     * A playlist's songs in play order, or the reason there are none. [keep] is a position the listener picked: it is
-     * tried even if its link was dead earlier today. [first] leads a shuffle (a resume).
+     * A playlist's songs that can play, in the curator's order, or the reason there are none. [keep] is a position
+     * the listener picked: it is tried even if its link was dead earlier today.
      */
-    private suspend fun playlistOrder(
-        guid: String, shuffle: Boolean, keep: Int?, first: Int? = null,
+    private suspend fun playlistBase(
+        guid: String, keep: Int?,
         kind: String = Pins.PLAYLIST, songIds: List<String> = emptyList(),
     ): Pair<List<PlaylistQueue.Entry>?, String?> {
         val album = kind == Pins.ALBUM
@@ -311,7 +355,7 @@ class RadioService : MediaLibraryService() {
         val dead = unavailable.current()
         // A playlist plays everything in it, unless the listener's setting leaves Don't Recommend out (Reed, 2026-12-20).
         val lists = if (RadioSettings.load(this).skipDontRecommendInPlaylists) ListsCache.load(this) else null
-        val order = PlaylistQueue.arrange(all, shuffle, first = first, skip = { e ->
+        val order = PlaylistQueue.arrange(all, shuffle = false, skip = { e ->
             e.song.id in notSong || (e.song.id in dead && e.position != keep) || lists?.excludes(e.song) == true
         })
         return if (order.isEmpty()) null to "Nothing in this ${if (album) "album" else "playlist"} can be played right now." else order to null
@@ -326,10 +370,11 @@ class RadioService : MediaLibraryService() {
         kind: String = Pins.PLAYLIST, songIds: List<String> = emptyList(),
     ): String? {
         if (guid.isEmpty()) return CANT_PLAY
-        val (order, failure) = playlistOrder(guid, shuffle, keep = startPosition, kind = kind, songIds = songIds)
-        if (order == null) return failure
+        val (base, failure) = playlistBase(guid, keep = startPosition, kind = kind, songIds = songIds)
+        if (base == null) return failure
+        val order = PlaylistQueue.arrange(base, shuffle)
         val start = if (shuffle) 0 else PlaylistQueue.startIndex(order, startPosition)
-        val (items, index) = enterPlaylist(PlayingPlaylist(guid, title, shuffle, order, kind = kind, songIds = songIds), start)
+        val (items, index) = enterPlaylist(PlayingPlaylist(guid, title, shuffle, base, order, kind = kind, songIds = songIds), start)
         player.setMediaItems(items, index, 0)
         player.prepare()
         player.play()
@@ -338,10 +383,69 @@ class RadioService : MediaLibraryService() {
 
     /** Makes [p] the playlist playing; returns the first songs to hand the player and where among them it starts. */
     private fun enterPlaylist(p: PlayingPlaylist, start: Int): Pair<List<MediaItem>, Int> {
+        setMode(Mode.PLAYLIST, p)
+        return windowAt(p, start)
+    }
+
+    /** The part of [p]'s order the player is handed around [start], and where among those songs [start] is. */
+    private fun windowAt(p: PlayingPlaylist, start: Int): Pair<List<MediaItem>, Int> {
         val w = PlaylistQueue.window(p.entries.size, start, KEEP_BEHIND, PLAYLIST_BATCH)
         p.next = w.to
-        setMode(Mode.PLAYLIST, p)
         return p.entries.subList(w.from, w.to).map { it.toMediaItem(p) } to (start - w.from)
+    }
+
+    /**
+     * A tap on a song in the player's queue panel: on to that song, in the order that is playing. Shuffle and repeat
+     * stay as they are; starting the playlist again would reshuffle it.
+     */
+    private fun jumpInPlaylist(position: Int): String? {
+        val p = playlist?.takeIf { mode == Mode.PLAYLIST } ?: return CANT_PLAY
+        val i = p.indexOf(position)
+        if (i < 0) return CANT_PLAY
+        p.ended = false
+        val (items, index) = windowAt(p, i)
+        player.setMediaItems(items, index, 0)
+        player.prepare()
+        player.play()
+        return null
+    }
+
+    /**
+     * Shuffle turned on or off from the player while the playlist plays ([PlaylistQueue.reorder]). The song playing
+     * carries on untouched; the playlist's songs around it are replaced with the new order's. Songs the listener cut
+     * in with that are still to come stay where they are.
+     */
+    private fun setPlaylistShuffle(on: Boolean) {
+        val p = playlist?.takeIf { mode == Mode.PLAYLIST } ?: return
+        if (p.shuffle == on || player.mediaItemCount == 0) return
+        val playing = player.currentMediaItem?.let(::playlistPositionOf)
+        val r = PlaylistQueue.reorder(p.base, on, playing, carryOn = playlistCarriesOnAt())
+        p.shuffle = on
+        p.entries = r.entries
+        val current = player.currentMediaItemIndex
+        val last = player.mediaItemCount - 1
+        if ((current + 1..last).all { playlistPositionOf(player.getMediaItemAt(it)) != null }) {
+            if (last > current) player.removeMediaItems(current + 1, last + 1)
+        } else {
+            for (i in last downTo current + 1) if (playlistPositionOf(player.getMediaItemAt(i)) != null) player.removeMediaItem(i)
+        }
+        if (current > 0) player.removeMediaItems(0, current)
+        // In the curator's order the songs before this one go back behind it, so Previous is the song before.
+        if (r.at > 0) {
+            player.addMediaItems(0, p.entries.subList((r.at - KEEP_BEHIND).coerceAtLeast(0), r.at).map { it.toMediaItem(p) })
+        }
+        val to = (r.from + PLAYLIST_BATCH).coerceAtMost(p.entries.size)
+        if (to > r.from) player.addMediaItems(p.entries.subList(r.from, to).map { it.toMediaItem(p) })
+        p.next = to
+        announce()
+    }
+
+    /** Repeat chosen on the player while the playlist plays. */
+    private fun setPlaylistRepeat(repeat: PlaylistQueue.Repeat) {
+        val p = playlist?.takeIf { mode == Mode.PLAYLIST } ?: return
+        if (p.repeat == repeat) return
+        p.repeat = repeat
+        announce()
     }
 
     /** A favorite album's song is a favorite; a playlist's song says which playlist it came from. */
@@ -363,12 +467,29 @@ class RadioService : MediaLibraryService() {
      * The playlist reached its end (or its last song could not play, or was skipped): it stops, back at its top, so
      * the next press of play, here, on the lock screen or on a headset, starts it over. Only stations loop. The
      * player is left unprepared, so no song's file is asked for until the listener presses play.
+     *
+     * With Repeat on (the listener's choice on the player) it starts over from its top instead, reshuffled when it
+     * is shuffled, and without the songs found unplayable. Never after a lap in which nothing played: a playlist
+     * whose songs are all unreachable stops like any other.
      */
     private fun finishPlaylist() {
         val p = playlist ?: return
         if (finishingPlaylist) return
         finishingPlaylist = true
         try {
+            if (p.repeat != PlaylistQueue.Repeat.OFF && p.played) {
+                val dead = unavailable.current()
+                val notSong = notSongs.all()
+                val lap = PlaylistQueue.arrange(p.base, p.shuffle, skip = { it.song.id in dead || it.song.id in notSong })
+                if (lap.isNotEmpty()) {
+                    val again = PlayingPlaylist(p.guid, p.title, p.shuffle, p.base, lap, kind = p.kind, songIds = p.songIds, repeat = p.repeat)
+                    val (items, index) = enterPlaylist(again, 0)
+                    player.setMediaItems(items, index, 0)
+                    player.prepare()
+                    player.play()
+                    return
+                }
+            }
             player.stop()
             player.pause()
             // A last song that could not play leaves its error on the player, and stop() keeps it there for a car or
@@ -378,7 +499,7 @@ class RadioService : MediaLibraryService() {
                 player.prepare()
                 player.stop()
             }
-            val again = PlayingPlaylist(p.guid, p.title, p.shuffle, if (p.shuffle) p.entries.shuffled() else p.entries, kind = p.kind, songIds = p.songIds)
+            val again = PlayingPlaylist(p.guid, p.title, p.shuffle, p.base, PlaylistQueue.arrange(p.base, p.shuffle), kind = p.kind, songIds = p.songIds, repeat = p.repeat)
             again.ended = true
             val (items, index) = enterPlaylist(again, 0)
             player.setMediaItems(items, index, 0)
@@ -398,16 +519,21 @@ class RadioService : MediaLibraryService() {
     private suspend fun resumePlaylist(forPlayback: Boolean): MediaSession.MediaItemsWithStartPosition? {
         val last = lastPlayed.playlist() ?: return null
         val at = lastPlayed.playlistPosition()
-        val order = try {
-            playlistOrder(last.guid, last.shuffle, keep = at, first = at.takeIf { last.shuffle }, kind = last.kind, songIds = last.songIds).first
+        val base = try {
+            playlistBase(last.guid, keep = at, kind = last.kind, songIds = last.songIds).first
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             null
         } ?: return null
+        // Shuffled, it is shuffled anew, with the song it stopped on in front.
+        val order = PlaylistQueue.arrange(base, last.shuffle, first = at.takeIf { last.shuffle })
         val start = if (last.shuffle) 0 else PlaylistQueue.startIndex(order, at)
         val positionMs = lastPlayed.get()?.takeIf { it.first == order[start].song.id }?.second ?: 0L
-        val p = PlayingPlaylist(last.guid, last.title, last.shuffle, order, kind = last.kind, songIds = last.songIds)
+        val p = PlayingPlaylist(
+            last.guid, last.title, last.shuffle, base, order, kind = last.kind, songIds = last.songIds,
+            repeat = PlaylistQueue.Repeat.of(last.repeat),
+        )
         if (forPlayback) {
             val (items, index) = enterPlaylist(p, start)
             return MediaSession.MediaItemsWithStartPosition(items, index, positionMs)
@@ -459,7 +585,9 @@ class RadioService : MediaLibraryService() {
             if (item.mediaId in out && item.mediaMetadata.extras?.getString(EXTRA_PLAYLIST_GUID) == p.guid) player.removeMediaItem(i)
         }
         p.entries = p.entries.filterIndexed { i, e -> i < p.next || e.song.id !in out }
+        p.base = p.base.filter { it.song.id !in out }
         topUpPlaylist()
+        publishQueue()
     }
 
     /** Appends the next pass when the current one is close to running out. */
@@ -558,6 +686,7 @@ class RadioService : MediaLibraryService() {
             saveLastPlayed()
             // A song that follows on by itself never leaves READY or stops playing, so neither callback below
             // fires for it: the non-song check and the history entry happen here as well.
+            publishQueue()
             if (player.playbackState == Player.STATE_READY && skipIfNotASong()) return
             if (player.isPlaying) recordPlayed()
             topUpIfNeeded()
@@ -616,6 +745,7 @@ class RadioService : MediaLibraryService() {
         val item = player.currentMediaItem ?: return
         val duration = player.duration
         if (player.isCurrentMediaItemLive || (duration != C.TIME_UNSET && SongRules.isTooLong(duration))) return
+        if (mode == Mode.PLAYLIST) playlist?.played = true
         val m = item.mediaMetadata
         val e = m.extras
         PlayHistory.record(
@@ -820,10 +950,21 @@ class RadioService : MediaLibraryService() {
                     .add(SessionCommand(COMMAND_PLAY_SONG, Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_START_PLAYLIST, Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_END_PLAYLIST, Bundle.EMPTY))
+                    .add(SessionCommand(COMMAND_PLAYLIST_SHUFFLE, Bundle.EMPTY))
+                    .add(SessionCommand(COMMAND_PLAYLIST_REPEAT, Bundle.EMPTY))
+                    .add(SessionCommand(COMMAND_PLAYLIST_JUMP, Bundle.EMPTY))
             }
             val commands = builder.build()
+            // No controller sets the player's own shuffle or repeat. The player holds part of a playlist at a time
+            // and the radio is shuffled already, so the player's shuffle would scramble that part and its repeat
+            // would loop it. Shuffle and repeat are the app's, for a playlist, from its own player screen.
+            val playerCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                .remove(Player.COMMAND_SET_SHUFFLE_MODE)
+                .remove(Player.COMMAND_SET_REPEAT_MODE)
+                .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(commands)
+                .setAvailablePlayerCommands(playerCommands)
                 .build()
         }
 
@@ -880,6 +1021,19 @@ class RadioService : MediaLibraryService() {
             if (customCommand.customAction == COMMAND_END_PLAYLIST) {
                 if (mode == Mode.PLAYLIST && !player.hasNextMediaItem()) finishPlaylist()
                 return@future SessionResult(SessionResult.RESULT_SUCCESS)
+            }
+            if (customCommand.customAction == COMMAND_PLAYLIST_SHUFFLE) {
+                setPlaylistShuffle(args.getBoolean(EXTRA_PLAYLIST_SHUFFLE))
+                return@future SessionResult(SessionResult.RESULT_SUCCESS)
+            }
+            if (customCommand.customAction == COMMAND_PLAYLIST_REPEAT) {
+                setPlaylistRepeat(PlaylistQueue.Repeat.of(args.getString(EXTRA_PLAYLIST_REPEAT)))
+                return@future SessionResult(SessionResult.RESULT_SUCCESS)
+            }
+            if (customCommand.customAction == COMMAND_PLAYLIST_JUMP) {
+                val failure = jumpInPlaylist(args.getInt(EXTRA_PLAYLIST_POSITION, -1))
+                return@future if (failure == null) SessionResult(SessionResult.RESULT_SUCCESS)
+                else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
             }
             val wanted = when (customCommand.customAction) {
                 COMMAND_START_RADIO -> Mode.RADIO
@@ -964,8 +1118,15 @@ class RadioService : MediaLibraryService() {
          * each song that came from a playlist.
          */
         const val COMMAND_START_PLAYLIST = "social.onlyboosts.app.START_PLAYLIST"
-        /** Skip on a playlist's last song: the playlist ends. */
+        /** Skip on a playlist's last song: the playlist ends, or starts over when Repeat is on. */
         const val COMMAND_END_PLAYLIST = "social.onlyboosts.app.END_PLAYLIST"
+        /** The player's shuffle button, while a playlist plays: on or off in [EXTRA_PLAYLIST_SHUFFLE]. */
+        const val COMMAND_PLAYLIST_SHUFFLE = "social.onlyboosts.app.PLAYLIST_SHUFFLE"
+        /** The player's repeat button, while a playlist plays: a [PlaylistQueue.Repeat] name in [EXTRA_PLAYLIST_REPEAT]. */
+        const val COMMAND_PLAYLIST_REPEAT = "social.onlyboosts.app.PLAYLIST_REPEAT"
+        /** A tap in the queue panel: on to the song at [EXTRA_PLAYLIST_POSITION], in the order that is playing. */
+        const val COMMAND_PLAYLIST_JUMP = "social.onlyboosts.app.PLAYLIST_JUMP"
+        const val EXTRA_PLAYLIST_REPEAT = "playlist_repeat"
         const val EXTRA_PLAYLIST_GUID = "playlist_guid"
         const val EXTRA_PLAYLIST_TITLE = "playlist_title"
         const val EXTRA_PLAYLIST_SHUFFLE = "playlist_shuffle"

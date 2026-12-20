@@ -29,24 +29,27 @@ class LastPlayed(context: Context) {
     fun playlistPosition(): Int? = if (prefs.contains(KEY_PLAYLIST_POSITION)) prefs.getInt(KEY_PLAYLIST_POSITION, 0) else null
 
     /**
-     * A playlist that was playing: which one, the name it was shown under, and whether it was shuffled. A favorited
-     * album played the same way is [kind] album, with its songs' ids in the album's order.
+     * A playlist that was playing: which one, the name it was shown under, whether it was shuffled, and its repeat
+     * (a [social.onlyboosts.app.radio.PlaylistQueue.Repeat] name). A favorited album played the same way is [kind]
+     * album, with its songs' ids in the album's order.
      */
     data class Playlist(
         val guid: String, val title: String, val shuffle: Boolean,
         val kind: String = Pins.PLAYLIST, val songIds: List<String> = emptyList(),
+        val repeat: String = "OFF",
     )
 
     /** What was playing: [playlist], or null for the radio and Shuffle Favorites. */
     fun setPlaylist(playlist: Playlist?) = prefs.edit {
         if (playlist == null) {
             remove(KEY_PLAYLIST_GUID); remove(KEY_PLAYLIST_TITLE); remove(KEY_PLAYLIST_SHUFFLE)
-            remove(KEY_PLAYLIST_KIND); remove(KEY_PLAYLIST_SONG_IDS)
+            remove(KEY_PLAYLIST_KIND); remove(KEY_PLAYLIST_SONG_IDS); remove(KEY_PLAYLIST_REPEAT)
         } else {
             putString(KEY_PLAYLIST_GUID, playlist.guid)
             putString(KEY_PLAYLIST_TITLE, playlist.title)
             putBoolean(KEY_PLAYLIST_SHUFFLE, playlist.shuffle)
             putString(KEY_PLAYLIST_KIND, playlist.kind)
+            putString(KEY_PLAYLIST_REPEAT, playlist.repeat)
             if (playlist.songIds.isEmpty()) remove(KEY_PLAYLIST_SONG_IDS)
             else putString(KEY_PLAYLIST_SONG_IDS, Json.encodeToString(ListSerializer(String.serializer()), playlist.songIds))
         }
@@ -62,6 +65,7 @@ class LastPlayed(context: Context) {
         return Playlist(
             guid, prefs.getString(KEY_PLAYLIST_TITLE, null).orEmpty(), prefs.getBoolean(KEY_PLAYLIST_SHUFFLE, false),
             prefs.getString(KEY_PLAYLIST_KIND, null) ?: Pins.PLAYLIST, ids.orEmpty(),
+            prefs.getString(KEY_PLAYLIST_REPEAT, null) ?: "OFF",
         )
     }
 
@@ -73,6 +77,7 @@ class LastPlayed(context: Context) {
         const val KEY_PLAYLIST_TITLE = "playlist_title"
         const val KEY_PLAYLIST_SHUFFLE = "playlist_shuffle"
         const val KEY_PLAYLIST_KIND = "playlist_kind"
+        const val KEY_PLAYLIST_REPEAT = "playlist_repeat"
         const val KEY_PLAYLIST_SONG_IDS = "playlist_song_ids"
     }
 }

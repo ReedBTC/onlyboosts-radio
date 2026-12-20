@@ -421,6 +421,16 @@ internal fun sizeAndMaker(p: Playlist): String = listOfNotNull(songCount(p.music
 
 internal fun songCount(n: Int): String = if (n == 1) "1 song" else "%,d songs".format(n)
 
+/**
+ * What a playlist or an album does at its end, under its Play and Shuffle. [repeat] is the repeat chosen on the
+ * player when this is what is playing; any other time it plays through once and stops.
+ */
+internal fun endLine(repeat: PlaylistQueue.Repeat?): String = when (repeat) {
+    PlaylistQueue.Repeat.ALL -> "Repeat is on: it starts over at its end."
+    PlaylistQueue.Repeat.ONE -> "Repeat One is on: the song playing repeats."
+    else -> "Plays through once and stops."
+}
+
 /** A playlist's heart: whether it is on the member's favorites, and the press that changes it. */
 internal class HeartChoice(val on: Boolean, val enabled: Boolean, val toggle: () -> Unit)
 
@@ -641,7 +651,7 @@ internal fun PlaylistScreen(
             if (!unlisted) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Plays through once and stops.",
+                    endLine(ui.playlist?.takeIf { current }?.repeat),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))

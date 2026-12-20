@@ -29,6 +29,8 @@ import social.onlyboosts.app.playback.RadioService
 import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.data.Song
 import kotlinx.serialization.builtins.ListSerializer
+import social.onlyboosts.app.radio.PlaylistQueue
+import social.onlyboosts.app.playback.PlayQueue
 
 data class NowPlaying(
     /** The song's id: album guid, newline, item guid. */
@@ -84,8 +86,14 @@ data class PlayerUi(
     val radioOn: Boolean get() = nowPlaying != null && !shufflingFavorites && playlist == null
 }
 
-/** [kind] is what it is: a playlist, or a favorited album played the same way ([social.onlyboosts.app.data.Pins]). */
-data class PlayingPlaylist(val guid: String, val title: String, val shuffle: Boolean, val kind: String = Pins.PLAYLIST)
+/**
+ * [kind] is what it is: a playlist, or a favorited album played the same way ([social.onlyboosts.app.data.Pins]).
+ * [shuffle] and [repeat] are the listener's, changed from the player while it plays.
+ */
+data class PlayingPlaylist(
+    val guid: String, val title: String, val shuffle: Boolean, val kind: String = Pins.PLAYLIST,
+    val repeat: PlaylistQueue.Repeat = PlaylistQueue.Repeat.OFF,
+)
 
 /** The screens' side of the radio: a MediaController connected to [RadioService]. */
 @UnstableApi
@@ -257,7 +265,42 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         else playRadio()
     }
 
-    /** On to the next song. On a playlist's last song there is none: the playlist ends, as it would by itself. */
+    /** The playlist playing, in the order it is playing, and the place in it: the player's queue panel. */
+    val queue: StateFlow<PlayQueue.State?> = PlayQueue.state
+
+    /** The player's shuffle button, while a playlist plays: the song playing carries on, what follows changes. */
+    fun setPlaylistShuffle(on: Boolean) {
+        controller?.sendCustomCommand(
+            SessionCommand(RadioService.COMMAND_PLAYLIST_SHUFFLE, Bundle.EMPTY),
+            Bundle().apply { putBoolean(RadioService.EXTRA_PLAYLIST_SHUFFLE, on) },
+        )
+    }
+
+    /** The player's repeat button, while a playlist plays: off, all, one. */
+    fun setPlaylistRepeat(repeat: PlaylistQueue.Repeat) {
+        controller?.sendCustomCommand(
+            SessionCommand(RadioService.COMMAND_PLAYLIST_REPEAT, Bundle.EMPTY),
+            Bundle().apply { putString(RadioService.EXTRA_PLAYLIST_REPEAT, repeat.name) },
+        )
+    }
+
+    /** A tap on a song in the queue panel: on to it, in the order that is playing. */
+    fun jumpInPlaylist(position: Int) {
+        val c = controller ?: return
+        viewModelScope.launch {
+            val session = runCatching {
+                c.sendCustomCommand(
+                    SessionCommand(RadioService.COMMAND_PLAYLIST_JUMP, Bundle.EMPTY),
+                    Bundle().apply { putInt(RadioService.EXTRA_PLAYLIST_POSITION, position) },
+                ).await()
+            }.getOrNull()
+            val failure = if (session == null || session.resultCode != SessionResult.RESULT_SUCCESS) "Something went wrong playing that. Try again."
+            else session.extras.getString(RadioService.EXTRA_FAILURE)
+            if (failure != null) android.widget.Toast.makeText(getApplication(), failure, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** On to the next song. On a playlist's last song there is none: it ends as it would by itself, or starts over under Repeat. */
     fun skip() {
         val c = controller ?: return
         if (c.hasNextMediaItem()) c.seekToNextMediaItem()
@@ -314,6 +357,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     PlayingPlaylist(
                         g, c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_TITLE).orEmpty(), c.sessionExtras.getBoolean(RadioService.EXTRA_PLAYLIST_SHUFFLE),
                         c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_KIND) ?: Pins.PLAYLIST,
+                        PlaylistQueue.Repeat.of(c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_REPEAT)),
                     )
                 },
             )

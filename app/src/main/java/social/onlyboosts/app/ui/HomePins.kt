@@ -267,7 +267,7 @@ internal fun PinnedAlbumScreen(
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                Text("Plays through once and stops.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(endLine(ui.playlist?.takeIf { current }?.repeat), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
             }
         }

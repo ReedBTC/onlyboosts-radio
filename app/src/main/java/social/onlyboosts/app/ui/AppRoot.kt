@@ -146,6 +146,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
 import social.onlyboosts.app.R
+import social.onlyboosts.app.playback.PlayQueue
+import social.onlyboosts.app.radio.PlaylistQueue
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
@@ -363,6 +368,10 @@ fun AppRoot(
                     onSkip = vm::skip,
                     onPrevious = vm::previous,
                     onSeek = vm::seekTo,
+                    queue = vm.queue.collectAsStateWithLifecycle().value,
+                    onShuffle = vm::setPlaylistShuffle,
+                    onRepeat = vm::setPlaylistRepeat,
+                    onJump = vm::jumpInPlaylist,
                 )
             }
         }
@@ -725,8 +734,18 @@ private fun NowPlayingScreen(
     onSkip: () -> Unit,
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
+    /** The playlist playing in its play order, for the queue panel; null for the radio. */
+    queue: PlayQueue.State?,
+    onShuffle: (Boolean) -> Unit,
+    onRepeat: (PlaylistQueue.Repeat) -> Unit,
+    onJump: (Int) -> Unit,
 ) {
     val tint = rememberArtTint(np.artUrl)
+    // A playlist or an album has a place in it to show: the queue panel, and shuffle and repeat beside the controls.
+    val list = ui.playlist
+    val panel = queue?.takeIf { list != null && it.guid == list.guid && it.entries.isNotEmpty() }
+    var queueOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(panel == null) { if (panel == null) queueOpen = false }
     // Now Playing is always dark: light status and navigation bar icons while it is open, whatever the phone's theme.
     val view = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.DisposableEffect(view) {
@@ -755,6 +774,8 @@ private fun NowPlayingScreen(
             .offset { IntOffset(0, drag.value.roundToInt()) }
             .draggable(
                 dragState, Orientation.Vertical,
+                // With the queue panel open, a pull down belongs to the panel.
+                enabled = !queueOpen,
                 onDragStopped = { velocity ->
                     if (drag.value > dismissPx || velocity > 2500f) onClose() else drag.animateTo(0f)
                 },
@@ -763,7 +784,9 @@ private fun NowPlayingScreen(
     ) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, NowPlayingBase))))
         Column(
-            Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
+            // The queue panel's handle sits at the foot of the player; everything else moves up to make its room.
+            Modifier.fillMaxSize().statusBarsPadding()
+                .padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = if (panel != null) QueueHandleHeight else 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.fillMaxWidth()) {
@@ -851,15 +874,47 @@ private fun NowPlayingScreen(
             Spacer(Modifier.height(8.dp))
             SeekBar(ui, onSeek)
             Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPrevious, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(36.dp))
+            // Shuffle and repeat sit either side of the controls while a playlist or an album plays (Reed,
+            // 2026-12-20). The radio has neither: it is shuffled already and never ends.
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = if (list != null) Arrangement.SpaceBetween else Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (list != null) {
+                    IconButton(onClick = { onShuffle(!list.shuffle) }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            Icons.Filled.Shuffle, contentDescription = if (list.shuffle) "Shuffle: On" else "Shuffle: Off",
+                            tint = if (list.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                 }
-                Spacer(Modifier.width(16.dp))
-                PlayPauseButton(ui, onToggle, size = 72)
-                Spacer(Modifier.width(16.dp))
-                IconButton(onClick = onSkip, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Filled.SkipNext, contentDescription = "Skip", modifier = Modifier.size(36.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onPrevious, modifier = Modifier.size(56.dp)) {
+                        Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(36.dp))
+                    }
+                    Spacer(Modifier.width(if (list != null) 12.dp else 16.dp))
+                    PlayPauseButton(ui, onToggle, size = 72)
+                    Spacer(Modifier.width(if (list != null) 12.dp else 16.dp))
+                    IconButton(onClick = onSkip, modifier = Modifier.size(56.dp)) {
+                        Icon(Icons.Filled.SkipNext, contentDescription = "Skip", modifier = Modifier.size(36.dp))
+                    }
+                }
+                if (list != null) {
+                    val repeat = list.repeat
+                    IconButton(onClick = { onRepeat(repeat.next()) }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            if (repeat == PlaylistQueue.Repeat.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                            contentDescription = when (repeat) {
+                                PlaylistQueue.Repeat.OFF -> "Repeat: Off"
+                                PlaylistQueue.Repeat.ALL -> "Repeat: All"
+                                PlaylistQueue.Repeat.ONE -> "Repeat: One"
+                            },
+                            tint = if (repeat != PlaylistQueue.Repeat.OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -878,7 +933,10 @@ private fun NowPlayingScreen(
                 }
             }
             actions()
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (panel != null) 8.dp else 16.dp))
+        }
+        if (panel != null && list != null) {
+            QueuePanel(np, ui, list, panel, open = queueOpen, onOpen = { queueOpen = it }, onToggle = onToggle, onJump = onJump)
         }
         if (historyOpen) history { historyOpen = false }
         info()

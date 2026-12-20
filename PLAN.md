@@ -272,17 +272,21 @@ there, I approve. Why don't you start building with that feedback?").
 
 - **Browse Playlists** sits at the top and opens every playlist OnlyBoosts lists (42 today), in the website's
   all-time chart order: cover, name, size and maker ("141 songs · Curated by ChadF"), with a box that filters by name.
-- **Your Playlists** underneath: the playlists on the member's favorites list, the same list the website writes, so a
-  playlist hearted on the website appears here and the reverse.
-- Logged out, or with none favorited, the tab opens on the browse list itself. Browsing, playing and pinning need no
-  login; the heart does.
+- **Favorite Playlists** underneath (first built as "Your Playlists"; renamed by Reed on 2026-12-20): the playlists
+  on the member's favorites list, the same list the website writes, so a playlist hearted on the website appears
+  here and the reverse.
+- The tab always opens on this front page. Logged out, the Favorite Playlists section says that logging in keeps
+  favorited playlists there and offers Log In; with none favorited, it says how one gets there. (The first build
+  opened straight on the browse list in those two cases, and Reed, logged out, could not find his way back to his
+  favorites.) Browsing, playing and pinning need no login; the heart does.
 - A favorited playlist that OnlyBoosts does not list is shown under its name as not playable here; the heart can
   still remove it. The entry itself is never touched (OB-web).
 
 ### A Playlist's Screen
 
-- Cover, name, maker and size; **Play** and **Shuffle**; the heart where the playlist can be favorited; a ⋮ menu with
-  Pin To Home.
+- Cover, name, maker and size, then one row of four: **Play**, **Shuffle**, the heart where the playlist can be
+  favorited, and Pin To Home (Reed, 2026-12-20: "play, shuffle, heart, like favorite, and pin to home"; the heart
+  and the pin were first in the top bar and a ⋮ menu).
 - The songs in the curator's order.
 - The curator's own section headings sit between the songs ("166th Edition", "26 plays" on ChadF's lists), as plain
   text (Reed: "I think we try to respect the curator's section labels"). They are the curator's words, not a number
@@ -296,7 +300,8 @@ there, I approve. Why don't you start building with that feedback?").
 ### Playing A Playlist
 
 - **Play** runs the songs in order from the top. **Shuffle** plays each song once in a random order. Either way the
-  player stops after the last song; pressing play again starts the playlist over. Only stations loop.
+  player stops after the last song; pressing play again starts the playlist over. Only stations loop, unless the
+  listener turns Repeat on from the player (The Queue Panel, Shuffle And Repeat, below).
 - Now Playing names the playlist where the radio gives its reason for a song. Skip, previous, seek, the lock screen
   and Bluetooth behave as they do for the radio, and the four buttons act on the song.
 - A dead link is skipped, as on the radio. Anything over 20 minutes is skipped too (decision 1a; two of the first 500
@@ -318,8 +323,9 @@ there, I approve. Why don't you start building with that feedback?").
 
 ### Pinning To Home
 
-- The radio card stays first on Home. Under it, a **Pinned** section lists pinned playlists: cover, name, size and a
-  play button. A tap opens the playlist; the button plays it.
+- The radio card stays first on Home, under the heading **Pinned Stations** (Reed, 2026-12-20: "that's going to be
+  the group where all the stations go"). Under it, **Pinned Playlists** lists pinned playlists: cover, name, size,
+  and a Shuffle and a Play button. A tap opens the playlist; the buttons play it.
 - Every playlist row has a ⋮ menu (Pin To Home or Unpin). A long press opens the same menu; it is a shortcut, never
   the only way.
 - **No Discover Playlists row (Reed):** "I don't want to waste home screen space just showing them where the tab
@@ -331,7 +337,10 @@ there, I approve. Why don't you start building with that feedback?").
   stations project, which needs the same storage (app-specific data on Nostr, the Don't Recommend list's mechanism).
 - **Albums on Home (Reed):** in this round, after playlists, and limited to favorited albums, since the app has no
   way to browse albums yet: Pin To Home sits in a favorite album's ⋮ menu on the Favorites tab. A single is never
-  offered as an album. A pinned album opens on the playlist screen and plays the same way.
+  offered as an album. A pinned album opens on the playlist screen and plays the same way. Pinned albums sit under
+  their own heading, **Pinned Albums**, shown only while one is pinned. Reed, 2026-12-20, on a section for albums:
+  "let's wait till we do the album stuff. That's going to be a different project." Whether album pinning stays in
+  this round or waits for that project is an open question put to him.
 
 ### The Heart On A Playlist
 
@@ -348,6 +357,49 @@ there, I approve. Why don't you start building with that feedback?").
 - This is a new kind of write for the app's favorites writer, so it follows the stage 2 path: OB-web's review, the
   website's own test cases copied into the app's tests (`test-favorites-sync.mjs`, the Boost Me Bitch-shaped list),
   a throwaway account first, and Reed's go before any publish.
+
+### The Queue Panel, Shuffle And Repeat (Reed, 2026-12-20)
+
+Reed, after the first phone build: "Sometimes I want to know, where am I in this playlist? ... You slide up from the
+bottom and it shows you where you are in the playlist. Like it shows you where you were, where you are right now,
+and then you slide up this whole bottom panel and the player gets collapsed to this tiny little thing at the top."
+And: "Not for the radio, but for when you're playing a playlist. I want the shuffle and the repeat mode button on
+the player." His reference was a screen recording of another music app's player.
+
+- **The panel.** While a playlist or a pinned album plays, a handle sits at the foot of the player: what it is
+  playing from, and the place in it ("12 of 40"). Sliding it up, or tapping it, covers the player with the whole
+  playlist in the order it is playing: the songs that have gone by dimmed, the one playing marked. The player
+  shrinks to a strip at the top (cover, name, play and pause). A tap on a song goes to that song; a tap on the
+  strip, a pull down or Back returns to the player.
+- The radio has no panel. It has no fixed order to show; it keeps Recently Played.
+- **Shuffle on the player.** Turning it on keeps the song playing and shuffles everything else behind it, each song
+  once. Turning it off returns to the curator's order, carrying on from the song playing. The song is never
+  interrupted. A shuffled playlist is shuffled again on each lap and after a restart.
+- **Repeat on the player** goes round Off, All, One. Off is how every playlist starts, so Play and Shuffle on a
+  playlist's screen always mean the same thing: through once, then stop. All starts the playlist over at its end
+  (and when Skip is pressed on its last song). One plays the song again until the listener skips. The line under
+  Play and Shuffle on the playlist's screen says which applies while that playlist is the one playing.
+- Repeat never starts another lap after one in which nothing could play, and a new lap leaves out songs found
+  unplayable, so a playlist of dead links stops like any other.
+- Shuffle and repeat are remembered with the playlist across a restart. Starting a playlist again from its screen
+  or a pin starts with Repeat off.
+- **Not in the first version:** dragging songs into a new order, removing a song from the queue, Save and Lyrics.
+- **How it is built.** The play order is the player service's. It shares the order and the place in it with the
+  screens directly (they are one process), since a long playlist is thousands of songs. Repeat One is the audio
+  player's own; Repeat All and Shuffle are the app's, because the audio player only ever holds part of a long
+  playlist. For the same reason no outside controller (a car, a headset) can set the audio player's shuffle or
+  repeat: before this change such a press would have scrambled or looped that part. A car's own shuffle and repeat
+  buttons therefore do nothing for now; wiring them to the app's shuffle and repeat is a later step.
+
+### Other Changes From The First Phone Build (Reed, 2026-12-20)
+
+- A heart on each playlist that can be favorited, in Browse and under Favorite Playlists, and Favorite beside Pin To
+  Home on a long press. The heart is drawn logged out as well and says what is needed when pressed.
+- Favorites: an opened album's songs are listed with their covers, set in under the album.
+- The player's ⋮ menu has **Share**, which hands the song's name and its page on OnlyBoosts to Android's share sheet.
+- A listener who is not logged in is asked once, the first time the app opens, whether to log in ("Log In" leads to
+  the Account tab, "Not Now" closes it). It is never asked again and never stands between the listener and Play.
+- For later, from the same notes: a "pin to this station" button on the player once stations exist.
 
 ### Boosting
 

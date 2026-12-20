@@ -127,4 +127,90 @@ class PlaylistQueueTest {
         val without = PlaylistQueue.arrange(entries, shuffle = false, skip = { it.position == 2 })
         assertEquals(listOf(1, 3, 4, 5, 6, 7, 8), without.map { it.position })
     }
+
+    // Shuffle and repeat on the player (Reed, 2026-12-20).
+
+    private fun base(n: Int) = PlaylistQueue.order((1..n).map { track(it * 10) }, shuffle = false)
+
+    @Test fun `turning shuffle on keeps the song playing in front, and every song once after it`() {
+        val base = base(20)
+        val r = PlaylistQueue.reorder(base, shuffle = true, playing = 70, carryOn = 80, random = Random(3))
+        assertEquals(0, r.at)
+        assertEquals(1, r.from)
+        assertEquals(70, r.entries[0].position)
+        assertEquals(base.map { it.position }.toSet(), r.entries.map { it.position }.toSet())
+        assertEquals(20, r.entries.size)
+        assertTrue(r.entries.map { it.position } != base.map { it.position })
+    }
+
+    @Test fun `turning shuffle off goes back to the curator's order, carrying on from the song playing`() {
+        val base = base(20)
+        val r = PlaylistQueue.reorder(base, shuffle = false, playing = 70, carryOn = 30)
+        assertEquals(base, r.entries)
+        assertEquals(6, r.at)
+        assertEquals(7, r.from)
+        // The last song: nothing is left to come.
+        val last = PlaylistQueue.reorder(base, shuffle = false, playing = 200, carryOn = null)
+        assertEquals(19, last.at)
+        assertEquals(20, last.from)
+    }
+
+    @Test fun `a song the listener cut in with is not in the playlist, so shuffle is all of it and the order picks up where it was going`() {
+        val base = base(20)
+        val on = PlaylistQueue.reorder(base, shuffle = true, playing = null, carryOn = 80, random = Random(5))
+        assertEquals(-1, on.at)
+        assertEquals(0, on.from)
+        assertEquals(20, on.entries.size)
+        val off = PlaylistQueue.reorder(base, shuffle = false, playing = null, carryOn = 80)
+        assertEquals(-1, off.at)
+        assertEquals(7, off.from)
+        // Nothing was coming: the playlist is over when the song playing ends.
+        assertEquals(20, PlaylistQueue.reorder(base, shuffle = false, playing = null, carryOn = null).from)
+    }
+
+    @Test fun `a song playing that has since left the playlist is treated as one cut in`() {
+        val base = base(20)
+        val on = PlaylistQueue.reorder(base, shuffle = true, playing = 999, carryOn = 80, random = Random(1))
+        assertEquals(-1, on.at)
+        assertEquals(0, on.from)
+        assertEquals(20, on.entries.size)
+        assertEquals(7, PlaylistQueue.reorder(base, shuffle = false, playing = 999, carryOn = 80).from)
+    }
+
+    @Test fun `a song listed twice is shuffled once, and stays the entry that was playing`() {
+        val twice = PlaylistQueue.order(listOf(track(1), track(2), track(3, item = "item1", album = "album1"), track(4)), shuffle = false)
+        assertEquals(4, twice.size)
+        val r = PlaylistQueue.reorder(twice, shuffle = true, playing = 3, carryOn = 4, random = Random(2))
+        assertEquals(3, r.entries.size)
+        assertEquals(3, r.entries[0].position)
+        assertEquals(1, r.entries.count { it.song.id == twice[0].song.id })
+        // Back in order, the second listing is where it carries on from.
+        assertEquals(2, PlaylistQueue.reorder(twice, shuffle = false, playing = 3, carryOn = null).at)
+    }
+
+    @Test fun `the place of an entry is found by its position`() {
+        val base = base(5)
+        assertEquals(2, PlaylistQueue.indexOf(base, 30))
+        assertEquals(-1, PlaylistQueue.indexOf(base, 31))
+        assertEquals(-1, PlaylistQueue.indexOf(base, null))
+    }
+
+    @Test fun `the repeat button goes round off, all, one, and an unknown saved value is off`() {
+        assertEquals(PlaylistQueue.Repeat.ALL, PlaylistQueue.Repeat.OFF.next())
+        assertEquals(PlaylistQueue.Repeat.ONE, PlaylistQueue.Repeat.ALL.next())
+        assertEquals(PlaylistQueue.Repeat.OFF, PlaylistQueue.Repeat.ONE.next())
+        assertEquals(PlaylistQueue.Repeat.ONE, PlaylistQueue.Repeat.of("ONE"))
+        assertEquals(PlaylistQueue.Repeat.OFF, PlaylistQueue.Repeat.of(null))
+        assertEquals(PlaylistQueue.Repeat.OFF, PlaylistQueue.Repeat.of("sideways"))
+    }
+
+    @Test fun `another lap under repeat leaves out the songs found unplayable`() {
+        val base = base(6)
+        val dead = setOf(base[1].song.id, base[4].song.id)
+        val lap = PlaylistQueue.arrange(base, shuffle = false, skip = { it.song.id in dead })
+        assertEquals(listOf(10, 30, 40, 60), lap.map { it.position })
+        val shuffled = PlaylistQueue.arrange(base, shuffle = true, skip = { it.song.id in dead }, random = Random(4))
+        assertEquals(setOf(10, 30, 40, 60), shuffled.map { it.position }.toSet())
+        assertTrue(PlaylistQueue.arrange(base, shuffle = false, skip = { true }).isEmpty())
+    }
 }
