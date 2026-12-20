@@ -569,6 +569,80 @@ playlist for offline play; playlists in Android Auto's list; pins that follow th
 4. The heart on a playlist, by the path above.
 5. The playlist's tag on a boost.
 
+## Albums (Approved By Reed, 2026-12-20)
+
+Reed's brief, 2026-12-20: copy the playlists work for albums. The Favorites tab leaves the bottom bar; Albums and
+Stations join it, and Home organizes the listener's music into stations, playlists and albums. The Albums tab opens
+on the member's favorited albums with Discover Albums above them. Discovery should be personal ("we're better than
+just counting sats"), built from what the listener and others favorite and boost. He approved the plan the same day
+("I like the plan... you can get going on, I guess, both phases").
+
+### The Bottom Bar And Favorites
+
+- The bar reads **Home, Stations, Playlists, Albums, Settings**. Favorites is no longer on it.
+- **Favorites opens from Home**: the Favorites row (a tap on it) and Your Favorites in Home's ⋮ menu. The screen is
+  unchanged: favorite songs and favorite albums, Shuffle, and each album opening to its songs, so Shuffle Favorites
+  still plays the favorite albums' songs.
+- **Stations** shows the radio, the one station there is, with its settings, and a line that more stations come
+  later. The station creator is still its own later project.
+
+### The Albums Tab
+
+- **Discover Albums** at the top (phase 2), then **Favorite Albums**: the albums on the member's favorites list, the
+  same list the website writes. Cover, name, artist, a heart and a pin on each row. A single is never listed as an
+  album; a favorited single is a favorite song.
+- Logged out, the section says that logging in keeps favorite albums there and offers Log In; with none favorited,
+  it says how one gets there.
+
+### An Album's Screen
+
+- Cover, name, artist and size, then one row of **Play**, **Shuffle**, the heart and **Pin To Home**, then the songs
+  in the album's order, each with its own heart and Boost.
+- It plays as a list, as a playlist does: through once and stop, unless Repeat is on; shuffle, repeat and the queue
+  panel on the player; Favorite and Boost on the player (and Don't Recommend with the playlists setting on).
+- The songs are read from the album's own feed on the phone and kept for a day, as favorite albums are today; this
+  costs OnlyBoosts nothing. An album that is not a favorite is played and resumed from that copy.
+- **Any album can be pinned**, favorited or not, as any playlist can.
+
+### Home
+
+- Under Pinned Playlists, **Pinned Albums**: cover, name, artist, Shuffle and Play. With nothing pinned, one hint
+  that albums can be pinned here, with a link to the Albums tab; it goes once an album is pinned.
+
+### The Heart On An Album
+
+- A feed-level entry (`["i","podcast:guid:F"]`) in the list's music run, the website's rule. The app has never added
+  one, so it follows the stage 2 path: OB-web's review, the website's test cases, a throwaway account, and Reed's go
+  before any publish.
+- **A heart on a single saves the song, never the album** (the website's rule, Reed 2026-12-19, confirmed 2026-12-20).
+
+### Discover Albums (Phase 2)
+
+- **Albums For You first**: the albums recommended from the listener's favorites and boosts, from the For You request
+  the app already makes once a day (asking for 50 albums in place of 1 costs about 1% more, measured by OB-web).
+- **Then the top albums of the past 365 days**, filling in after however many were recommended, even one, and loading
+  50 more at a time as the listener scrolls, as far as they go (Reed: "load 50 more, load 50 more, load 50 more if
+  they want"). An album already shown as recommended is not shown again. Logged out, or with nothing to recommend
+  from, the list is the top albums alone.
+- **No singles** (Reed: "the album discovery should not include singles"; no switch). The site leaves them out of
+  the recommended list before it is cut (OB-web, on a branch first) and marks each row; the chart leaves them out
+  already.
+- **A search box** at the top for albums by name (Reed: "search is going to be key"), the music-only album search
+  the app already uses on Home.
+- No "Because You Favorited" rows of albums: Reed ruled on 2026-12-19 that Because rows are songs.
+- The top albums are read only when Discover opens and as the listener scrolls, kept on the phone for 6 hours, with
+  fixed request addresses so listeners share the website's cache.
+
+### Build Order
+
+1. The bar, Favorites from Home, the Stations tab, the Albums tab with Favorite Albums.
+2. An album's screen for any album, Pinned Albums on Home, pinning any album.
+3. The heart on an album, by the path above.
+4. Discover Albums: the top albums and search first (no site change needed), Albums For You once OB-web's change is
+   on production.
+
+Each phase goes on the Pixel 6a before the testers.
+
 ## Launch, Google Play and Android Developer Verification (Reed, 2026-12-19)
 
 - **The rule.** On certified Android phones (nearly every phone sold with Google Play), an app installed from any
