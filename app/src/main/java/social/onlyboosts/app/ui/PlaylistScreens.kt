@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin as PushPinFilled
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.outlined.Explore
@@ -216,8 +217,9 @@ internal object PlaylistRoutes {
 
 /**
  * The Playlists tab (Reed, 2026-12-20): Browse Playlists at the top, then the playlists the member has favorited.
- * With none favorited, or logged out, the tab is the browse list itself. [stack] is where the listener is inside the
- * tab, newest last; empty is the front page.
+ * The front page is the same for everyone, so the way to the favorites is always in one place: with none favorited,
+ * or logged out, it says how they get there (Reed, after trying it logged out: "I don't know how to get back to my
+ * favorite playlists"). [stack] is where the listener is inside the tab, newest last; empty is the front page.
  */
 @Composable
 internal fun PlaylistsTab(
@@ -229,6 +231,8 @@ internal fun PlaylistsTab(
     /** Play a playlist: guid, its name, shuffled or not, and the position of a tapped song. */
     onPlay: (String, String, Boolean, Int?) -> Unit,
     onToggle: () -> Unit,
+    /** To the Account tab, where logging in is. */
+    onAccount: () -> Unit,
 ) {
     val directory by vm.directory.collectAsStateWithLifecycle()
     val favorites by accountVm.favorites.collectAsStateWithLifecycle()
@@ -254,33 +258,30 @@ internal fun PlaylistsTab(
                 pinned = guid in pinned, onPin = vm::setPinned, onBack = back, onPlay = onPlay, onToggle = onToggle,
             )
             top == PlaylistRoutes.BROWSE -> PlaylistDirectory(
-                "Browse Playlists", directory, note = null, pinned = pinned, onPin = vm::setPinned, onBack = back, onRetry = vm::retryDirectory, onOpen = open,
-            )
-            // Nothing favorited (or logged out): the tab is the list to browse.
-            mine.isEmpty() && favorites !is FavoritesState.Loading -> PlaylistDirectory(
-                "Playlists", directory,
-                note = if (favorites is FavoritesState.LoggedOut) "Every playlist on OnlyBoosts. Log in on the Account tab and the playlists you favorite will be kept here."
-                else "Every playlist on OnlyBoosts. The playlists you favorite will be kept here.",
-                pinned = pinned, onPin = vm::setPinned, onBack = null, onRetry = vm::retryDirectory, onOpen = open,
+                "Browse Playlists", directory, accountVm, note = null, pinned = pinned, onPin = vm::setPinned, onBack = back, onRetry = vm::retryDirectory, onOpen = open,
             )
             else -> YourPlaylists(
-                mine, loading = favorites is FavoritesState.Loading, directory = directory, pinned = pinned, onPin = vm::setPinned,
-                onBrowse = { onNavigate(stack + PlaylistRoutes.BROWSE) }, onOpen = open,
+                mine, accountVm, loading = favorites is FavoritesState.Loading, loggedOut = favorites is FavoritesState.LoggedOut,
+                directory = directory, pinned = pinned, onPin = vm::setPinned,
+                onBrowse = { onNavigate(stack + PlaylistRoutes.BROWSE) }, onOpen = open, onAccount = onAccount,
             )
         }
     }
 }
 
-/** The tab's front page for a member with favorited playlists: Browse Playlists, then theirs. */
+/** The tab's front page: Browse Playlists, then the member's favorite playlists, or how a playlist gets there. */
 @Composable
 private fun YourPlaylists(
     mine: List<FavoritesRepository.Row>,
+    accountVm: AccountViewModel,
     loading: Boolean,
+    loggedOut: Boolean,
     directory: DirectoryState,
     pinned: Set<String>,
     onPin: (Pin, Boolean) -> Unit,
     onBrowse: () -> Unit,
     onOpen: (String) -> Unit,
+    onAccount: () -> Unit,
 ) {
     val listed = (directory as? DirectoryState.Ready)?.playlists?.associateBy { it.guid }
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -305,10 +306,21 @@ private fun YourPlaylists(
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(16.dp))
-            Text("Your Playlists", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Favorite Playlists", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
-            if (loading) {
-                Text("Reading your favorites from the relays", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            when {
+                loading -> Text("Reading your favorites from the relays", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                loggedOut -> {
+                    Text(
+                        "Log in and the playlists you favorite are kept here.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = onAccount, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("Log In") }
+                }
+                mine.isEmpty() -> Text(
+                    "None yet. Tap the heart on a playlist and it is kept here.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         items(mine, key = { "mine" + it.key }) { row ->
@@ -327,6 +339,7 @@ private fun YourPlaylists(
                 onClick = { onOpen(row.key) },
                 // Any playlist OnlyBoosts lists can be pinned, favorited or not (Reed, 2026-12-20).
                 pin = p?.let { PinChoice(it.guid in pinned) { on -> onPin(Pins.of(it), on) } },
+                heart = playlistHeart(accountVm, row.key, inPi = p?.inPi == true),
             )
         }
     }
@@ -337,6 +350,7 @@ private fun YourPlaylists(
 private fun PlaylistDirectory(
     title: String,
     directory: DirectoryState,
+    accountVm: AccountViewModel,
     note: String?,
     pinned: Set<String>,
     onPin: (Pin, Boolean) -> Unit,
@@ -394,6 +408,8 @@ private fun PlaylistDirectory(
                 PlaylistRow(
                     p.title, sizeAndMaker(p), p.artUrl, dimmed = false, onClick = { onOpen(p.guid) },
                     pin = PinChoice(p.guid in pinned) { on -> onPin(Pins.of(p), on) },
+                    // A heart on each one that can be favorited (Reed, 2026-12-20).
+                    heart = playlistHeart(accountVm, p.guid, inPi = p.inPi),
                 )
             }
         }
@@ -411,8 +427,9 @@ internal class HeartChoice(val on: Boolean, val enabled: Boolean, val toggle: ()
 /**
  * The heart for a playlist, or null where there is none to show (the site's rule, docs/favorites.md "A Playlist
  * Favorite"). It is offered only where Podcast Index holds the playlist ([inPi]), because another app can resolve only
- * a feed Podcast Index knows; one already on the member's list can always be taken off. Like every heart in the app,
- * it shows only to a member who is logged in with Save Favorites To Nostr on.
+ * a feed Podcast Index knows; one already on the member's list can always be taken off. Like the song's heart on
+ * the player it is there whether or not the listener can save yet: logged out, or with saving off, a press says what
+ * is needed (Reed, 2026-12-20, logged out: "I don't know where the favorite button is").
  */
 @Composable
 internal fun playlistHeart(vm: AccountViewModel, guid: String, inPi: Boolean): HeartChoice? {
@@ -421,8 +438,7 @@ internal fun playlistHeart(vm: AccountViewModel, guid: String, inPi: Boolean): H
     val writing by vm.writing.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
-    favorites; pending // read so the heart follows the list and a press still saving
-    if (!writing || account == null) return null
+    favorites; pending; account; writing // read so the heart follows the list, the login and a press still saving
     val on = vm.isPlaylistFavorite(guid)
     if (!inPi && !on) return null
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -435,11 +451,47 @@ internal fun playlistHeart(vm: AccountViewModel, guid: String, inPi: Boolean): H
         val said = message
         if (pressed && said != null) { pressed = false; say(said) }
     }
-    // Which way the press goes is read off the list, so the heart waits for the list to be read.
-    return HeartChoice(on, enabled = !busy && favorites is FavoritesState.Loaded) {
-        // A login that cannot save says so on every press, not only the first.
-        val why = vm.whyNot()
-        if (why != null) say(why) else { pressed = true; vm.togglePlaylistFavorite(guid) }
+    // Which way the press goes is read off the list, so a heart that can save waits for the list to be read. One
+    // that cannot (logged out, saving off, a view-only login) says why on every press.
+    val why = vm.whyNot()
+    return HeartChoice(on, enabled = why != null || (!busy && favorites is FavoritesState.Loaded)) {
+        val now = vm.whyNot()
+        if (now != null) say(now) else { pressed = true; vm.togglePlaylistFavorite(guid) }
+    }
+}
+
+/** The heart as a button: on a playlist's screen, and at the end of its row in a list. */
+@Composable
+internal fun HeartButton(choice: HeartChoice, modifier: Modifier = Modifier) {
+    IconButton(onClick = choice.toggle, enabled = choice.enabled, modifier = modifier) {
+        Icon(
+            if (choice.on) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+            contentDescription = if (choice.on) "Remove From Favorites" else "Favorite",
+            tint = if (choice.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** The heart as a menu entry (a long press on a playlist's row). It says Favorite, never Follow (the site's rule). */
+@Composable
+internal fun HeartMenuItem(choice: HeartChoice, onDone: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(if (choice.on) "Remove From Favorites" else "Favorite") },
+        leadingIcon = { Icon(if (choice.on) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = null) },
+        enabled = choice.enabled,
+        onClick = { onDone(); choice.toggle() },
+    )
+}
+
+/** Pin To Home as a button on a playlist's screen: filled once it is pinned. */
+@Composable
+internal fun PinButton(choice: PinChoice, modifier: Modifier = Modifier) {
+    IconButton(onClick = { choice.set(!choice.pinned) }, modifier = modifier) {
+        Icon(
+            if (choice.pinned) Icons.Filled.PushPinFilled else Icons.Outlined.PushPin,
+            contentDescription = if (choice.pinned) "Unpin From Home" else "Pin To Home",
+            tint = if (choice.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -456,7 +508,7 @@ internal fun PinMenuItem(choice: PinChoice, onDone: () -> Unit) {
     )
 }
 
-/** One playlist in a list. A long press opens its menu (Reed, 2026-12-20), as the ⋮ on its own screen does. */
+/** One playlist in a list, with its heart at the end where it has one. A long press opens its menu: Favorite, Pin To Home (Reed, 2026-12-20). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PlaylistRow(
@@ -466,13 +518,15 @@ internal fun PlaylistRow(
     dimmed: Boolean,
     onClick: () -> Unit,
     pin: PinChoice? = null,
+    heart: HeartChoice? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
+    val hasMenu = pin != null || heart != null
     Box {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                .combinedClickable(onClick = onClick, onLongClick = pin?.let { { menu = true } }, onLongClickLabel = pin?.let { "More for $title" })
+                .combinedClickable(onClick = onClick, onLongClick = if (hasMenu) ({ menu = true }) else null, onLongClickLabel = if (hasMenu) "More for $title" else null)
                 .padding(vertical = 6.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -484,10 +538,14 @@ internal fun PlaylistRow(
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            heart?.let { HeartButton(it) }
             trailing()
         }
-        if (pin != null) {
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) { PinMenuItem(pin) { menu = false } }
+        if (hasMenu) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                heart?.let { h -> HeartMenuItem(h) { menu = false } }
+                pin?.let { c -> PinMenuItem(c) { menu = false } }
+            }
         }
     }
 }
@@ -495,7 +553,8 @@ internal fun PlaylistRow(
 /**
  * One playlist (PLAN.md, A Playlist's Screen): what it is, Play and Shuffle, then its songs in the curator's order
  * under the curator's own section headings. A tap on a song plays the playlist from that song on. A song that cannot
- * be played here is dimmed; an entry that is not music never reaches this screen. The ⋮ at the top pins it to Home.
+ * be played here is dimmed; an entry that is not music never reaches this screen. Favorite and Pin To Home sit in
+ * the row with Play and Shuffle.
  */
 @Composable
 internal fun PlaylistScreen(
@@ -532,32 +591,7 @@ internal fun PlaylistScreen(
 
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp)) {
         item(key = "top") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                Spacer(Modifier.weight(1f))
-                if (heart != null) {
-                    IconButton(onClick = heart.toggle, enabled = heart.enabled) {
-                        Icon(
-                            if (heart.on) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = if (heart.on) "Remove from favorites" else "Favorite",
-                            tint = if (heart.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                // Any playlist OnlyBoosts lists can be pinned to Home. One already pinned can always be unpinned.
-                val choice = when {
-                    listed != null -> PinChoice(pinned) { on -> onPin(Pins.of(listed), on) }
-                    pinned -> PinChoice(true) { onPin(Pin(Pins.PLAYLIST, guid, title), false) }
-                    else -> null
-                }
-                if (choice != null) {
-                    var menu by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) { PinMenuItem(choice) { menu = false } }
-                    }
-                }
-            }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Artwork(listed?.artUrl ?: fallback?.image, Modifier.size(120.dp).clip(RoundedCornerShape(12.dp)))
@@ -575,22 +609,36 @@ internal fun PlaylistScreen(
                 }
             }
             Spacer(Modifier.height(16.dp))
-            if (!unlisted) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            // Any playlist OnlyBoosts lists can be pinned to Home. One already pinned can always be unpinned.
+            val pinChoice = when {
+                listed != null -> PinChoice(pinned) { on -> onPin(Pins.of(listed), on) }
+                pinned -> PinChoice(true) { onPin(Pin(Pins.PLAYLIST, guid, title), false) }
+                else -> null
+            }
+            // One row: Play, Shuffle, Favorite, Pin To Home (Reed, 2026-12-20). The two words stay short and the two
+            // marks are icons, so the four fit across a phone.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!unlisted) {
+                    val tight = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                     // Play and pause for the playlist that is playing; for any other, Play starts it from the top.
-                    Button(onClick = { if (current) onToggle() else onPlay(guid, title, false, null) }, enabled = (canPlay || current) && !starting) {
+                    Button(onClick = { if (current) onToggle() else onPlay(guid, title, false, null) }, enabled = (canPlay || current) && !starting, contentPadding = tight) {
                         if (starting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         else Icon(if (active) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (active) "Pause" else "Play")
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (active) "Pause" else "Play", maxLines = 1)
                     }
-                    Spacer(Modifier.width(12.dp))
-                    OutlinedButton(onClick = { onPlay(guid, title, true, null) }, enabled = canPlay && !starting) {
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(onClick = { onPlay(guid, title, true, null) }, enabled = canPlay && !starting, contentPadding = tight) {
                         Icon(Icons.Filled.Shuffle, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Shuffle")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Shuffle", maxLines = 1)
                     }
                 }
+                Spacer(Modifier.weight(1f))
+                heart?.let { HeartButton(it) }
+                pinChoice?.let { PinButton(it) }
+            }
+            if (!unlisted) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "Plays through once and stops.",

@@ -415,6 +415,16 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         runChange(listOf(playlistChange(guid, add = !isPlaylistFavorite(guid))))
     }
 
+    /**
+     * The first-open invitation to log in (Reed, 2026-12-20): true once, for a listener who is not logged in. It is
+     * marked as asked either way, so a member who logs out later is not asked as if the app were new.
+     */
+    fun takeLoginPrompt(): Boolean {
+        if (settings.getBoolean(KEY_LOGIN_PROMPTED, false)) return false
+        settings.edit().putBoolean(KEY_LOGIN_PROMPTED, true).apply()
+        return account.value == null
+    }
+
     /** Whether the heart can act now: logged in with a signer, writing on, and the list read and readable. */
     fun canFavorite(): Boolean {
         val acct = account.value ?: return false
@@ -525,6 +535,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        private const val KEY_LOGIN_PROMPTED = "login_prompted"
         private const val ITEM_PREFIX = "podcast:item:guid:"
         private const val PUBLISHER_PREFIX = "podcast:publisher:guid:"
         /** Messages the player shows with a button to the Account tab beside them. */

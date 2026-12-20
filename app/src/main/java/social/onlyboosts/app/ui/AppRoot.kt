@@ -34,6 +34,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Share
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -188,6 +189,24 @@ fun AppRoot(
     LaunchedEffect(pins, homePin) { if (homePin != null && pins.none { it.key == homePin }) homePin = null }
 
     FavoriteCards(accountVm)
+    // The first time the app opens, a listener who is not logged in is asked once (Reed, 2026-12-20). Not Now leaves
+    // everything that needs no login working, and the question never comes back; Log In is always on the Account tab.
+    var loginPrompt by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (accountVm.takeLoginPrompt()) loginPrompt = true }
+    if (loginPrompt) {
+        AlertDialog(
+            onDismissRequest = { loginPrompt = false },
+            title = { Text("Log In With Nostr") },
+            text = {
+                Text(
+                    "Log in to bring your favorite songs and playlists with you, get recommendations and boost under your own name. " +
+                        "You can listen without logging in.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { loginPrompt = false; nowPlayingOpen = false; tab = Tab.Account }) { Text("Log In") } },
+            dismissButton = { TextButton(onClick = { loginPrompt = false }) { Text("Not Now") } },
+        )
+    }
     LaunchedEffect(accountVm, vm) { accountVm.onListsChanged = { skip -> vm.listsChanged(skip) } }
     // The tabs stay on screen under the full player, and a tab closes it (Reed, 2026-12-15). Everything above the
     // tabs, the player included, lives in the clipped box, so the player slides in and out behind them.
@@ -272,9 +291,9 @@ fun AppRoot(
                                     )
                                 },
                                 onOpen = { pin -> homePin = pin.key },
-                                onPlay = { pin ->
-                                    if (pin.kind == Pins.ALBUM) vm.playAlbum(pin.guid, pin.title, pin.songIds, false)
-                                    else vm.playPlaylist(pin.guid, pin.title, false)
+                                onPlay = { pin, shuffle ->
+                                    if (pin.kind == Pins.ALBUM) vm.playAlbum(pin.guid, pin.title, pin.songIds, shuffle)
+                                    else vm.playPlaylist(pin.guid, pin.title, shuffle)
                                 },
                                 onToggle = vm::togglePlay,
                                 onUnpin = { pin -> playlistsVm.setPinned(pin, false) },
@@ -297,6 +316,7 @@ fun AppRoot(
                         playlistsVm, accountVm, ui,
                         stack = playlistStack, onNavigate = { playlistStack = it },
                         onPlay = vm::playPlaylist, onToggle = vm::togglePlay,
+                        onAccount = { tab = Tab.Account },
                     )
                     Tab.Account -> {
                         val w by boostVm.wallet.collectAsStateWithLifecycle()
@@ -426,6 +446,9 @@ private fun HomeScreen(
             }
         }
         Spacer(Modifier.height(16.dp))
+        // The stations' place on Home (Reed, 2026-12-20): the radio is the one station until stations are built.
+        Text("Pinned Stations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
         RadioCard(ui, radioLine(settings, favoritesCount), onPlay)
         ui.message?.let {
             Spacer(Modifier.height(12.dp))
@@ -759,12 +782,22 @@ private fun NowPlayingScreen(
                         IconButton(onClick = { menu = true }) {
                             Icon(Icons.Filled.MoreVert, contentDescription = "More")
                         }
+                        // Share sends the song's page on OnlyBoosts (Reed, 2026-12-20).
+                        val shareContext = androidx.compose.ui.platform.LocalContext.current
+                        val songPage = remember(np.id, np.title) { social.onlyboosts.app.boost.Boostagram.episodeLink(np.id.substringAfter('\n', ""), np.title) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
                                 text = { Text("Song Info") },
                                 leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
                                 onClick = { menu = false; onSongInfo() },
                             )
+                            if (songPage != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Share") },
+                                    leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                                    onClick = { menu = false; shareSong(shareContext, np, songPage) },
+                                )
+                            }
                         }
                     }
                 }
@@ -850,6 +883,21 @@ private fun NowPlayingScreen(
         if (historyOpen) history { historyOpen = false }
         info()
     }
+    }
+}
+
+/** Hands the song's name and its page on OnlyBoosts to whichever app the listener picks. */
+private fun shareSong(context: android.content.Context, np: NowPlaying, link: String) {
+    val name = listOf(np.title, np.artist).filter { it.isNotBlank() }.joinToString(" - ")
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(android.content.Intent.EXTRA_SUBJECT, name)
+        putExtra(android.content.Intent.EXTRA_TEXT, if (name.isEmpty()) link else "$name\n$link")
+    }
+    try {
+        context.startActivity(android.content.Intent.createChooser(send, "Share Song"))
+    } catch (e: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(context, "No app on this phone can share a link.", android.widget.Toast.LENGTH_LONG).show()
     }
 }
 

@@ -681,19 +681,26 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
             }
             items(songs.orEmpty(), key = { keyPrefix + "Song" + row.key + it.id }) { song ->
                 val now = song.id == playingId
+                // A song's row, a step smaller and set in from the album's, so it reads as the album's list
+                // (Reed, 2026-12-20): its own picture, then its name.
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 52.dp).clip(RoundedCornerShape(10.dp))
+                    Modifier.fillMaxWidth().padding(start = 28.dp).clip(RoundedCornerShape(10.dp))
                         .clickable(onClickLabel = "Play ${song.title}") { onPlaySong(song) }
-                        .padding(vertical = 10.dp, horizontal = 12.dp),
+                        .padding(vertical = 5.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (now) {
-                        PlayingBars(isPlaying, MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
-                        Spacer(Modifier.width(10.dp))
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.secondaryContainer)) {
+                        (song.artUrl ?: row.image)?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                        if (now) {
+                            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
+                            PlayingBars(isPlaying, Color.White, Modifier.align(Alignment.Center).size(18.dp))
+                        }
                     }
+                    Spacer(Modifier.width(12.dp))
                     Text(
-                        song.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        song.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }

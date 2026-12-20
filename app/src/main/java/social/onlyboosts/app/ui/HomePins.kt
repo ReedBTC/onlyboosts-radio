@@ -64,9 +64,10 @@ internal class PinStatus(
 )
 
 /**
- * Home's pins (Reed, 2026-12-20): the playlists and favorite albums the listener pinned, each with its own play
- * button. Drawn from the pins' own records, so Home asks no one for anything. With nothing pinned there is one line
- * saying playlists can be pinned here, which leads to the Playlists tab and goes away with the first pin.
+ * Home's pins (Reed, 2026-12-20): the playlists the listener pinned under Pinned Playlists, each with its own
+ * Shuffle and Play. Favorite albums pinned from the Favorites tab sit under their own heading, which is there only
+ * while one is pinned. Drawn from the pins' own records, so Home asks no one for anything. With nothing pinned there
+ * is one line saying playlists can be pinned here, which leads to the Playlists tab and goes away with the first pin.
  */
 @Composable
 internal fun PinnedSection(
@@ -74,7 +75,8 @@ internal fun PinnedSection(
     ui: PlayerUi,
     status: (Pin) -> PinStatus,
     onOpen: (Pin) -> Unit,
-    onPlay: (Pin) -> Unit,
+    /** Play it from its top, or shuffled. */
+    onPlay: (Pin, Boolean) -> Unit,
     onToggle: () -> Unit,
     onUnpin: (Pin) -> Unit,
     onGoToPlaylists: () -> Unit,
@@ -98,17 +100,24 @@ internal fun PinnedSection(
         }
         return
     }
-    Text("Pinned", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(4.dp))
-    for (pin in pins) {
-        PinRow(pin, ui, status(pin), onOpen = { onOpen(pin) }, onPlay = { onPlay(pin) }, onToggle = onToggle, onUnpin = { onUnpin(pin) })
+    val playlists = pins.filter { it.kind != Pins.ALBUM }
+    val albums = pins.filter { it.kind == Pins.ALBUM }
+    for ((heading, group) in listOf("Pinned Playlists" to playlists, "Pinned Albums" to albums)) {
+        if (group.isEmpty()) continue
+        if (group === albums && playlists.isNotEmpty()) Spacer(Modifier.height(16.dp))
+        Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        for (pin in group) {
+            PinRow(pin, ui, status(pin), onOpen = { onOpen(pin) }, onPlay = { shuffle -> onPlay(pin, shuffle) }, onToggle = onToggle, onUnpin = { onUnpin(pin) })
+        }
     }
 }
 
-/** "Playlist · 141 songs", "Album · The Doerfels": what kind of thing the pin is, then the fact that tells them apart. */
-internal fun pinLine(pin: Pin): String = when (pin.kind) {
-    Pins.ALBUM -> listOfNotNull("Album", pin.subtitle?.takeIf { it.isNotBlank() }).joinToString(" · ")
-    else -> listOfNotNull("Playlist", pin.songs?.takeIf { it > 0 }?.let(::songCount)).joinToString(" · ")
+/** "141 songs · Curated by ChadF", "The Doerfels · 9 songs": its size and who made it; the heading says what it is. */
+internal fun pinLine(pin: Pin): String {
+    val size = pin.songs?.takeIf { it > 0 }?.let(::songCount)
+    val who = pin.subtitle?.takeIf { it.isNotBlank() }
+    return (if (pin.kind == Pins.ALBUM) listOfNotNull(who, size) else listOfNotNull(size, who)).joinToString(" · ")
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -118,7 +127,7 @@ private fun PinRow(
     ui: PlayerUi,
     status: PinStatus,
     onOpen: () -> Unit,
-    onPlay: () -> Unit,
+    onPlay: (shuffle: Boolean) -> Unit,
     onToggle: () -> Unit,
     onUnpin: () -> Unit,
 ) {
@@ -146,14 +155,18 @@ private fun PinRow(
             )
         }
         if (!gone) {
+            // Shuffle and Play on every pin (Reed, 2026-12-20). The three buttons are kept narrow so the name keeps its room.
+            IconButton(onClick = { onPlay(true) }, enabled = !starting, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle ${pin.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             // Play and pause for the one that is playing; for any other, play starts it from its top.
-            FilledTonalIconButton(onClick = { if (current) onToggle() else onPlay() }, enabled = !starting) {
+            FilledTonalIconButton(onClick = { if (current) onToggle() else onPlay(false) }, enabled = !starting, modifier = Modifier.size(40.dp)) {
                 if (starting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 else Icon(if (active) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (active) "Pause ${pin.title}" else "Play ${pin.title}")
             }
         }
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${pin.title}") }
+            IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${pin.title}") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
                     text = { Text("Unpin From Home") },
