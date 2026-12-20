@@ -672,6 +672,15 @@ Each phase goes on the Pixel 6a before the testers.
   Albums For You. The artist match needs the chart's `publisher` (OB-web, on preview, then production on Reed's go);
   until then only the album match applies. An album the index names no artist for (70 of 269 on the year's chart)
   cannot be matched by artist.
+- **Passed the Pixel 6a (Reed, 2026-12-20):** "everything's working good. I favorited some albums. They're showing up
+  on the thing. I pinned an album." The album heart's write was read back from the relays: the newest list adds the
+  album to the music run, keeps the podcast and playlist runs, and loses nothing. An album taken off the list has not
+  yet been seen on a relay.
+- **Podcast Index in Discover's search (Reed, 2026-12-20):** when OnlyBoosts has no album for a search, Discover says
+  so and offers Search Podcast Index; with results, More Albums From Podcast Index under them. One request, on the
+  listener's tap. Podcast Index's rows say nothing of how many songs a feed has, so a single can appear there.
+- **Favorites set apart on Home (Reed, 2026-12-20):** a ring and a faint tint in the brand's color around the
+  Favorites row, so it reads as its own kind of thing beside the pinned playlists and albums.
 
 ## Launch, Google Play and Android Developer Verification (Reed, 2026-12-19)
 
