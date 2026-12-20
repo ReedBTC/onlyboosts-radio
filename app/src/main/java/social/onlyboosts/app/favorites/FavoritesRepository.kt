@@ -153,14 +153,25 @@ class FavoritesRepository(private val context: Context) {
                 feed.items.forEach { i -> add(songOf(f.feedGuid, i, feed)) }
             }
         }.distinctBy { it.id }
-        saveForRadio(playable)
         val singles = singleAlbumSongs(musicFeeds.map { it.feedGuid }, { names.feeds[it]?.single == true },
             { f -> rss[f]?.items?.map { i -> i.guid } })
-        // Songs the member chose one by one (a single on the list as its album counts: a single is its song). Don't
-        // Recommend never removes these from the radio.
-        File(context.filesDir, CHOSEN_SONGS_FILE).writeText(
-            (musicItems.map { "${it.feedGuid}|${it.itemGuid}" } + singles.values.map { it.replace('\n', '|') }).distinct().joinToString("\n"),
+        // What the phone keeps for the radio, for a pinned album and for playing downloads with no connection. It
+        // follows the downloads' own rule (Downloads): a read that cannot be believed takes nothing away.
+        val wholeFeeds = musicFeeds.mapTo(HashSet()) { it.feedGuid }
+        val wantedItems = musicItems.mapTo(HashSet()) { Song.idOf(it.feedGuid, it.itemGuid) }
+        val keep = songsToSave(
+            read = playable, saved = savedSongs(context), trusted = read.trusted,
+            failedFeeds = (wholeFeeds + musicItems.map { it.feedGuid }).filterTo(HashSet()) { rss[it] == null },
+            stillWanted = { it.albumGuid in wholeFeeds || it.id in wantedItems },
         )
+        if (keep != null) {
+            saveForRadio(keep)
+            // Songs the member chose one by one (a single on the list as its album counts: a single is its song).
+            // Don't Recommend never removes these from the radio.
+            File(context.filesDir, CHOSEN_SONGS_FILE).writeText(
+                (musicItems.map { "${it.feedGuid}|${it.itemGuid}" } + singles.values.map { it.replace('\n', '|') }).distinct().joinToString("\n"),
+            )
+        }
 
         Snapshot(
             trusted = read.trusted,
@@ -321,6 +332,28 @@ class FavoritesRepository(private val context: Context) {
         val RESOLVE_URL = "${social.onlyboosts.app.BuildConfig.API_ORIGIN}/api/v1/favorites/resolve"
         const val FAVORITE_SONGS_FILE = "favorite-songs.json"
         const val CHOSEN_SONGS_FILE = "favorite-chosen-songs.txt"
+
+        /**
+         * The favorite songs to keep on the phone after a read, or null to leave the saved copy as it is.
+         *
+         * A read too few relays answered (no connection, most often) never replaces a saved copy: before 2026-12-20
+         * it did, and opening the app offline emptied the list the radio and the downloads play from. With nothing
+         * saved yet, what was read is kept. A trusted read replaces the copy, except that a song whose album's feed
+         * could not be fetched just now ([failedFeeds]) stays as it was saved while the list still holds it
+         * ([stillWanted]); a song taken off the list goes either way.
+         */
+        internal fun songsToSave(
+            read: List<Song>,
+            saved: List<Song>,
+            trusted: Boolean,
+            failedFeeds: Set<String>,
+            stillWanted: (Song) -> Boolean,
+        ): List<Song>? {
+            if (!trusted) return if (saved.isEmpty()) read else null
+            if (failedFeeds.isEmpty() || saved.isEmpty()) return read
+            val have = read.mapTo(HashSet()) { it.id }
+            return read + saved.filter { it.albumGuid in failedFeeds && it.id !in have && stillWanted(it) }
+        }
 
         /** Ids (album guid, newline, item guid) of songs favorited one by one. */
         fun chosenSongIds(context: Context): Set<String> = try {

@@ -60,4 +60,34 @@ class FavoritesListTest {
         assertEquals(emptyList<String>(), k2.musicFeeds.map { it.feedGuid })
         assertEquals(2, k2.playlists)
     }
+
+    private fun saved(album: String, item: String) = social.onlyboosts.app.data.Song(
+        itemGuid = item, albumGuid = album, title = "$album $item", artist = "", album = album, artUrl = null, audioUrl = "https://example.invalid/$album/$item.mp3",
+    )
+
+    @Test fun aReadThatCannotBeBelievedLeavesTheSavedSongsAlone() {
+        val kept = listOf(saved("A", "1"), saved("B", "1"))
+        // No connection: nothing was read, and the phone's copy stays as it is.
+        assertEquals(null, FavoritesRepository.songsToSave(emptyList(), kept, trusted = false, failedFeeds = emptySet(), stillWanted = { true }))
+        assertEquals(null, FavoritesRepository.songsToSave(listOf(saved("A", "1")), kept, trusted = false, failedFeeds = emptySet(), stillWanted = { true }))
+        // With nothing saved yet, what was read is better than nothing.
+        assertEquals(listOf(saved("A", "1")), FavoritesRepository.songsToSave(listOf(saved("A", "1")), emptyList(), trusted = false, failedFeeds = emptySet(), stillWanted = { true }))
+    }
+
+    @Test fun aTrustedReadReplacesTheSavedSongs() {
+        val kept = listOf(saved("A", "1"), saved("B", "1"))
+        // The member took B off the list: it goes. An empty list, read and believed, empties the copy.
+        assertEquals(listOf(saved("A", "1")), FavoritesRepository.songsToSave(listOf(saved("A", "1")), kept, trusted = true, failedFeeds = emptySet(), stillWanted = { it.albumGuid == "A" }))
+        assertEquals(emptyList<social.onlyboosts.app.data.Song>(), FavoritesRepository.songsToSave(emptyList(), kept, trusted = true, failedFeeds = emptySet(), stillWanted = { false }))
+    }
+
+    @Test fun aFeedThatCouldNotBeFetchedKeepsItsSavedSongsWhileTheListStillHoldsThem() {
+        val kept = listOf(saved("A", "1"), saved("B", "1"), saved("B", "2"), saved("C", "1"))
+        // B's feed failed and B is still a favorite: its songs stay. C's feed failed too, but C left the list.
+        val out = FavoritesRepository.songsToSave(listOf(saved("A", "1")), kept, trusted = true, failedFeeds = setOf("B", "C"), stillWanted = { it.albumGuid != "C" })
+        assertEquals(listOf(saved("A", "1"), saved("B", "1"), saved("B", "2")), out)
+        // A song read now is never doubled by its saved copy.
+        val twice = FavoritesRepository.songsToSave(listOf(saved("B", "1")), kept, trusted = true, failedFeeds = setOf("B"), stillWanted = { true })
+        assertEquals(listOf(saved("B", "1"), saved("B", "2")), twice)
+    }
 }
