@@ -24,6 +24,7 @@ This document records the decisions Reed has made about the app and the plan for
 | 12 | **Podcasts will be a separate app**, not a part of OB Radio: listeners keep music and podcasts in different apps and switch between them often. OB Radio stays the music player. Its icon shows a play button, never music notes: Reed picked the OnlyBoosts bubble with a play button in it, so the site has waves in the bubble and a podcast app would have headphones. | 2026-12-14 |
 | 13 | **Layout, from Reed using the app** (2026-12-14): Recently Played puts the song playing on top, marked with moving bars, so the list shows which way it runs. Home's radio card is half its old height with an OnlyBoosts graphic in place of a wall of covers, and Radio Settings sits behind a menu (⋮) on Home. The Account tab is a plain settings list with no pill buttons; the wallet shows its name and balance; the lists show cover, song and artist with Remove beside each. | 2026-12-14 |
 | 14 | **The first release is a Nostr release**, to a few invited testers through a private page that Obtainium follows; no lock or login gate ("good enough privacy for what it is"). Zapstore comes after; **Google Play comes later, for the main launch.** | 2026-12-19 |
+| 15 | **License: GNU GPL 3** (GPL-3.0-or-later), not MIT: anyone who ships an app built from this code must publish their source under the same license. Reed: "whoever picks this up and uses it should also have to... open source it... so we can all learn from what they're using and what they're doing." The app's libraries (Kotlin, AndroidX, Media3, OkHttp, Coil) are Apache 2.0, which GPL 3 accepts. NWC Keys keeps its own license. | 2026-12-20 |
 
 ## The Radio's Song Pool
 
@@ -133,6 +134,11 @@ too, as their own phase, so the app can never be the thing that leaves a member 
 entry comparison, Put back, and the download of an earlier version.
 
 ### For You: Notes From OB-web (2026-12-12)
+
+**Since 2026-12-20 (songs first, Reed): For You reads the endpoint's `songs` list instead** (up to 100 songs, each
+with a `because`). Favorites go as `{feed, item}` pairs for songs and bare feed guids for albums favorited whole;
+`exclude` carries Don't Recommend; no resolve call and no feed reads. The notes below describe the album version
+it replaced.
 
 - `POST /api/v1/recommend` with `limit: 50`; use the `music` list only. Seeds: every music favorite's album guid
   (a favorited song seeds its album). Call on login, at most once per 10 minutes after a favorite changes, otherwise

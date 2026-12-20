@@ -46,3 +46,8 @@ Release builds are signed with a key kept outside the repository and read from
 ## Package
 
 `social.onlyboosts.app`
+
+## License
+
+GNU General Public License, version 3 or later; see `LICENSE`. An app built from this code must be published with
+its source under the same license.
