@@ -349,9 +349,9 @@ Nothing below is built. The decisions marked **Open** are Reed's.
 
 ### Data And Cost
 
-OB-web built what the app needs on a preview (branch `playlist-app`, d570bd0b, ob-v498,
-`https://playlist-app.onlyboosts.pages.dev`); it reaches production on Reed's go in OB-web's tab. The app is built
-against the preview with `-PobApiOrigin` and released only after OB-web's production notice.
+OB-web built what the app needs on branch `playlist-app` (ob-v498) and merged it to the website's main as fde33ba7
+on Reed's go in OB-web's tab (2026-12-20). The app drops `-PobApiOrigin` for playlists once OB-web's production
+notice arrives, and is released only after it.
 
 - **The directory:** `GET /api/v1/playlists?limit=100`, following `next_offset`. One call reads 126 rows. Fetched
   when the Playlists tab, Browse or Home's playlist rows are opened, and kept on the phone for 6 hours; never on a
@@ -361,12 +361,17 @@ against the preview with `-PobApiOrigin` and released only after OB-web's produc
   The first page is read when a playlist's screen opens and the rest on Play, Shuffle or scrolling.
 - **The exclusion list:** the server filters excluded songs and playlists out of every answer, but a copy kept on the
   phone would outlive a new exclusion. The app therefore reads the website's `excludes.json` (a static file, no
-  database read) with the directory, at most every 6 hours, and filters every phone copy, pin and queue by it. A
-  playlist that leaves the directory is no longer playable and its pin says so.
+  database read; OB-web has no objection) with the directory, at most every 6 hours, by conditional GET, and filters
+  every phone copy, pin and queue by it. It is the primary filter, not a backstop: the song count moves within about
+  a day for an excluded show and never for a single excluded song (OB-web). The match is the website's: a song goes
+  when its item guid is in `episodes`, or its feed guid or its index show guid is in `shows`; a playlist goes when
+  its own guid is in `shows`. `boosts`, `boosters` and keys starting with `_` are ignored. A playlist that leaves
+  the directory is no longer playable and its pin says so.
 - **Kept on the phone and refetched only on change:** until a proper stamp exists, a playlist is refetched when its
   `updated` or its song count moves in the directory, and once a week regardless. `updated` is the curator's own
-  feed date and is not reliable alone. OB-web offers a `changed` stamp, set when the collector sees the content
-  change (a small OB-back change); requested once this plan is approved.
+  feed date and is not reliable alone. A `changed` stamp is coming: OB-back is briefed on `playlists.changed_at`
+  (set when the collector sees the content change; its push needs Reed's go in OB-back's tab), and OB-web will
+  expose it on the directory and the playlist record. The interim rule stays until then.
 
 ### Outside This Round
 
