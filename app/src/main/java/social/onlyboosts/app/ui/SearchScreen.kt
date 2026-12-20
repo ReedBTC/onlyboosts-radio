@@ -35,6 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -238,6 +241,9 @@ internal fun SearchScreen(
                 if (toAccount != null) TextButton(onClick = onAccount) { Text(toAccount) }
             }
         }
+        // A few songs first, so the albums show under them without a long scroll (Reed, 2026-12-20: "here's your song
+        // search results, and here's your album search results"); the rest of the songs on a tap.
+        var allSongsFor by rememberSaveable { mutableStateOf<String?>(null) }
         LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), modifier = Modifier.fillMaxSize()) {
             when (val s = state) {
                 SearchState.Idle -> item { Hint("Find songs and albums that have been boosted on OnlyBoosts. Podcast Index can find more albums.") }
@@ -258,13 +264,27 @@ internal fun SearchScreen(
                             Text("Songs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(4.dp))
                         }
-                        items(s.songs, key = { "Song" + it.id }) { song ->
+                        val allSongs = allSongsFor == s.query || s.songs.size <= FIRST_SONGS + 1
+                        items(if (allSongs) s.songs else s.songs.take(FIRST_SONGS), key = { "Song" + it.id }) { song ->
                             SongResultRow(
                                 song, now = song.id == playingId, isPlaying = isPlaying, fav = accountVm.isFavorite(song.id),
                                 onPlay = { keyboard?.hide(); onPlay(listOf(song)) },
                                 onFavorite = { accountVm.toggleFavorite(song.id) },
                                 onBoost = { keyboard?.hide(); onBoost(song) },
                             )
+                        }
+                    }
+                    if (allSongsFor != s.query && s.songs.size > FIRST_SONGS + 1) {
+                        item(key = "AllSongs") {
+                            TextButton(onClick = { allSongsFor = s.query }) { Text("Show All ${s.songs.size} Songs") }
+                        }
+                    }
+                    if (s.albums.isEmpty() && s.songs.isNotEmpty()) {
+                        item(key = "NoAlbums") {
+                            Spacer(Modifier.height(16.dp))
+                            Text("Albums", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(4.dp))
+                            Hint("No albums on OnlyBoosts match “${s.query}”. Podcast Index may have one.")
                         }
                     }
                     albumSection(
@@ -353,3 +373,6 @@ private fun Hint(text: String, modifier: Modifier = Modifier) =
 private fun Spinner() = Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
     CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
 }
+
+/** How many songs a search shows before Show All. */
+private const val FIRST_SONGS = 5

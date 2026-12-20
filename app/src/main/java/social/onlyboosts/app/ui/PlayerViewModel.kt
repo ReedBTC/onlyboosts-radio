@@ -94,6 +94,8 @@ data class PlayerUi(
 
 /** The name the member's favorites go by where a playlist's name would be: Home's row, the player's queue panel. */
 const val FAVORITES_TITLE = "Your Favorites"
+const val FAVORITE_SONGS_TITLE = "Your Favorite Songs"
+const val FAVORITE_ALBUMS_TITLE = "Your Favorite Albums"
 
 /**
  * [kind] is what it is: a playlist, a favorited album played the same way ([social.onlyboosts.app.data.Pins]), or
@@ -147,6 +149,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun playFavorites(shuffle: Boolean) =
         startList(PlaylistQueue.FAVORITES, PlaylistQueue.FAVORITES_GUID, FAVORITES_TITLE, shuffle, null, emptyList())
+
+    /** Home's Your Favorite Songs: the songs favorited one by one, without the favorite albums' songs (Reed, 2026-12-20). */
+    fun playFavoriteSongs(shuffle: Boolean) =
+        startList(PlaylistQueue.FAVORITES, PlaylistQueue.FAVORITE_SONGS_GUID, FAVORITE_SONGS_TITLE, shuffle, null, emptyList())
+
+    /** Home's Your Favorite Albums: each favorite album's songs in its order, album after album, or all shuffled. */
+    fun playFavoriteAlbums(shuffle: Boolean) =
+        startList(PlaylistQueue.FAVORITES, PlaylistQueue.FAVORITE_ALBUMS_GUID, FAVORITE_ALBUMS_TITLE, shuffle, null, emptyList())
+
+    /** How many songs and albums the last read of the favorites kept, for Home while a fresh read is loading. */
+    private val _savedSplit = MutableStateFlow(0 to 0)
+    val savedSplit: StateFlow<Pair<Int, Int>> = _savedSplit
 
     /** The radio settings. */
     val radioSettings: StateFlow<RadioSettings.Settings> = RadioSettings.settings.also { RadioSettings.load(app) }
@@ -208,7 +222,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** How many favorites the phone kept from the last read, for Home's line while a fresh read is still loading. */
     fun loadSavedFavorites() {
         viewModelScope.launch {
-            _savedFavorites.value = withContext(Dispatchers.IO) { FavoritesRepository.savedSongs(getApplication<Application>()) }.size
+            val app = getApplication<Application>()
+            _savedFavorites.value = withContext(Dispatchers.IO) { FavoritesRepository.savedSongs(app) }.size
+            _savedSplit.value = withContext(Dispatchers.IO) { FavoritesRepository.chosenSongIds(app).size to FavoritesRepository.favoriteAlbumGuids(app).size }
         }
     }
 

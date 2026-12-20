@@ -24,6 +24,17 @@ object PlaylistQueue {
     const val FAVORITES_GUID = "favorites"
 
     /**
+     * The favorites split as Home plays them (Reed, 2026-12-20): the songs favorited one by one, shuffled up, and the
+     * favorite albums, played through in order ("albums, I like to play full through in order"). Each stands where a
+     * playlist's guid does, as [FAVORITES_GUID] does for all of them together.
+     */
+    const val FAVORITE_SONGS_GUID = "favorites:songs"
+    const val FAVORITE_ALBUMS_GUID = "favorites:albums"
+
+    /** Whether [guid] names one of the favorites lists. */
+    fun isFavorites(guid: String?): Boolean = guid == FAVORITES_GUID || guid == FAVORITE_SONGS_GUID || guid == FAVORITE_ALBUMS_GUID
+
+    /**
      * Whether the player shows Don't Recommend while a list of [kind] plays ([kind] is null for the radio). Don't
      * Recommend and Play Less Often shape the stations, so the player has them for the radio only (Reed,
      * 2026-12-20). The exception is his too: with Skip Don't Recommend In Playlists on, the button does take a song
@@ -49,8 +60,22 @@ object PlaylistQueue {
      * never does, the radio's rule for favorites. The numbers are places in the list as it is now, not names for
      * the songs: the list changes whenever the member favorites.
      */
-    fun favoriteEntries(saved: List<Song>, chosen: Set<String>, excluded: (Song) -> Boolean): List<Entry> =
+    fun favoriteEntries(
+        saved: List<Song>, chosen: Set<String>,
+        /** Which of them: [FAVORITES_GUID] for all, [FAVORITE_SONGS_GUID] or [FAVORITE_ALBUMS_GUID]. */
+        scope: String = FAVORITES_GUID,
+        /** The favorite albums' guids, for [FAVORITE_ALBUMS_GUID]. */
+        albums: Set<String> = emptySet(),
+        excluded: (Song) -> Boolean,
+    ): List<Entry> =
         saved.distinctBy { it.id }
+            .filter {
+                when (scope) {
+                    FAVORITE_SONGS_GUID -> it.id in chosen
+                    FAVORITE_ALBUMS_GUID -> it.albumGuid in albums
+                    else -> true
+                }
+            }
             .filter { !SongRules.isStream(it.audioUrl) && (it.id in chosen || !excluded(it)) }
             .mapIndexed { i, s -> Entry(i + 1, s) }
 

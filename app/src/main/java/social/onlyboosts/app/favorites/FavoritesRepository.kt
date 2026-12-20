@@ -179,6 +179,10 @@ class FavoritesRepository(private val context: Context) {
             File(context.filesDir, CHOSEN_SONGS_FILE).writeText(
                 (musicItems.map { "${it.feedGuid}|${it.itemGuid}" } + singles.values.map { it.replace('\n', '|') }).distinct().joinToString("\n"),
             )
+            // The albums favorited whole (a single is its song), for Home's Your Favorite Albums.
+            File(context.filesDir, FAVORITE_ALBUMS_FILE).writeText(
+                musicFeeds.map { it.feedGuid }.filter { it !in singles }.distinct().joinToString("\n"),
+            )
         }
 
         Snapshot(
@@ -361,6 +365,14 @@ class FavoritesRepository(private val context: Context) {
         val RESOLVE_URL = "${social.onlyboosts.app.BuildConfig.API_ORIGIN}/api/v1/favorites/resolve"
         const val FAVORITE_SONGS_FILE = "favorite-songs.json"
         const val CHOSEN_SONGS_FILE = "favorite-chosen-songs.txt"
+        const val FAVORITE_ALBUMS_FILE = "favorite-albums.txt"
+
+        /** Guids of the albums favorited whole, as the last read kept them. */
+        fun favoriteAlbumGuids(context: Context): Set<String> = try {
+            File(context.filesDir, FAVORITE_ALBUMS_FILE).readLines().filter { it.isNotBlank() }.toSet()
+        } catch (e: Exception) {
+            emptySet()
+        }
 
         /**
          * The favorite songs to keep on the phone after a read, or null to leave the saved copy as it is.
@@ -404,6 +416,7 @@ class FavoritesRepository(private val context: Context) {
         fun clearSaved(context: Context) {
             File(context.filesDir, FAVORITE_SONGS_FILE).delete()
             File(context.filesDir, CHOSEN_SONGS_FILE).delete()
+            File(context.filesDir, FAVORITE_ALBUMS_FILE).delete()
         }
     }
 }

@@ -689,6 +689,13 @@ Each phase goes on the Pixel 6a before the testers.
   feed (one song), which the favorites load already reads; an album whose feed could not be read is left out too.
   Albums For You and the top albums are unchanged beneath it. No request is added. The site may add a rail like it
   (passed to OB-web as Reed's idea).
+- **Round after rc21 (Reed, 2026-12-20):** the system's Back on Stations, Playlists, Albums or Settings goes to Home
+  instead of closing the app ("I wanted to go to the home screen"); a tab's deeper pages still go back within it.
+  Home's Favorites is two rows: Your Favorite Songs (the songs favorited one by one: "Songs, though, I just shuffle
+  them all up") and Your Favorite Albums (album after album, each in its order: "albums, I like to play full through
+  in order"; Shuffle is there for those who want it), the albums row shown only when there are favorite albums and
+  leading to the Albums tab. Radio Settings left Home's menu, since stations are the next phase; it stays on the
+  Stations tab. Home's search shows five songs, Show All for the rest, then the albums, so both are in view.
 
 ## Launch, Google Play and Android Developer Verification (Reed, 2026-12-19)
 

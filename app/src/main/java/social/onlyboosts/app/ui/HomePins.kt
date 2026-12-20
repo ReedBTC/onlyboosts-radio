@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -66,34 +68,71 @@ internal class PinStatus(
 )
 
 /**
- * Home's Favorites section (Reed, 2026-12-20): one row, under the stations and above the pins, that plays the
- * member's favorites in one tap, shuffled or in order, as a list with the player's shuffle, repeat and queue panel.
- * A tap on the row itself opens the Favorites screen. It is not a pin: it is always there and has no menu. [count] is
- * what Home already knows of the favorites; nothing is read for it.
+ * Home's Favorites section (Reed, 2026-12-20): under the stations and above the pins, two rows. Your Favorite Songs
+ * plays the songs favorited one by one, and Your Favorite Albums the albums favorited whole, each in one tap, in
+ * order or shuffled, as a list with the player's shuffle, repeat and queue panel ("songs, though, I just shuffle them
+ * all up"; albums "play full through in order"). The albums row is there only when there are favorite albums. A tap
+ * on a row opens the Favorites screen, or the Albums tab. Neither is a pin: always there, no menu. The counts are what
+ * Home already knows of the favorites; nothing is read for them.
  */
 @Composable
 internal fun FavoritesHomeSection(
     ui: PlayerUi,
-    count: Int,
+    songs: Int,
+    albums: Int,
     loggedIn: Boolean,
+    onOpenSongs: () -> Unit,
+    onOpenAlbums: () -> Unit,
+    /** Play them in order, or shuffled. */
+    onPlaySongs: (shuffle: Boolean) -> Unit,
+    onPlayAlbums: (shuffle: Boolean) -> Unit,
+    onToggle: () -> Unit,
+) {
+    Text("Favorites", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(4.dp))
+    FavoritesRow(
+        ui, PlaylistQueue.FAVORITE_SONGS_GUID, FAVORITE_SONGS_TITLE, Icons.Filled.Favorite,
+        subtitle = when {
+            songs > 0 -> songCount(songs)
+            loggedIn -> "The songs you favorite are kept here."
+            else -> "Log in to keep the songs you favorite."
+        },
+        playable = songs > 0, openLabel = "Open your favorites", onOpen = onOpenSongs, onPlay = onPlaySongs, onToggle = onToggle,
+    )
+    if (albums > 0) {
+        Spacer(Modifier.height(8.dp))
+        FavoritesRow(
+            ui, PlaylistQueue.FAVORITE_ALBUMS_GUID, FAVORITE_ALBUMS_TITLE, Icons.Filled.Album,
+            subtitle = if (albums == 1) "1 album" else "%,d albums".format(albums),
+            playable = true, openLabel = "Open your albums", onOpen = onOpenAlbums, onPlay = onPlayAlbums, onToggle = onToggle,
+        )
+    }
+    Spacer(Modifier.height(16.dp))
+}
+
+/** One of the Favorites rows: a ring in the brand's color sets it apart from the pins under it (Reed, 2026-12-20). */
+@Composable
+private fun FavoritesRow(
+    ui: PlayerUi,
+    guid: String,
+    title: String,
+    icon: ImageVector,
+    subtitle: String,
+    playable: Boolean,
+    openLabel: String,
     onOpen: () -> Unit,
-    /** Play them in the Favorites tab's order, or shuffled. */
     onPlay: (shuffle: Boolean) -> Unit,
     onToggle: () -> Unit,
 ) {
-    val current = ui.playlist?.kind == PlaylistQueue.FAVORITES
+    val current = ui.playlist?.kind == PlaylistQueue.FAVORITES && ui.playlist.guid == guid
     val active = current && (ui.isPlaying || ui.buffering)
-    val starting = ui.startingPlaylist == PlaylistQueue.FAVORITES_GUID
-    Text("Favorites", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(4.dp))
-    // A ring in the brand's color sets the favorites apart from the pins under them (Reed, 2026-12-20: "draws
-    // attention to the fact that this is something different"); playlists and albums are lists alike, favorites not.
+    val starting = ui.startingPlaylist == guid
     val ring = RoundedCornerShape(16.dp)
     Row(
         Modifier.fillMaxWidth().clip(ring)
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.06f))
             .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), ring)
-            .clickable(onClickLabel = "Open your favorites", onClick = onOpen)
+            .clickable(onClickLabel = openLabel, onClick = onOpen)
             .padding(vertical = 10.dp, horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -101,32 +140,27 @@ internal fun FavoritesHomeSection(
             Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Favorite, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                FAVORITES_TITLE, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                when {
-                    count > 0 -> songCount(count)
-                    loggedIn -> "The songs you favorite are kept here."
-                    else -> "Log in to keep the songs you favorite."
-                },
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (count > 0) {
-            // The same two buttons a pinned playlist has, the same size, so the rows line up.
+        if (playable) {
             IconButton(onClick = { onPlay(true) }, enabled = !starting, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle $FAVORITES_TITLE", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle $title", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            // Play and pause while the favorites are what is playing; otherwise play starts them from the top.
+            // Play and pause while this list is what is playing; otherwise play starts it from the top.
             FilledTonalIconButton(onClick = { if (current) onToggle() else onPlay(false) }, enabled = !starting, modifier = Modifier.size(40.dp)) {
                 if (starting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Icon(if (active) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (active) "Pause $FAVORITES_TITLE" else "Play $FAVORITES_TITLE")
+                else Icon(if (active) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (active) "Pause $title" else "Play $title")
             }
         }
         // Where a pin's menu button is: the row leads on.
@@ -134,7 +168,6 @@ internal fun FavoritesHomeSection(
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    Spacer(Modifier.height(16.dp))
 }
 
 /**

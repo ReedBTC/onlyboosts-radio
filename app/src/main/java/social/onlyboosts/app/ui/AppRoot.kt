@@ -322,10 +322,17 @@ fun AppRoot(
                             }
                             // A pinned playlist that turned out to hold no music is not shown (music only).
                             val noMusic = (directory as? DirectoryState.Ready)?.noMusic.orEmpty()
+                            val savedSplit by vm.savedSplit.collectAsStateWithLifecycle()
+                            val favSnap = (favState as? FavoritesState.Loaded)?.snapshot
                             FavoritesHomeSection(
-                                ui, favCount, loggedIn = acct != null,
-                                onOpen = { favoritesOpen = true },
-                                onPlay = vm::playFavorites,
+                                ui,
+                                songs = if (acct == null) 0 else favSnap?.songs?.size ?: savedSplit.first,
+                                albums = if (acct == null) 0 else favSnap?.albums?.size ?: savedSplit.second,
+                                loggedIn = acct != null,
+                                onOpenSongs = { favoritesOpen = true },
+                                onOpenAlbums = { albumStack = emptyList(); tab = Tab.Albums },
+                                onPlaySongs = vm::playFavoriteSongs,
+                                onPlayAlbums = vm::playFavoriteAlbums,
                                 onToggle = vm::togglePlay,
                             )
                             PinnedSection(
@@ -443,6 +450,9 @@ fun AppRoot(
           },
       )
     }
+    // The system's Back on another tab's own page goes Home, not out of the app (Reed, 2026-12-20). Placed first, so
+    // a tab's deeper pages (an album, a playlist) still take Back for themselves.
+    BackHandler(enabled = tab != Tab.Home && !nowPlayingOpen) { tab = Tab.Home }
     BackHandler(enabled = homePin != null && !searchOpen && tab == Tab.Home && !nowPlayingOpen) { homePin = null }
     BackHandler(enabled = favoritesOpen && homePin == null && !searchOpen && tab == Tab.Home && !nowPlayingOpen) { favoritesOpen = false }
     BackHandler(enabled = albumStack.isNotEmpty() && tab == Tab.Albums && !nowPlayingOpen) { albumStack = albumStack.dropLast(1) }
@@ -483,7 +493,6 @@ private fun HomeScreen(
     below: @Composable () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
@@ -499,11 +508,6 @@ private fun HomeScreen(
                         leadingIcon = { Icon(Icons.Outlined.FavoriteBorder, contentDescription = null) },
                         onClick = { menu = false; onFavorites() },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Radio Settings") },
-                        leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
-                        onClick = { menu = false; settingsOpen = true },
-                    )
                 }
             }
         }
@@ -517,7 +521,7 @@ private fun HomeScreen(
             Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(12.dp))
-                Text("Search songs and artists", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                Text("Search songs, artists and albums", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -532,7 +536,6 @@ private fun HomeScreen(
         Spacer(Modifier.height(20.dp))
         below()
     }
-    if (settingsOpen) RadioSettingsSheet(ui, settings, favoritesCount, loggedIn, onStart, onTimes, onDismiss = { settingsOpen = false })
 }
 
 /**

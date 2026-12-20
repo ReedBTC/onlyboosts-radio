@@ -390,7 +390,9 @@ class RadioService : MediaLibraryService() {
         val favorites = kind == PlaylistQueue.FAVORITES
         val all = if (favorites) {
             // The member's favorites as a list (Reed, 2026-12-20), from the phone's copy. Nothing is asked of anyone.
-            favoriteEntries().ifEmpty { return null to "No favorite songs to play yet." }
+            favoriteEntries(guid).ifEmpty {
+                return null to if (guid == PlaylistQueue.FAVORITE_ALBUMS_GUID) "No favorite albums to play yet." else "No favorite songs to play yet."
+            }
         } else if (album) {
             // An album (PLAN.md Albums): its songs as the phone kept them, from the favorites or from its own feed.
             PlaylistQueue.albumEntries(songIds, Albums.lookup(this, guid))
@@ -421,9 +423,12 @@ class RadioService : MediaLibraryService() {
     }
 
     /** The member's favorites as a list, by the favorites' own Don't Recommend rule ([PlaylistQueue.favoriteEntries]). */
-    private fun favoriteEntries(): List<PlaylistQueue.Entry> {
+    private fun favoriteEntries(scope: String): List<PlaylistQueue.Entry> {
         val lists = ListsCache.load(this)
-        return PlaylistQueue.favoriteEntries(FavoritesRepository.savedSongs(this), FavoritesRepository.chosenSongIds(this), lists::excludesSong)
+        val albums = if (scope == PlaylistQueue.FAVORITE_ALBUMS_GUID) FavoritesRepository.favoriteAlbumGuids(this) else emptySet()
+        return PlaylistQueue.favoriteEntries(
+            FavoritesRepository.savedSongs(this), FavoritesRepository.chosenSongIds(this), scope, albums, lists::excludesSong,
+        )
     }
 
     /** The first of [entries] at or after [from] that is kept on the phone, or -1 (none, or nothing is downloaded). */
@@ -567,7 +572,7 @@ class RadioService : MediaLibraryService() {
                 val dead = unavailable.current()
                 val notSong = notSongs.all()
                 // The favorites are read again at each lap: a song favorited since joins, and one removed leaves.
-                val base = if (p.kind == PlaylistQueue.FAVORITES) favoriteEntries() else p.base
+                val base = if (p.kind == PlaylistQueue.FAVORITES) favoriteEntries(p.guid) else p.base
                 val lap = PlaylistQueue.arrange(base, p.shuffle, skip = { it.song.id in dead || it.song.id in notSong })
                 if (lap.isNotEmpty()) {
                     val again = PlayingPlaylist(p.guid, p.title, p.shuffle, base, lap, kind = p.kind, songIds = p.songIds, repeat = p.repeat)
@@ -1180,7 +1185,8 @@ class RadioService : MediaLibraryService() {
                     val kind = PlaylistQueue.kindOf(args.getString(EXTRA_PLAYLIST_KIND))
                     startPlaylist(
                         // The favorites have no guid of their own; the word that stands for one is never a feed's.
-                        guid = if (kind == PlaylistQueue.FAVORITES) PlaylistQueue.FAVORITES_GUID else args.getString(EXTRA_PLAYLIST_GUID).orEmpty(),
+                        guid = if (kind == PlaylistQueue.FAVORITES) args.getString(EXTRA_PLAYLIST_GUID)?.takeIf(PlaylistQueue::isFavorites) ?: PlaylistQueue.FAVORITES_GUID
+                        else args.getString(EXTRA_PLAYLIST_GUID).orEmpty(),
                         title = args.getString(EXTRA_PLAYLIST_TITLE).orEmpty(),
                         shuffle = args.getBoolean(EXTRA_PLAYLIST_SHUFFLE),
                         startPosition = args.takeIf { it.containsKey(EXTRA_PLAYLIST_POSITION) }?.getInt(EXTRA_PLAYLIST_POSITION),
