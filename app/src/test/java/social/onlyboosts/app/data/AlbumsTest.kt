@@ -20,4 +20,12 @@ class AlbumsTest {
         val songs = listOf(song("a", "1"), song("a", "2"))
         assertEquals(songs, Albums.visible(songs, Excludes.NONE))
     }
+
+    @Test fun theFeedAddressIsReadFromResolvesAnswerForThatAlbumOnly() {
+        val answer = """{"feeds":{"g1":{"feed":"https://x/g1.xml","author":"A","single":false},"g2":{"feed":null}},"items":{},"publishers":{}}"""
+        assertEquals("https://x/g1.xml", Albums.feedOf(answer, "g1"))
+        assertEquals(null, Albums.feedOf(answer, "g2"))
+        assertEquals(null, Albums.feedOf(answer, "g3"))
+        assertEquals(null, Albums.feedOf("not json", "g1"))
+    }
 }

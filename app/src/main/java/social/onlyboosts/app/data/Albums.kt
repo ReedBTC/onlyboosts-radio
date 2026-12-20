@@ -9,13 +9,16 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.putJsonArray
 import social.onlyboosts.app.BuildConfig
-import social.onlyboosts.app.boost.OkHttpGet
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.nostr.sha256Hex
 import java.io.File
-import java.net.URLEncoder
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * An album to open (Reed, 2026-12-20, PLAN.md Albums): what its screen shows before its songs are read, and where its
@@ -83,16 +86,37 @@ object Albums {
     }
 
     /**
-     * An album's RSS address from OnlyBoosts, for one that came with none (a recommended album before the site gave
-     * the address with it). One small read, only when such an album is opened.
+     * An album's RSS address from OnlyBoosts, for one the phone knows no address for and holds no copy of (OB-web,
+     * 2026-12-20): POST /api/v1/favorites/resolve with the one guid, its `feed`. One small read, only when such an
+     * album is opened; it also finds an album the index has never seen, through Podcast Index. Null means the album
+     * can't be read here.
      */
-    private suspend fun feedUrlOf(guid: String): String? {
-        val r = try {
-            OkHttpGet.get("${BuildConfig.API_ORIGIN}/api/v1/podcasts/${URLEncoder.encode(guid, "UTF-8")}?episodes=0", 200_000, 15_000)
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { return null }
-        if (r.status != 200 || r.body == null) return null
-        val feed = try { (json.parseToJsonElement(r.body).jsonObject["feed"] as? JsonPrimitive)?.contentOrNull } catch (e: Exception) { null }
-        return feed?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    private fun feedUrlOf(guid: String): String? {
+        val body = buildJsonObject { putJsonArray("feeds") { add(guid) } }.toString()
+        val answer = try {
+            val conn = URL("${BuildConfig.API_ORIGIN}/api/v1/favorites/resolve").openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 30_000
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.setRequestProperty("User-Agent", ChartRepository.USER_AGENT)
+                conn.outputStream.use { it.write(body.toByteArray()) }
+                if (conn.responseCode == 200) conn.inputStream.bufferedReader().use { it.readText() } else null
+            } finally {
+                conn.disconnect()
+            }
+        } catch (e: Exception) { null } ?: return null
+        return feedOf(answer, guid)
+    }
+
+    /** `feeds[guid].feed` from a resolve answer, when it is a web address. */
+    internal fun feedOf(answer: String, guid: String): String? = try {
+        val row = json.parseToJsonElement(answer).jsonObject["feeds"]?.jsonObject?.get(guid)?.jsonObject
+        (row?.get("feed") as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    } catch (e: Exception) {
+        null
     }
 
     /** The phone's copy of an album's songs; empty when it has none. */
