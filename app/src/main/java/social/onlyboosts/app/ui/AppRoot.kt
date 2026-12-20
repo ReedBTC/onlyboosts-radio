@@ -260,8 +260,10 @@ fun AppRoot(
                             fallback = FavoritesRepository.Row(pin.guid, pin.title, pin.subtitle, pin.artUrl),
                             ui = ui,
                             heart = playlistHeart(accountVm, pin.guid, inPi = (directory as? DirectoryState.Ready)?.playlists?.firstOrNull { it.guid == pin.guid }?.inPi == true),
+                            songHearts = songHearts(accountVm),
                             pinned = true, onPin = playlistsVm::setPinned,
                             onBack = { homePin = null }, onPlay = vm::playPlaylist, onToggle = vm::togglePlay,
+                            onBoost = boostVm::open,
                         )
                     } else {
                         val settings by vm.radioSettings.collectAsStateWithLifecycle()
@@ -322,6 +324,7 @@ fun AppRoot(
                         stack = playlistStack, onNavigate = { playlistStack = it },
                         onPlay = vm::playPlaylist, onToggle = vm::togglePlay,
                         onAccount = { tab = Tab.Account },
+                        onBoost = boostVm::open,
                     )
                     Tab.Account -> {
                         val w by boostVm.wallet.collectAsStateWithLifecycle()

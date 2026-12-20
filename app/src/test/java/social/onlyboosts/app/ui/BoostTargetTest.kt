@@ -31,4 +31,19 @@ class BoostTargetTest {
     @Test fun anIdThatIsNotASongOpensNothing() {
         assertNull(boostTargetOf(np().copy(id = "album")))
     }
+
+    @Test fun aSongBoostedFromItsRowOnAPlaylistsScreenCarriesThePlaylist() {
+        val song = social.onlyboosts.app.data.Song(
+            itemGuid = "item", albumGuid = "album", title = "Song", artist = "Band", album = "Album", artUrl = null,
+            audioUrl = "https://example.invalid/a.mp3", feedUrl = "https://example.invalid/feed.xml",
+        )
+        val t = boostTargetOf(song.toNowPlayingFrom("pl", "A Playlist", 7))!!
+        assertEquals("pl", t.playlistGuid)
+        // The song and its feed are the song's own: the payment reads its splits through that feed, as from anywhere.
+        assertEquals("album", t.albumGuid)
+        assertEquals("item", t.itemGuid)
+        assertEquals("https://example.invalid/feed.xml", t.feedUrl)
+        // The same song found in search carries none.
+        assertNull(boostTargetOf(song.toNowPlaying())!!.playlistGuid)
+    }
 }

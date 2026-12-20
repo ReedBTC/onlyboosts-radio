@@ -63,6 +63,14 @@ fun Played.toNowPlaying() = NowPlaying(id, title, artist, album, artUrl, sats, b
 /** A song found elsewhere (search), for the Boost window. */
 fun Song.toNowPlaying() = NowPlaying(id, title, artist, album, artUrl, sats, boosts, boosters, rank, feedUrl)
 
+/**
+ * A song on a playlist's own screen, for the Boost window. It carries the playlist, so the boost names it: the
+ * website's rule for a song row's Boost on a playlist's page (docs/money-paths.md on the site). The payment is the
+ * song's own, unchanged.
+ */
+fun Song.toNowPlayingFrom(playlistGuid: String, playlistTitle: String, position: Int) =
+    toNowPlaying().copy(playlistGuid = playlistGuid, playlistTitle = playlistTitle, playlistPosition = position, playlistKind = Pins.PLAYLIST)
+
 fun NowPlaying.toPlayed() = Played(id, title, artist, album, artUrl, feedUrl, sats, boosts, boosters, rank)
 
 data class PlayerUi(

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin as PushPinFilled
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.PushPin
@@ -73,6 +74,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.data.Pin
 import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.data.Playlist
@@ -233,6 +235,8 @@ internal fun PlaylistsTab(
     onToggle: () -> Unit,
     /** To the Account tab, where logging in is. */
     onAccount: () -> Unit,
+    /** Boost a song from its row on a playlist's screen. */
+    onBoost: (NowPlaying) -> Unit,
 ) {
     val directory by vm.directory.collectAsStateWithLifecycle()
     val favorites by accountVm.favorites.collectAsStateWithLifecycle()
@@ -255,7 +259,9 @@ internal fun PlaylistsTab(
                 fallback = mine.firstOrNull { it.key == guid },
                 ui = ui,
                 heart = playlistHeart(accountVm, guid, inPi = (directory as? DirectoryState.Ready)?.playlists?.firstOrNull { it.guid == guid }?.inPi == true),
+                songHearts = songHearts(accountVm),
                 pinned = guid in pinned, onPin = vm::setPinned, onBack = back, onPlay = onPlay, onToggle = onToggle,
+                onBoost = onBoost,
             )
             top == PlaylistRoutes.BROWSE -> PlaylistDirectory(
                 "Browse Playlists", directory, accountVm, note = null, pinned = pinned, onPin = vm::setPinned, onBack = back, onRetry = vm::retryDirectory, onOpen = open,
@@ -470,6 +476,39 @@ internal fun playlistHeart(vm: AccountViewModel, guid: String, inPi: Boolean): H
     }
 }
 
+/** The hearts on a playlist's songs: whether a song is on the member's favorites, and the press that changes it. */
+internal class SongHearts(val isFavorite: (String) -> Boolean, val press: (String) -> Unit)
+
+/**
+ * The hearts for the songs listed on a playlist's screen. They are the song heart the player, Search and Recently
+ * Played have, with the same rule behind it ([AccountViewModel.toggleFavorite]). What a press did is said once, the
+ * way the playlist's own heart says it; a listener who cannot save yet (logged out, saving off, a view-only login)
+ * is told why on every press.
+ */
+@Composable
+internal fun songHearts(vm: AccountViewModel): SongHearts {
+    val account by vm.account.collectAsStateWithLifecycle()
+    val favorites by vm.favorites.collectAsStateWithLifecycle()
+    val writing by vm.writing.collectAsStateWithLifecycle()
+    val pending by vm.pending.collectAsStateWithLifecycle()
+    favorites; pending; account; writing // read so the hearts follow the list, the login and a press still saving
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val message by vm.message.collectAsStateWithLifecycle()
+    var pressed by remember { mutableStateOf(false) }
+    fun say(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
+    LaunchedEffect(message) {
+        val said = message
+        if (pressed && said != null) { pressed = false; say(said) }
+    }
+    return SongHearts(
+        isFavorite = { id -> vm.isFavorite(id) },
+        press = { id ->
+            val why = vm.whyNot()
+            if (why != null) say(why) else { pressed = true; vm.toggleFavorite(id) }
+        },
+    )
+}
+
 /** The heart as a button: on a playlist's screen, and at the end of its row in a list. */
 @Composable
 internal fun HeartButton(choice: HeartChoice, modifier: Modifier = Modifier) {
@@ -518,7 +557,10 @@ internal fun PinMenuItem(choice: PinChoice, onDone: () -> Unit) {
     )
 }
 
-/** One playlist in a list, with its heart at the end where it has one. A long press opens its menu: Favorite, Pin To Home (Reed, 2026-12-20). */
+/**
+ * One playlist in a list. Its pin is at the end of every row, since every playlist can be pinned to Home, with its
+ * heart before that where it has one (Reed, 2026-12-20). A long press opens the same two as a menu.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PlaylistRow(
@@ -548,7 +590,8 @@ internal fun PlaylistRow(
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            heart?.let { HeartButton(it) }
+            heart?.let { HeartButton(it, Modifier.size(44.dp)) }
+            pin?.let { PinButton(it, Modifier.size(44.dp)) }
             trailing()
         }
         if (hasMenu) {
@@ -578,11 +621,15 @@ internal fun PlaylistScreen(
     ui: PlayerUi,
     /** The playlist's heart, where it has one ([playlistHeart]). */
     heart: HeartChoice?,
+    /** The hearts on its songs ([songHearts]). */
+    songHearts: SongHearts,
     pinned: Boolean,
     onPin: (Pin, Boolean) -> Unit,
     onBack: () -> Unit,
     onPlay: (String, String, Boolean, Int?) -> Unit,
     onToggle: () -> Unit,
+    /** Boost a song from its row. The song carries this playlist, so the boost names it, as on the website's playlist page. */
+    onBoost: (NowPlaying) -> Unit,
 ) {
     val all by vm.songs.collectAsStateWithLifecycle()
     val state = all[guid] ?: PlaylistSongsState.Loading
@@ -593,7 +640,9 @@ internal fun PlaylistScreen(
 
     val title = listed?.title ?: fallback?.title ?: "Playlist"
     val ready = state as? PlaylistSongsState.Ready
-    val playable = remember(ready?.tracks) { ready?.tracks.orEmpty().associate { it.position to (PlaylistQueue.songOf(it) != null) } }
+    // Each entry as a song the player can take; null where it cannot be played here.
+    val songs = remember(ready?.tracks) { ready?.tracks.orEmpty().associate { it.position to PlaylistQueue.songOf(it) } }
+    val playable = remember(songs) { songs.mapValues { it.value != null } }
     val canPlay = playable.values.any { it }
     val starting = ui.startingPlaylist == guid
     val active = current && (ui.isPlaying || ui.buffering)
@@ -675,11 +724,21 @@ internal fun PlaylistScreen(
                 }
             }
             ready != null -> {
+                val playing = ui.nowPlaying?.takeIf { it.playlistGuid == guid && it.playlistKind != Pins.ALBUM }
                 playlistSongs(
-                    ready.tracks, playable,
-                    playingPosition = ui.nowPlaying?.takeIf { it.playlistGuid == guid && it.playlistKind != Pins.ALBUM }?.playlistPosition,
+                    ready.tracks, songs,
+                    playingPosition = playing?.playlistPosition,
                     isPlaying = ui.isPlaying,
                     onTap = { t -> onPlay(guid, title, false, t.position) },
+                    hearts = songHearts,
+                    onBoost = { t, song ->
+                        // The song playing is boosted as the player boosts it. Any other row is the same song seen
+                        // from this playlist's page: the website's rule names the playlist on that boost too.
+                        onBoost(
+                            playing?.takeIf { it.playlistPosition == t.position && it.id == song.id }
+                                ?: song.toNowPlayingFrom(guid, title, t.position),
+                        )
+                    },
                 )
                 item(key = "foot") {
                     val dim = playable.values.count { !it }
@@ -708,13 +767,20 @@ internal fun PlaylistScreen(
     }
 }
 
-/** The songs, keyed by position (a playlist may list a song twice), with a heading wherever the curator's section changes. */
+/**
+ * The songs, keyed by position (a playlist may list a song twice), with a heading wherever the curator's section
+ * changes. A song that can be played has its heart and Boost at the end of its row (Reed, 2026-12-20: "so you could
+ * favorite or boost songs right from a playlist"), as a song has in Search and Recently Played. [songs] is each
+ * entry as a song, null where it cannot be played here: that row is dimmed and has neither.
+ */
 private fun LazyListScope.playlistSongs(
     tracks: List<PlaylistTrack>,
-    playable: Map<Int, Boolean>,
+    songs: Map<Int, Song?>,
     playingPosition: Int?,
     isPlaying: Boolean,
     onTap: (PlaylistTrack) -> Unit,
+    hearts: SongHearts,
+    onBoost: (PlaylistTrack, Song) -> Unit,
 ) {
     var section: String? = null
     for (t in tracks) {
@@ -729,7 +795,8 @@ private fun LazyListScope.playlistSongs(
         }
         section = t.section
         item(key = "t${t.position}") {
-            val can = playable[t.position] == true
+            val song = songs[t.position]
+            val can = song != null
             val now = playingPosition == t.position
             val tap = if (can) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Play from ${t.title}") { onTap(t) } else Modifier
             Row(Modifier.fillMaxWidth().then(tap).padding(vertical = 6.dp, horizontal = 4.dp).alpha(if (can) 1f else 0.38f), verticalAlignment = Alignment.CenterVertically) {
@@ -748,6 +815,19 @@ private fun LazyListScope.playlistSongs(
                     )
                     t.artist.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (song != null) {
+                    val fav = hearts.isFavorite(song.id)
+                    IconButton(onClick = { hearts.press(song.id) }, modifier = Modifier.size(44.dp)) {
+                        Icon(
+                            if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = if (fav) "Remove ${t.title} from Favorites" else "Favorite ${t.title}",
+                            tint = if (fav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    IconButton(onClick = { onBoost(t, song) }, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Outlined.Bolt, contentDescription = "Boost ${t.title}")
                     }
                 }
             }

@@ -395,6 +395,14 @@ the player." His reference was a screen recording of another music app's player.
 
 - A heart on each playlist that can be favorited, in Browse and under Favorite Playlists, and Favorite beside Pin To
   Home on a long press. The heart is drawn logged out as well and says what is needed when pressed.
+- A pin at the end of every row in those lists, since every playlist can be pinned (Reed, after the second build:
+  "What if we also include a pin icon there"). The heart sits before it where the playlist has one; he accepts that
+  the hearts are not on every row until Nostr playlists exist.
+- **A heart and Boost on each song of a playlist's screen** (Reed, after the second build: "so you could favorite or
+  boost songs right from a playlist"). They are the song's own heart and Boost, as in Search and Recently Played. A
+  song that cannot be played here (dimmed) has neither. Boost from a row names the playlist in the note, as a boost
+  on a song playing from the playlist does; this is the website's rule for a song row on its playlist page
+  (`docs/money-paths.md`). The payment is the song's own.
 - Favorites: an opened album's songs are listed with their covers, set in under the album.
 - The player's ⋮ menu has **Share**, which hands the song's name and its page on OnlyBoosts to Android's share sheet.
 - A listener who is not logged in is asked once, the first time the app opens, whether to log in ("Log In" leads to
@@ -405,7 +413,8 @@ the player." His reference was a screen recording of another music app's player.
 
 - A boost from the player pays the song's own value block, as today. No Boost Playlist button and no zap to a
   playlist's maker in this round.
-- **A boost on a song that was started from a playlist names the playlist in its note (Reed: yes).** The website's
+- **A boost on a song that was started from a playlist, or made from the song's row on the playlist's screen, names
+  the playlist in its note (Reed: yes).** The website's
   shape: the song's feed and item tags as usual, then the playlist's guid last, with no `k`. The payment is
   unchanged and other apps still credit the song; the playlist's page can count the boost. Never on a song played
   inside an episode.
