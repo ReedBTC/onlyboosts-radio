@@ -425,12 +425,19 @@ internal fun playlistHeart(vm: AccountViewModel, guid: String, inPi: Boolean): H
     val context = androidx.compose.ui.platform.LocalContext.current
     val message by vm.message.collectAsStateWithLifecycle()
     var pressed by remember { mutableStateOf(false) }
-    // What the save said ("Added to your favorites.", or why it could not), for a press made on this screen.
+    fun say(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
+    // What the save said ("Added to your favorites.", or why nothing was saved), once, for a press made on this
+    // screen: a later message belongs to some other button.
     LaunchedEffect(message) {
         val said = message
-        if (pressed && said != null) android.widget.Toast.makeText(context, said, android.widget.Toast.LENGTH_LONG).show()
+        if (pressed && said != null) { pressed = false; say(said) }
     }
-    return HeartChoice(on, enabled = !busy) { pressed = true; vm.togglePlaylistFavorite(guid) }
+    // Which way the press goes is read off the list, so the heart waits for the list to be read.
+    return HeartChoice(on, enabled = !busy && favorites is FavoritesState.Loaded) {
+        // A login that cannot save says so on every press, not only the first.
+        val why = vm.whyNot()
+        if (why != null) say(why) else { pressed = true; vm.togglePlaylistFavorite(guid) }
+    }
 }
 
 /** Whether a row's playlist is pinned to Home, and how to change that. */
