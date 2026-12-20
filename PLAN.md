@@ -442,10 +442,14 @@ and repeat it and stuff like that on the player, and it would give you that litt
 A tester, on rc18: "I was listening to mutton mead and music playlist and it crashed for some reason. Was going to skip a
 song but not sure if it crashed before I hit the button or not." Nothing came with it, and the app kept no record.
 
-- **Not reproduced.** 400 skips through that playlist (2,104 entries) on the emulator ended with the app running and
-  its memory steady. The playlist's songs come from OnlyBoosts in pages of 500 (five requests, once, then the phone's
-  copy), not from Podcast Index, and that part worked every time. Reading every playlist's songs when the app opens
-  would cost a request for each page of each playlist on every open, for a problem not shown to be there.
+- **Not reproduced, and so not explained.** On the emulator: 400 skips through that playlist (2,104 entries) with the
+  phone's copy of it in place ended with the app running (memory 181 MB at 50 skips, 214 MB at 400); and with the
+  phone's copy deleted, Play and eight quick skips while it loaded (about five seconds for the first song) did not
+  stop it either. What these runs cannot show: they play one 25-second silent file in place of every song, so a
+  fault in decoding a real file, or over an hour of real listening, is untested. The playlist's songs come from
+  OnlyBoosts in pages of 500 (five requests, once, then the phone's copy), not from Podcast Index. Reading every
+  playlist's songs when the app opens would cost a request for each page of each playlist on every open, for a
+  cause not shown to be the loading.
 - **Found on the way: a failing connection was treated as dead links.** When songs would not connect while Android
   still called the phone online (a network changing under the app, a Wi-Fi sign-in page, a VPN dropping), each was
   written off for a day and skipped, one every few seconds: 23 songs in a minute and a half on the emulator, the
@@ -453,13 +457,16 @@ song but not sure if it crashed before I hit the button or not." Nothing came wi
   songs in a row on different hosts, with nothing playing between, is taken as the connection: the songs written off
   on the way are given back, nothing more is written off, and the song at hand is tried again after 5, 10, 20, 40
   and 60 seconds, as when Android says there is no connection. If it still will not connect, the list moves on one
-  song, unmarked, so dead links in a row cannot stop it for good. The radio has the same fix.
+  song, unmarked, so dead links in a row cannot stop it for good. The radio has the same fix. The cost: three truly
+  dead links in a row on three different hosts now mean two to three minutes of silence before the list moves on,
+  and since none is written off it happens again the next time those songs come round.
 - **Found on the way: a song taken out at the moment the playlist handed over its next hundred** was looked up by a
   place that had just moved, which could take out a later song or end the playlist early. Fixed.
 - **Share A Problem Report** (Settings, under Help). The app now writes down the last error nothing caught as it goes
   down, and the report adds Android's own record of why the app last stopped: a crash, not responding, short of
-  memory, closed by the listener. That record is kept by Android across updates, so a tester who updates can still
-  send what happened on the build before. Nothing is sent by the app: the row opens Android's share sheet with the
+  memory, closed by the listener. That record is kept by Android across updates (seen on the emulator), so a tester
+  who updates can still send Android's one-line reason for a stop on the build before; the trace of an error exists
+  only for a stop on a build that has this. Nothing is sent by the app: the row opens Android's share sheet with the
   text. A key, wallet link, invoice, Nostr id or address in an error's words is taken out before it is written.
   Release builds shorten code names; `scripts/drop.sh` keeps each release's mapping beside its APK to read a report.
 - Known and left: a headset's or a car's Next on the last song of a playlist does nothing (the app's own Skip ends
