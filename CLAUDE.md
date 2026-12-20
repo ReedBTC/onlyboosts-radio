@@ -43,7 +43,10 @@ endpoints. Message OB-web before anything shared changes: an endpoint, a note's 
 - **Keys**: prefer an external signer (NIP-55, Amber). Anything held is Keystore-encrypted, excluded from backup,
   never logged. Feed and Podcast Index text renders as plain text, never in a JavaScript WebView. Podcast Index
   keys never enter the app.
-- **Honor `excludes.json`.** Never show hex pubkeys or episode numbers. Figures read sats, boosts, boosters.
+- **Honor `excludes.json`.** Never show hex pubkeys or episode numbers. Figures read sats, boosts, boosters. The
+  one exception is a playlist curator's own section heading, shown as written (Reed, 2026-12-20).
+- **Music only.** No podcast content is shown anywhere, a playlist's entries included; a playlist with no music is
+  not shown at all (Reed, 2026-12-20: "I don't want this to be confused as a podcasting app").
 - **Tests never stream real enclosures** (OP3 and podtrac count them as downloads); serve a local silent file
   that honors Range with a 206.
 - Secrets live in `~/.config/onlyboosts-app/`, never in the repo, never printed.

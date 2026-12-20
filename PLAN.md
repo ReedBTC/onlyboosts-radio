@@ -286,7 +286,9 @@ there, I approve. Why don't you start building with that feedback?").
 - The songs in the curator's order.
 - The curator's own section headings sit between the songs ("166th Edition", "26 plays" on ChadF's lists), as plain
   text (Reed: "I think we try to respect the curator's section labels"). They are the curator's words, not a number
-  OnlyBoosts computed, so the rule against episode numbers does not reach them.
+  OnlyBoosts computed, so the rule against episode numbers does not reach them. Reed confirmed it on 2026-12-20 for
+  a heading that carries the curator's own episode number ("... | Ep. 004"): "If they write an episode number in
+  there, that's fine."
 - A tap on a song plays the playlist from that song onward.
 - A song with no audio address (about 7% of the largest playlist; the collector has not resolved its feed) is shown
   dimmed and is skipped. The app never reads album feeds to find it.
@@ -304,8 +306,12 @@ there, I approve. Why don't you start building with that feedback?").
   albums out of playlists too (the same match the radio makes: a song, or the album it is on; an artist is not
   matched by either). Pressing Don't Recommend while a playlist plays still skips the song playing.
   Play Less Often has no effect in a playlist.
-- A playlist entry that the index marks as something other than music (a podcast episode) is shown dimmed and not
-  played: the app is the music player (decision 12).
+- **Music only (Reed, 2026-12-20, after trying the first build: "we just don't surface podcasts in any way").** A
+  playlist entry that the index marks as something other than music (a podcast episode a curator put in a list) is
+  not shown at all: not listed, not counted, not played. A section heading left with no songs under it goes with
+  them. A playlist that holds no music is not shown either, in Browse, in the member's playlists or among the pins.
+  The phone learns that by reading a playlist once; the directory's own count of each playlist's music, asked of
+  OB-web the same day, hides it from the start. This replaces the earlier wording (dimmed and not played).
 - A favorite or a searched song tapped while a playlist plays is heard now, and then the playlist carries on.
   Starting the radio or Shuffle Favorites replaces the playlist, and the reverse.
 - After a restart, Android's resume card and a Bluetooth play press return to the playlist where it stopped.

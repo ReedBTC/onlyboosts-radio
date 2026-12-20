@@ -56,7 +56,14 @@ data class PlaylistTrack(
     val sats: Long? = null,
     val boosts: Int? = null,
     val boosters: Int? = null,
-)
+) {
+    /**
+     * Whether the entry is music. The app is music only (Reed, 2026-12-20: "we just don't surface podcasts in any
+     * way"): an entry whose feed the index marks as anything else, a podcast episode a curator put in a list, is
+     * never listed, counted or played. An entry with no medium is one the index has not identified; it stays.
+     */
+    val isMusic: Boolean get() = medium == null || medium.equals("music", ignoreCase = true)
+}
 
 /** The site's exclusion list, as the two sets the app filters by. */
 @Serializable
@@ -80,6 +87,10 @@ data class Excludes(val shows: Set<String> = emptySet(), val episodes: Set<Strin
  *  - the site's exclusion list (a static file, no database behind it) is read with the directory and filters every
  *    answer, so a song excluded after it was saved here stops showing and playing within six hours.
  * A stale copy is always preferred to nothing.
+ *
+ * Music only (Reed, 2026-12-20): every answer leaves out the entries that are not music ([PlaylistTrack.isMusic]),
+ * and the directory leaves out a playlist that has none. The saved copies keep what the site sent, so the rule is
+ * applied on the way out and covers copies saved before it.
  */
 class PlaylistRepository(
     private val dir: File,
@@ -91,7 +102,11 @@ class PlaylistRepository(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    data class Directory(val playlists: List<Playlist>, val fetchedAt: Long)
+    /**
+     * [playlists] is what the app shows. [noMusic] names the playlists left out of it for holding no music, so the
+     * screens can leave them out of the member's favorites and pins as well.
+     */
+    data class Directory(val playlists: List<Playlist>, val fetchedAt: Long, val noMusic: Set<String> = emptySet())
 
     sealed interface Songs {
         /** [complete] is false while later pages have not been read yet. */
@@ -138,15 +153,21 @@ class PlaylistRepository(
     /** The phone's copy of a playlist's songs, never the network; null when it has none. */
     fun cachedSongs(guid: String): Songs.Ok? = readSaved(guid)?.let { Songs.Ok(visible(it.tracks), it.next == null) }
 
+    /** A saved copy as the answer; a whole one is also checked for holding any music at all ([noteMusic]). */
+    private fun answer(saved: Saved): Songs.Ok {
+        noteMusic(saved)
+        return Songs.Ok(visible(saved.tracks), saved.next == null)
+    }
+
     private suspend fun load(guid: String, row: Playlist?, all: Boolean): Songs {
         val saved = readSaved(guid)
         if (saved != null && isFresh(saved.stamp(), row, now())) {
-            if (saved.next == null || !all) return Songs.Ok(visible(saved.tracks), saved.next == null)
+            if (saved.next == null || !all) return answer(saved)
             // The rest of a list whose first pages are already here.
             val rest = fetchFrom(guid, saved.next, saved.tracks) ?: return Songs.Failed
             val done = saved.copy(tracks = rest, next = null, fetchedAt = now())
             writeSaved(guid, done)
-            return Songs.Ok(visible(done.tracks), true)
+            return answer(done)
         }
         // Never read, or changed since: from the top. A copy that was whole is replaced only by a whole one.
         val wantAll = all || saved?.next == null && saved != null
@@ -169,7 +190,25 @@ class PlaylistRepository(
         }
         val out = Saved(guid, row?.updated, row?.songs, row?.changed, now(), next, tracks)
         writeSaved(guid, out)
-        return Songs.Ok(visible(out.tracks), out.next == null)
+        return answer(out)
+    }
+
+    /**
+     * A playlist read to its end that holds entries and not one of them music is remembered, with the directory's
+     * `changed` stamp it was read at, and the directory then leaves it out ("if you find a playlist that is all
+     * podcasts, don't even show the playlist at all", Reed, 2026-12-20). It comes back when the curator changes it,
+     * to be looked at again. The phone learns this only by having read the playlist once; the site's own count of a
+     * playlist's music, when the directory carries one, hides it from the start.
+     */
+    private fun noteMusic(saved: Saved) {
+        if (saved.next != null) return
+        val none = saved.tracks.isNotEmpty() && saved.tracks.none { it.isMusic }
+        val known = readNoMusic()
+        if (none) {
+            if (saved.guid !in known || known[saved.guid] != saved.changed) writeNoMusic(known + (saved.guid to saved.changed))
+        } else if (saved.guid in known) {
+            writeNoMusic(known - saved.guid)
+        }
     }
 
     /** Every later page after [after], added to [have]; null when one of them cannot be read. */
@@ -231,18 +270,32 @@ class PlaylistRepository(
         write(excludesFile, json.encodeToString(SavedExcludes.serializer(), SavedExcludes(now(), parsed)))
     }
 
+    /** What the app may show of a playlist: its music, less what the site excludes. */
     private fun visible(tracks: List<PlaylistTrack>): List<PlaylistTrack> {
         val ex = excludes()
-        return if (ex.shows.isEmpty() && ex.episodes.isEmpty()) tracks else tracks.filterNot(ex::hides)
+        return tracks.filter { it.isMusic && !ex.hides(it) }
     }
 
     private fun SavedDirectory.visible(): Directory {
         val ex = excludes()
-        return Directory(playlists.filterNot { ex.hidesPlaylist(it.guid) }, fetchedAt)
+        val known = readNoMusic()
+        val listed = playlists.filterNot { ex.hidesPlaylist(it.guid) }
+        // Found to hold no music, and unchanged since it was found so.
+        val noMusic = listed.filter { it.guid in known && known[it.guid] == it.changed }.mapTo(HashSet()) { it.guid }
+        return Directory(listed.filterNot { it.guid in noMusic }, fetchedAt, noMusic)
     }
+
+    private fun readNoMusic(): Map<String, Long?> = try {
+        json.decodeFromString(NoMusic.serializer(), noMusicFile.readText()).found
+    } catch (e: Exception) {
+        emptyMap()
+    }
+
+    private fun writeNoMusic(found: Map<String, Long?>) = write(noMusicFile, json.encodeToString(NoMusic.serializer(), NoMusic(found)))
 
     private val directoryFile get() = File(dir, "directory.json")
     private val excludesFile get() = File(dir, "excludes.json")
+    private val noMusicFile get() = File(dir, "no-music.json")
     private fun file(guid: String) = File(dir, "songs-" + sha256(guid) + ".json")
 
     private fun readDirectory(): SavedDirectory? = try {
@@ -271,6 +324,10 @@ class PlaylistRepository(
 
     @Serializable
     private data class SavedExcludes(val fetchedAt: Long, val excludes: Excludes)
+
+    /** Playlists found to hold no music, each with the directory's `changed` stamp it was read at. */
+    @Serializable
+    private data class NoMusic(val found: Map<String, Long?> = emptyMap())
 
     /** A playlist's songs as saved; [next] is the position to ask after, null once every page is here. */
     @Serializable

@@ -83,7 +83,8 @@ import social.onlyboosts.app.radio.PlaylistQueue
 /** The list of playlists, as the screens see it. */
 sealed interface DirectoryState {
     data object Loading : DirectoryState
-    data class Ready(val playlists: List<Playlist>) : DirectoryState
+    /** [noMusic]: playlists left out for holding no music, to leave out of favorites and pins too (music only). */
+    data class Ready(val playlists: List<Playlist>, val noMusic: Set<String> = emptySet()) : DirectoryState
     data object Failed : DirectoryState
 }
 
@@ -124,11 +125,11 @@ class PlaylistsViewModel(app: Application) : AndroidViewModel(app) {
         if (loadingDirectory?.isActive == true) return
         loadingDirectory = viewModelScope.launch {
             if (_directory.value !is DirectoryState.Ready) {
-                withContext(Dispatchers.IO) { repo.cachedDirectory() }?.let { _directory.value = DirectoryState.Ready(it.playlists) }
+                withContext(Dispatchers.IO) { repo.cachedDirectory() }?.let { _directory.value = DirectoryState.Ready(it.playlists, it.noMusic) }
             }
             val d = try { repo.directory() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
             if (d != null) {
-                _directory.value = DirectoryState.Ready(d.playlists)
+                _directory.value = DirectoryState.Ready(d.playlists, d.noMusic)
                 // Pinned playlists take the directory's current names, pictures and sizes.
                 withContext(Dispatchers.IO) { Pins.refreshPlaylists(getApplication(), d.playlists) }
             } else if (_directory.value !is DirectoryState.Ready) _directory.value = DirectoryState.Failed
@@ -143,7 +144,7 @@ class PlaylistsViewModel(app: Application) : AndroidViewModel(app) {
         if (_directory.value is DirectoryState.Ready) return
         viewModelScope.launch {
             val d = withContext(Dispatchers.IO) { repo.cachedDirectory() } ?: return@launch
-            if (_directory.value !is DirectoryState.Ready) _directory.value = DirectoryState.Ready(d.playlists)
+            if (_directory.value !is DirectoryState.Ready) _directory.value = DirectoryState.Ready(d.playlists, d.noMusic)
         }
     }
 
@@ -234,7 +235,9 @@ internal fun PlaylistsTab(
     val pins by Pins.pins.collectAsStateWithLifecycle()
     val pinned = remember(pins) { pins.filter { it.kind == Pins.PLAYLIST }.mapTo(HashSet()) { it.guid } }
     LaunchedEffect(Unit) { vm.loadDirectory() }
-    val mine = (favorites as? FavoritesState.Loaded)?.snapshot?.playlists.orEmpty()
+    // A favorite that turned out to hold no music is not shown: the app is music only (Reed, 2026-12-20).
+    val noMusic = (directory as? DirectoryState.Ready)?.noMusic.orEmpty()
+    val mine = (favorites as? FavoritesState.Loaded)?.snapshot?.playlists.orEmpty().filterNot { it.key in noMusic }
     val open: (String) -> Unit = { guid -> onNavigate(stack + PlaylistRoutes.playlist(guid)) }
     val back: () -> Unit = { onNavigate(stack.dropLast(1)) }
     val top = stack.lastOrNull()
@@ -492,7 +495,7 @@ internal fun PlaylistRow(
 /**
  * One playlist (PLAN.md, A Playlist's Screen): what it is, Play and Shuffle, then its songs in the curator's order
  * under the curator's own section headings. A tap on a song plays the playlist from that song on. A song that cannot
- * be played here is dimmed. The ⋮ at the top pins it to Home.
+ * be played here is dimmed; an entry that is not music never reaches this screen. The ⋮ at the top pins it to Home.
  */
 @Composable
 internal fun PlaylistScreen(
@@ -630,8 +633,13 @@ internal fun PlaylistScreen(
                         }
                         // Reaching the end of the pages read so far reads the rest.
                         !ready.complete -> LaunchedEffect(ready.tracks.size) { vm.loadRest(guid) }
+                        ready.tracks.isEmpty() -> Text(
+                            "There are no songs to play in this playlist.",
+                            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
                         dim > 0 -> Text(
-                            "${if (dim == 1) "1 dimmed entry" else "%,d dimmed entries".format(dim)} can't be played here: OnlyBoosts doesn't have the audio yet, or it isn't a song.",
+                            "${if (dim == 1) "1 dimmed song" else "%,d dimmed songs".format(dim)} can't be played here: OnlyBoosts doesn't have the audio yet.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 16.dp),
                         )

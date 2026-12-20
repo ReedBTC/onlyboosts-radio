@@ -261,8 +261,10 @@ fun AppRoot(
                             // The phone's copy only, so a pin OnlyBoosts no longer lists can say so. Home asks no one.
                             LaunchedEffect(pins.isNotEmpty()) { if (pins.isNotEmpty()) playlistsVm.loadCachedDirectory() }
                             val listed = remember(directory) { (directory as? DirectoryState.Ready)?.playlists?.mapTo(HashSet()) { it.guid } }
+                            // A pinned playlist that turned out to hold no music is not shown (music only).
+                            val noMusic = (directory as? DirectoryState.Ready)?.noMusic.orEmpty()
                             PinnedSection(
-                                pins, ui,
+                                if (noMusic.isEmpty()) pins else pins.filterNot { it.kind == Pins.PLAYLIST && it.guid in noMusic }, ui,
                                 status = { pin ->
                                     PinStatus(
                                         unavailable = if (pin.kind == Pins.ALBUM) albumUnavailable(pin, favState)

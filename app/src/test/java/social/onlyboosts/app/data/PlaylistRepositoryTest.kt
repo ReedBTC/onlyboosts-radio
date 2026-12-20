@@ -37,8 +37,8 @@ class PlaylistRepositoryTest {
     private fun directory(vararg rows: String, next: Int? = null) =
         """{"count":${rows.size},"total":${rows.size},"next_offset":${next ?: "null"},"pending":false,"playlists":[${rows.joinToString(",")}]}"""
 
-    private fun song(position: Int, item: String = "item$position", album: String = "album$position", url: String? = "https://cdn.example/$position.mp3") =
-        """{"position":$position,"guid":"$item","title":"Song $position","img":null,"in_index":true,"sats":21,"boosts":2,"boosters":1,"section":"166th Edition","section_purpose":"episode","url":${url?.let { "\"$it\"" } ?: "null"},"duration":249,"show":{"guid":"$album","title":"Album $position","img":"https://img.example/a.png","art2":null,"feed":"https://feeds.example/$album.xml","medium":"music","author":"Artist $position","single":true}}"""
+    private fun song(position: Int, item: String = "item$position", album: String = "album$position", url: String? = "https://cdn.example/$position.mp3", medium: String? = "music") =
+        """{"position":$position,"guid":"$item","title":"Song $position","img":null,"in_index":true,"sats":21,"boosts":2,"boosters":1,"section":"166th Edition","section_purpose":"episode","url":${url?.let { "\"$it\"" } ?: "null"},"duration":249,"show":{"guid":"$album","title":"Album $position","img":"https://img.example/a.png","art2":null,"feed":"https://feeds.example/$album.xml","medium":${medium?.let { "\"$it\"" } ?: "null"},"author":"Artist $position","single":true}}"""
 
     private fun page(vararg songs: String, next: Int? = null) = """{"playlist":{"guid":"x"},"songs":[${songs.joinToString(",")}],"next":${next ?: "null"}}"""
 
@@ -202,6 +202,55 @@ class PlaylistRepositoryTest {
         assertEquals(listOf("a"), repo().directory()!!.playlists.map { it.guid })
         assertEquals(PlaylistRepository.Songs.Gone, repo().songs("gone-list", all = false))
         assertEquals(listOf(1), repo().cachedSongs("a")!!.tracks.map { it.position })
+    }
+
+    // Music only (Reed, 2026-12-20: "we just don't surface podcasts in any way").
+
+    @Test fun `an entry that is not music is never in the answer, from the site or from the phone's copy`() = runBlocking {
+        serve(row("a", songs = 4, changed = 5))
+        web.answers[songsUrl("a")] = 200 to page(song(1), song(2, medium = "podcast"), song(3, medium = null), song(4, medium = "video"))
+        val got = repo().songs("a", all = true) as PlaylistRepository.Songs.Ok
+        // Positions are the curator's and are not renumbered; the unidentified entry stays.
+        assertEquals(listOf(1, 3), got.tracks.map { it.position })
+        assertTrue(got.complete)
+        assertEquals(listOf(1, 3), repo().cachedSongs("a")!!.tracks.map { it.position })
+        // The playlist has music, so it is still listed.
+        assertEquals(listOf("a"), repo().directory()!!.playlists.map { it.guid })
+        assertTrue(repo().directory()!!.noMusic.isEmpty())
+    }
+
+    @Test fun `a playlist found to hold no music leaves the directory, and comes back to be read again when it changes`() = runBlocking {
+        serve(row("pods", songs = 2, changed = 5), row("b", changed = 1))
+        web.answers[songsUrl("pods")] = 200 to page(song(1, medium = "podcast"), song(2, medium = "podcast"))
+        assertEquals(listOf("pods", "b"), repo().directory()!!.playlists.map { it.guid })
+        val got = repo().songs("pods", all = false) as PlaylistRepository.Songs.Ok
+        assertTrue(got.tracks.isEmpty())
+        // Read to its end with nothing but podcasts: not shown again, and named for the screens to leave out too.
+        val after = repo().directory()!!
+        assertEquals(listOf("b"), after.playlists.map { it.guid })
+        assertEquals(setOf("pods"), after.noMusic)
+        assertEquals(setOf("pods"), repo().cachedDirectory()!!.noMusic)
+        assertTrue(repo().songs("pods", all = true) is PlaylistRepository.Songs.Gone)
+        // The curator adds a song: the directory's stamp moves, the playlist is listed, and it is read again.
+        clock += PlaylistRepository.DIRECTORY_MAX_AGE_MS + 1
+        serve(row("pods", songs = 3, changed = 6), row("b", changed = 1))
+        web.answers[songsUrl("pods")] = 200 to page(song(1, medium = "podcast"), song(2, medium = "podcast"), song(3))
+        assertEquals(listOf("pods", "b"), repo().directory()!!.playlists.map { it.guid })
+        assertEquals(listOf(3), (repo().songs("pods", all = true) as PlaylistRepository.Songs.Ok).tracks.map { it.position })
+        assertTrue(repo().directory()!!.noMusic.isEmpty())
+    }
+
+    @Test fun `a playlist is not written off before its last page is read, nor for being empty`() = runBlocking {
+        serve(row("long", songs = 3, changed = 5), row("empty", songs = 0, changed = 5))
+        web.answers[songsUrl("long")] = 200 to page(song(1, medium = "podcast"), song(2, medium = "podcast"), next = 2)
+        web.answers[songsUrl("long", 2)] = 200 to page(song(3))
+        web.answers[songsUrl("empty")] = 200 to page()
+        val first = repo().songs("long", all = false) as PlaylistRepository.Songs.Ok
+        assertTrue(first.tracks.isEmpty())
+        assertFalse(first.complete)
+        repo().songs("empty", all = true)
+        assertEquals(listOf("long", "empty"), repo().directory()!!.playlists.map { it.guid })
+        assertEquals(listOf(3), (repo().songs("long", all = true) as PlaylistRepository.Songs.Ok).tracks.map { it.position })
     }
 
     @Test fun `an exclusion list that cannot be read leaves the last one in force`() = runBlocking {

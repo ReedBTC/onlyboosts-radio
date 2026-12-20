@@ -1,8 +1,10 @@
 package social.onlyboosts.app.radio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import social.onlyboosts.app.data.PlaylistTrack
 import kotlin.random.Random
@@ -24,6 +26,9 @@ class PlaylistQueueTest {
         assertNotNull(PlaylistQueue.songOf(track(1, medium = null)))
         assertNull(PlaylistQueue.songOf(track(1, medium = "podcast")))
         assertNull(PlaylistQueue.songOf(track(1, medium = "video")))
+        assertNotNull(PlaylistQueue.songOf(track(1, medium = "Music")))
+        assertTrue(track(1, medium = null).isMusic)
+        assertFalse(track(1, medium = "podcast").isMusic)
     }
 
     @Test fun `over twenty minutes or a live stream is not a song, and an unknown length plays`() {

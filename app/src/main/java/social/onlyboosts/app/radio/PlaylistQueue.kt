@@ -16,13 +16,14 @@ object PlaylistQueue {
      * The entry as a song the player can take, or null when it cannot be played here: no audio address (the site has
      * not resolved the song's feed; the app never reads album feeds to find it), a live stream, anything the site
      * says is longer than a song, and an entry the index files as something other than music (a podcast episode a
-     * curator put in a list). An entry the index does not hold has no medium and plays.
+     * curator put in a list; the repository already leaves those out of every list, so this is the second lock on
+     * the same door). An entry the index does not hold has no medium and plays.
      */
     fun songOf(t: PlaylistTrack): Song? {
         val item = t.itemGuid ?: return null
         val album = t.albumGuid ?: return null
         val audio = t.audioUrl ?: return null
-        if (t.medium != null && t.medium != "music") return null
+        if (!t.isMusic) return null
         if (SongRules.isStream(audio)) return null
         if (t.durationS != null && SongRules.isTooLong(t.durationS * 1000L)) return null
         return Song(
