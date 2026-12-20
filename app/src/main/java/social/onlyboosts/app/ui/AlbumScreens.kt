@@ -109,8 +109,16 @@ data class DiscoverState(
 sealed interface AlbumSearchState {
     data object Idle : AlbumSearchState
     data object Loading : AlbumSearchState
-    data class Ready(val query: String, val albums: List<DiscoverAlbum>) : AlbumSearchState
+    data class Ready(val query: String, val albums: List<DiscoverAlbum>, val pi: PiSearch = PiSearch.NotAsked) : AlbumSearchState
     data object Failed : AlbumSearchState
+}
+
+/** Podcast Index's albums for the same search, asked only when the listener taps for them (OB-web's ask). */
+sealed interface PiSearch {
+    data object NotAsked : PiSearch
+    data object Loading : PiSearch
+    data object Failed : PiSearch
+    data class Ready(val albums: List<DiscoverAlbum>) : PiSearch
 }
 
 /**
@@ -196,6 +204,25 @@ class AlbumsViewModel(app: Application) : AndroidViewModel(app) {
         val got = try { MusicSearch.albums(OkHttpGet, q) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
         if (MusicSearch.normalize(_query.value) != q) return
         _search.value = got?.let { list -> AlbumSearchState.Ready(q, list.map { DiscoverAlbum(it.guid, it.title, it.artist, it.artUrl, it.feedUrl) }) } ?: AlbumSearchState.Failed
+    }
+
+    /**
+     * Podcast Index's albums for the search shown (Reed, 2026-12-20: offered when OnlyBoosts has none, "search Podcast
+     * Index"), less those OnlyBoosts already listed. One request, on the listener's tap; a failure can be tried again.
+     */
+    fun searchPodcastIndex() {
+        val ready = _search.value as? AlbumSearchState.Ready ?: return
+        if (ready.pi == PiSearch.Loading) return
+        _search.value = ready.copy(pi = PiSearch.Loading)
+        viewModelScope.launch {
+            val got = try { MusicSearch.more(OkHttpGet, ready.query, ready.albums.map { it.guid }) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            val now = _search.value as? AlbumSearchState.Ready ?: return@launch
+            if (now.query != ready.query) return@launch
+            _search.value = now.copy(
+                pi = if (got == null || !got.ok) PiSearch.Failed
+                else PiSearch.Ready(got.albums.map { DiscoverAlbum(it.guid, it.title, it.artist, it.artUrl, it.feedUrl) }),
+            )
+        }
     }
 
     /** Reads the album's songs: [favorite] when it is a favorite whose songs the phone has, otherwise its feed. */
@@ -571,8 +598,29 @@ private fun DiscoverAlbums(
                 }
                 is AlbumSearchState.Ready -> {
                     item(key = "searchHeading") { heading("Albums Matching \u201c${s.query}\u201d") }
-                    if (s.albums.isEmpty()) item(key = "searchNone") { note("No albums on OnlyBoosts match that.") }
+                    if (s.albums.isEmpty()) item(key = "searchNone") { note("No albums on OnlyBoosts match that. Podcast Index may have it.") }
                     row("q", s.albums)
+                    when (val pi = s.pi) {
+                        PiSearch.NotAsked -> item(key = "piAsk") {
+                            OutlinedButton(onClick = vm::searchPodcastIndex, modifier = Modifier.padding(top = 12.dp)) {
+                                Text(if (s.albums.isEmpty()) "Search Podcast Index" else "More Albums From Podcast Index")
+                            }
+                        }
+                        PiSearch.Loading -> item(key = "piLoading") {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+                        }
+                        PiSearch.Failed -> item(key = "piFailed") {
+                            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Podcast Index didn't answer.", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                TextButton(onClick = vm::searchPodcastIndex) { Text("Try Again") }
+                            }
+                        }
+                        is PiSearch.Ready -> {
+                            item(key = "piHeading") { heading("From Podcast Index") }
+                            if (pi.albums.isEmpty()) item(key = "piNone") { note("Podcast Index has no other albums for \u201c${s.query}\u201d.") }
+                            row("pi", pi.albums)
+                        }
+                    }
                 }
             }
             return@LazyColumn

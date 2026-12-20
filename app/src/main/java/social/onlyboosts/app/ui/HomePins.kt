@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -85,9 +86,15 @@ internal fun FavoritesHomeSection(
     val starting = ui.startingPlaylist == PlaylistQueue.FAVORITES_GUID
     Text("Favorites", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     Spacer(Modifier.height(4.dp))
+    // A ring in the brand's color sets the favorites apart from the pins under them (Reed, 2026-12-20: "draws
+    // attention to the fact that this is something different"); playlists and albums are lists alike, favorites not.
+    val ring = RoundedCornerShape(16.dp)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Open your favorites", onClick = onOpen)
-            .padding(vertical = 6.dp, horizontal = 4.dp),
+        Modifier.fillMaxWidth().clip(ring)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.06f))
+            .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), ring)
+            .clickable(onClickLabel = "Open your favorites", onClick = onOpen)
+            .padding(vertical = 10.dp, horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -122,7 +129,7 @@ internal fun FavoritesHomeSection(
                 else Icon(if (active) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (active) "Pause $FAVORITES_TITLE" else "Play $FAVORITES_TITLE")
             }
         }
-        // Where a pin's menu button is, so the two buttons sit in the same columns as the pins' below: the row leads on.
+        // Where a pin's menu button is: the row leads on.
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
