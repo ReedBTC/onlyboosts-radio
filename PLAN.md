@@ -369,9 +369,12 @@ from here the same day), so the app builds against production and needs no previ
   the directory is no longer playable and its pin says so.
 - **Kept on the phone and refetched only on change:** until a proper stamp exists, a playlist is refetched when its
   `updated` or its song count moves in the directory, and once a week regardless. `updated` is the curator's own
-  feed date and is not reliable alone. A `changed` stamp is coming: OB-back is briefed on `playlists.changed_at`
-  (set when the collector sees the content change; its push needs Reed's go in OB-back's tab), and OB-web will
-  expose it on the directory and the playlist record. The interim rule stays until then.
+  feed date and is not reliable alone. A `changed` stamp is coming (epoch seconds, or null, on each directory row
+  and on the playlist record): it moves when a song is added, removed or swapped, when a song's title, art, audio
+  or length changes, when a show is excluded or restored, or when the playlist's title or art changes, and never on
+  an unchanged refetch. Both halves are built on branches (OB-back's `playlists-changed-at`, OB-web's
+  `playlist-changed`) and each needs Reed's go in its own tab. Until both are live, and whenever `changed` is null,
+  the interim rule applies. Once it is live, a playlist is refetched only when `changed` moves.
 
 ### Outside This Round
 
