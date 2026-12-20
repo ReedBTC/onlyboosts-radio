@@ -350,8 +350,8 @@ Nothing below is built. The decisions marked **Open** are Reed's.
 ### Data And Cost
 
 OB-web built what the app needs on branch `playlist-app` (ob-v498) and merged it to the website's main as fde33ba7
-on Reed's go in OB-web's tab (2026-12-20). The app drops `-PobApiOrigin` for playlists once OB-web's production
-notice arrives, and is released only after it.
+on Reed's go in OB-web's tab (2026-12-20). It is live on onlyboosts.social (OB-web's production notice, checked
+from here the same day), so the app builds against production and needs no preview origin for playlists.
 
 - **The directory:** `GET /api/v1/playlists?limit=100`, following `next_offset`. One call reads 126 rows. Fetched
   when the Playlists tab, Browse or Home's playlist rows are opened, and kept on the phone for 6 hours; never on a
