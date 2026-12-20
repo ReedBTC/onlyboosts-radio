@@ -433,6 +433,15 @@ and repeat it and stuff like that on the player, and it would give you that litt
   playlist or an album waits for the connection. A boost on a favorite names no playlist. Play Less Often does not
   thin a list, so it no longer thins Shuffle Favorites; it still does on the radio (Reed, 2026-12-20: "play less
   often should only be a stations thing").
+- **The player's buttons while a list plays (Reed, 2026-12-20).** "The dont recommend button and the play less
+  often buttons should only be on the stations player, not the playlists or favorites (or eventually albums)
+  player. The exception would be if they have the dont recommend toggle on for playlists in settings." So the radio
+  shows all four; a playlist, an album and the favorites show Favorite and Boost; and with Skip Don't Recommend In
+  Playlists on, a playlist and an album show Don't Recommend as well, where the button then does take the song out.
+  The favorites never do: that setting does not reach them. Play Less Often is never on a list's player, setting or
+  not (my reading of the exception: it names the Don't Recommend setting, and Play Less Often changes no list). The
+  buttons keep the size they have in a row of four, and sit in the middle. Seen on the emulator for the radio, a
+  playlist and the favorites with the setting off and on; an album's player was not tried.
 - The list is read from the phone's copy of the favorites when it starts and again at each lap under Repeat, so a
   song favorited meanwhile joins at the next lap. A restart resumes on the song that was playing, found by the song
   and not by its number, since the numbers move when the favorites change.

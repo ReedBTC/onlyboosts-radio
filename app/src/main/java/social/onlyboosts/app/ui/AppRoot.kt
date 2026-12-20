@@ -360,7 +360,7 @@ fun AppRoot(
                     np, ui,
                     downloaded = np.id in downloaded,
                     favorite = favoriteState(accountVm, np.id),
-                    actions = { SongActions(accountVm, np, favoriteState(accountVm, np.id), onBoost = { boostVm.open(np) }) },
+                    actions = { SongActions(accountVm, np, favoriteState(accountVm, np.id), listKind = ui.playlist?.kind, onBoost = { boostVm.open(np) }) },
                     history = { close ->
                         HistorySheet(
                             accountVm, current = np.toPlayed(), playing = ui.isPlaying, songs = PlayHistory.past(played, np.id),
@@ -1267,29 +1267,43 @@ private fun HistoryRow(vm: AccountViewModel, p: Played, now: Boolean, playing: B
 }
 
 /**
- * The four things a listener does all the time, side by side under the play controls, all the same size
- * (Reed, 2026-12-12): Don't Recommend, Play Less Often, Favorite and Boost. Songs only.
+ * The things a listener does all the time, side by side under the play controls, all the same size (Reed,
+ * 2026-12-12): Don't Recommend, Play Less Often, Favorite and Boost. Songs only.
+ *
+ * All four for the radio. While a list plays ([listKind]: a playlist, an album, the favorites) only Favorite and
+ * Boost, since the other two shape stations (Reed, 2026-12-20); Don't Recommend joins them on a playlist or an album
+ * when the listener has it apply to playlists. The buttons keep the size they have in a row of four.
  */
 @Composable
-private fun SongActions(vm: AccountViewModel, np: NowPlaying, heart: HeartState, onBoost: () -> Unit) {
+private fun SongActions(vm: AccountViewModel, np: NowPlaying, heart: HeartState, listKind: String?, onBoost: () -> Unit) {
     val lists by vm.lists.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
+    val settings by vm.radioSettings.collectAsStateWithLifecycle()
     lists; pending // read so the buttons follow the lists and the taps still saving
     val dont = vm.isDontRecommended(np.id)
     val less = vm.isLessOften(np.id)
     val fav = vm.isFavorite(np.id)
+    val showDont = PlaylistQueue.offersDontRecommend(listKind, settings.skipDontRecommendInPlaylists)
+    val showLess = PlaylistQueue.offersPlayLessOften(listKind)
     // Labels never change and always show: two lines each, so every button is the same size.
-    Row(Modifier.fillMaxWidth()) {
-        ActionButton(if (dont) Icons.Filled.Block else Icons.Outlined.Block, "Don't\nRecommend", dont, Modifier.weight(1f)) {
-            vm.dontRecommend(np.id, np.title)
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val each = Modifier.width(maxWidth / 4)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            if (showDont) {
+                ActionButton(if (dont) Icons.Filled.Block else Icons.Outlined.Block, "Don't\nRecommend", dont, each) {
+                    vm.dontRecommend(np.id, np.title)
+                }
+            }
+            if (showLess) {
+                ActionButton(if (less) Icons.Filled.Snooze else Icons.Outlined.Snooze, "Play Less\nOften", less, each) {
+                    vm.playLessOften(np.id)
+                }
+            }
+            ActionButton(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite\n", fav, each) {
+                vm.toggleFavorite(np.id)
+            }
+            ActionButton(Icons.Outlined.Bolt, "Boost\n", false, each, onClick = onBoost)
         }
-        ActionButton(if (less) Icons.Filled.Snooze else Icons.Outlined.Snooze, "Play Less\nOften", less, Modifier.weight(1f)) {
-            vm.playLessOften(np.id)
-        }
-        ActionButton(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite\n", fav, Modifier.weight(1f)) {
-            vm.toggleFavorite(np.id)
-        }
-        ActionButton(Icons.Outlined.Bolt, "Boost\n", false, Modifier.weight(1f), onClick = onBoost)
     }
 }
 

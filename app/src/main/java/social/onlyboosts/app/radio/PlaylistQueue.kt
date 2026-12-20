@@ -23,6 +23,18 @@ object PlaylistQueue {
     /** What stands where a playlist's guid does while the favorites play. No feed's guid is this word. */
     const val FAVORITES_GUID = "favorites"
 
+    /**
+     * Whether the player shows Don't Recommend while a list of [kind] plays ([kind] is null for the radio). Don't
+     * Recommend and Play Less Often shape the stations, so the player has them for the radio only (Reed,
+     * 2026-12-20). The exception is his too: with Skip Don't Recommend In Playlists on, the button does take a song
+     * out of a playlist or an album, so it is there. That setting does not reach the favorites.
+     */
+    fun offersDontRecommend(kind: String?, skipInPlaylists: Boolean): Boolean =
+        kind == null || (skipInPlaylists && kind != FAVORITES)
+
+    /** Whether the player shows Play Less Often: for the radio only. It never changes what a list plays. */
+    fun offersPlayLessOften(kind: String?): Boolean = kind == null
+
     /** The kind a stored or passed name stands for. Anything unknown is a playlist, as it was before there were kinds. */
     fun kindOf(name: String?): String = when (name) {
         Pins.ALBUM -> Pins.ALBUM
