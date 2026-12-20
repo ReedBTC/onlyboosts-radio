@@ -203,7 +203,9 @@ class AlbumsViewModel(app: Application) : AndroidViewModel(app) {
         if ((_search.value as? AlbumSearchState.Ready)?.query != q) _search.value = AlbumSearchState.Loading
         val got = try { MusicSearch.albums(OkHttpGet, q) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
         if (MusicSearch.normalize(_query.value) != q) return
-        _search.value = got?.let { list -> AlbumSearchState.Ready(q, list.map { DiscoverAlbum(it.guid, it.title, it.artist, it.artUrl, it.feedUrl) }) } ?: AlbumSearchState.Failed
+        // The same search sent again keeps what Podcast Index already found for it.
+        val pi = (_search.value as? AlbumSearchState.Ready)?.takeIf { it.query == q }?.pi?.takeIf { it is PiSearch.Ready } ?: PiSearch.NotAsked
+        _search.value = got?.let { list -> AlbumSearchState.Ready(q, list.map { DiscoverAlbum(it.guid, it.title, it.artist, it.artUrl, it.feedUrl) }, pi) } ?: AlbumSearchState.Failed
     }
 
     /**
