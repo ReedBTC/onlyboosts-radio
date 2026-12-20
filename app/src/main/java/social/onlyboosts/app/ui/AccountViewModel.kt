@@ -396,6 +396,25 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         return (songId.replace('\n', '|') in snap.itemKeys) to (snap.singleAlbumSong[albumGuid] == songId)
     }
 
+    /**
+     * Whether a playlist is on the list as read: a feed entry under its guid (the site's playlist favorite,
+     * docs/favorites.md "A Playlist Favorite").
+     */
+    fun isPlaylistFavorite(guid: String): Boolean {
+        _pending.value["fav-feed:$guid"]?.let { return it }
+        return (favorites.value as? FavoritesState.Loaded)?.snapshot?.feedKeys?.contains(guid) == true
+    }
+
+    /**
+     * The heart on a playlist. The screen offers it only where Podcast Index holds the playlist (the site's gate);
+     * one already on the list can always be taken off.
+     */
+    fun togglePlaylistFavorite(guid: String) {
+        whyNot()?.let { _message.value = it; return }
+        if (guid.isBlank()) return
+        runChange(listOf(playlistChange(guid, add = !isPlaylistFavorite(guid))))
+    }
+
     /** Whether the heart can act now: logged in with a signer, writing on, and the list read and readable. */
     fun canFavorite(): Boolean {
         val acct = account.value ?: return false
@@ -449,6 +468,9 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         val songId = changes.firstNotNullOfOrNull { c -> c.itemId?.removePrefix("podcast:item:guid:")?.let { "${Merge.feedGuidOf(c.feedId)}\n$it" } }
             ?: (_favorites.value as? FavoritesState.Loaded)?.snapshot?.singleAlbumSong?.get(Merge.feedGuidOf(song.id ?: song.feedId))
         songId?.let { setPending("fav:$it", add) }
+        // A playlist's heart: one feed entry, no song behind it.
+        val feedGuid = changes.singleOrNull()?.takeIf { it.kind == "feed" && songId == null }?.let { Merge.feedGuidOf(it.id) }
+        feedGuid?.let { setPending("fav-feed:$it", add) }
         queued {
             val w = writer(acct)
             if (userChose && mode != null) w.saveMode(mode)
@@ -463,7 +485,17 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
                     _favorites.value = FavoritesState.Loaded(l.snapshot.copy(itemKeys = keys, singleAlbumSong = singles))
                 }
             }
+            if (r.status == FavoritesWriter.Status.PUBLISHED && feedGuid != null) {
+                // The heart stays as tapped while the list reloads behind it; a playlist taken off leaves the tab at once.
+                (_favorites.value as? FavoritesState.Loaded)?.let { l ->
+                    _favorites.value = FavoritesState.Loaded(l.snapshot.copy(
+                        feedKeys = if (add) l.snapshot.feedKeys + feedGuid else l.snapshot.feedKeys - feedGuid,
+                        playlists = if (add) l.snapshot.playlists else l.snapshot.playlists.filter { it.key != feedGuid },
+                    ))
+                }
+            }
             songId?.let { setPending("fav:$it", null) }
+            feedGuid?.let { setPending("fav-feed:$it", null) }
             when (r.status) {
                 FavoritesWriter.Status.PUBLISHED -> {
                     _message.value = if (add) "Added to your favorites." else "Removed from your favorites."
@@ -499,6 +531,17 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         const val NEEDS_LOGIN = "Log in to use this."
         const val NEEDS_WRITING = "Turn on Save Favorites To Nostr to use this."
         private const val WRITE_KEY = "save_to_nostr"
+
+        /**
+         * A playlist heart's change (the site's rule, docs/favorites.md "A Playlist Favorite"): an ordinary feed
+         * entry whose medium is `musicL`, spelled exactly so. The merge puts it in the list's existing musicL run;
+         * a folded "musicl" would open a second run beside Boost Me Bitch's. Removing it is an ordinary feed remove.
+         */
+        internal fun playlistChange(guid: String, add: Boolean) =
+            FavoritesWriter.Change(add = add, kind = "feed", id = Merge.feedIdOf(guid), medium = PLAYLIST_MEDIUM)
+
+        /** Never case-folded, never rewritten. */
+        const val PLAYLIST_MEDIUM = "musicL"
 
         /**
          * A song heart's changes (the site's changesFor, docs/favorites.md, The Heart). Add writes the song entry

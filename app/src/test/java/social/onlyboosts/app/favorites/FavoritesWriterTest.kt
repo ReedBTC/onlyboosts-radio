@@ -277,6 +277,92 @@ class FavoritesWriterTest {
     }
 
     // =================================================================================================================
+    // A playlist favorite: the site's vectors, ported (~/onlyboosts-web/scripts/test-favorites-sync.mjs, "[playlists]";
+    // docs/favorites.md, A Playlist Favorite). Boost Me Bitch writes a feed entry in a ["medium","musicL"] run. The
+    // merge and this writer must carry it untouched, public and private: the run kept, its medium's case kept (a
+    // lowered "musicl" would open a second run beside Boost Me Bitch's), every other entry byte for byte. The site's
+    // fourth vector is Put back, which the app does not offer.
+    // =================================================================================================================
+
+    private val PL1 = "podcast:guid:8a9e6834-f8cc-4b85-ac85-2cc718f6d04f"
+    private val PL2 = "podcast:guid:c4194418-e8f0-4737-bfd3-ea31e3e170b7"
+    private val ALB = "podcast:guid:cccccccc-0000-0000-0000-000000000003"
+    private fun bmbShaped() = listOf(
+        listOf("alt", "PC 2.0 Favorites"),
+        listOf("medium", "podcast"), listOf("i", FEED), listOf("i", FEED, ITEM),
+        listOf("medium", "musicL"), listOf("i", PL1),
+        listOf("medium", "music"), listOf("i", ALB),
+    )
+    /** The medium run a feed entry (a two-element i tag) sits in; null when the list does not hold it. */
+    private fun runOf(tags: List<List<String>>, id: String): String? {
+        var medium: String? = null
+        for (t in tags) {
+            if (t[0] == "medium") medium = t[1]
+            else if (t[0] == "i" && t[1] == id && t.size == 2) return medium ?: "(no medium)"
+        }
+        return null
+    }
+    private fun mediums(tags: List<List<String>>) = tags.filter { it[0] == "medium" }.map { it[1] }
+
+    @Test fun `playlists - a public musicL entry survives a merge - one musicL run, its case kept, every other entry unchanged`() = go {
+        val w = twoRelays()
+        hold(w, list(bmbShaped(), "", 1000))
+        val r = writer(w, MemStore()).sync(listOf(addFeed(FEED2)))
+        assertEquals(r.toString().take(200), Status.PUBLISHED, r.status)
+        val tags = r.event!!.tags
+        assertEquals("the playlist stays in its musicL run", "musicL", runOf(tags, PL1))
+        assertEquals("one run each, no \"musicl\"", listOf("music", "musicL"), mediums(tags).filter { it.startsWith("music", ignoreCase = true) }.sorted())
+        for (t in bmbShaped().filter { it[0] == "i" }) assertTrue("${t.joinToString(" ")} unchanged", tags.any { it == t })
+        assertEquals("music", runOf(tags, ALB))
+    }
+
+    @Test fun `playlists - the heart adds a playlist INTO the existing musicL run, and removes it cleanly`() = go {
+        val w = twoRelays()
+        hold(w, list(bmbShaped(), "", 1000))
+        val store = MemStore()
+        val add = writer(w, store).sync(listOf(Change(add = true, kind = "feed", id = PL2, medium = "musicL")))
+        assertEquals(add.toString().take(200), Status.PUBLISHED, add.status)
+        assertEquals("musicL", runOf(add.event!!.tags, PL2))
+        assertEquals("one musicL run, not a second", 1, mediums(add.event!!.tags).count { it == "musicL" })
+        clock += 10
+        val rm = writer(w, store).sync(listOf(Change(add = false, kind = "feed", id = PL2, medium = "musicL")))
+        assertEquals(rm.toString().take(200), Status.PUBLISHED, rm.status)
+        assertEquals(null, runOf(rm.event!!.tags, PL2))
+        assertEquals("the other playlist stays", "musicL", runOf(rm.event!!.tags, PL1))
+    }
+
+    @Test fun `playlists - the heart's own change, as the app builds it, lands in the musicL run with the medium spelled as given`() = go {
+        val w = twoRelays()
+        hold(w, list(bmbShaped(), "", 1000))
+        val guid = PL2.removePrefix("podcast:guid:")
+        val change = social.onlyboosts.app.ui.AccountViewModel.playlistChange(guid, add = true)
+        assertEquals(Change(add = true, kind = "feed", id = PL2, medium = "musicL"), change)
+        val r = writer(w, MemStore()).sync(listOf(change))
+        assertEquals(Status.PUBLISHED, r.status)
+        assertEquals("musicL", runOf(r.event!!.tags, PL2))
+        assertTrue(mediums(r.event!!.tags).none { it == "musicl" })
+        // On a list with no playlist yet, the heart opens the run itself, spelled musicL.
+        val fresh = twoRelays()
+        hold(fresh, list(listOf(listOf("alt", ALT), listOf("visibility", "public"), listOf("medium", "music"), listOf("i", ALB), listOf("k", "podcast:guid"))))
+        val first = writer(fresh, MemStore()).sync(listOf(change))
+        assertEquals(Status.PUBLISHED, first.status)
+        assertEquals("musicL", runOf(first.event!!.tags, PL2))
+        assertEquals("music", runOf(first.event!!.tags, ALB))
+    }
+
+    @Test fun `playlists - a PRIVATE musicL entry survives a merge, inside the encrypted half, case kept`() = go {
+        val w = twoRelays()
+        val inside = Merge.encodePlaintext(bmbShaped().filter { it[0] != "alt" })
+        hold(w, list(listOf(listOf("alt", "PC 2.0 Favorites"), listOf("visibility", "private")), encrypt(inside), 1000))
+        val r = writer(w, MemStore()).sync(listOf(addFeed(FEED2)))
+        assertEquals(r.toString().take(200), Status.PUBLISHED, r.status)
+        assertEquals("nothing disclosed into the public half", emptyList<List<String>>(), iTags(r.event!!))
+        val after = Merge.decodePlaintext(decrypt(r.event!!.content))!!.map { t -> t.map { it ?: "" } }
+        assertEquals("musicL", runOf(after, PL1))
+        assertTrue("musicl" !in mediums(after))
+    }
+
+    // =================================================================================================================
     // The read gate
     // =================================================================================================================
 

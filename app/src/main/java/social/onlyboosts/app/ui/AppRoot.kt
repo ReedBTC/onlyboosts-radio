@@ -234,7 +234,9 @@ fun AppRoot(
                             listed = (directory as? DirectoryState.Ready)?.playlists?.firstOrNull { it.guid == pin.guid },
                             directoryKnown = directory is DirectoryState.Ready,
                             fallback = FavoritesRepository.Row(pin.guid, pin.title, pin.subtitle, pin.artUrl),
-                            ui = ui, pinned = true, onPin = playlistsVm::setPinned,
+                            ui = ui,
+                            heart = playlistHeart(accountVm, pin.guid, inPi = (directory as? DirectoryState.Ready)?.playlists?.firstOrNull { it.guid == pin.guid }?.inPi == true),
+                            pinned = true, onPin = playlistsVm::setPinned,
                             onBack = { homePin = null }, onPlay = vm::playPlaylist, onToggle = vm::togglePlay,
                         )
                     } else {

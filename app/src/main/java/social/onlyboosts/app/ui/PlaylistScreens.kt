@@ -25,12 +25,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -244,7 +246,9 @@ internal fun PlaylistsTab(
                 listed = (directory as? DirectoryState.Ready)?.playlists?.firstOrNull { it.guid == guid },
                 directoryKnown = directory is DirectoryState.Ready,
                 fallback = mine.firstOrNull { it.key == guid },
-                ui = ui, pinned = guid in pinned, onPin = vm::setPinned, onBack = back, onPlay = onPlay, onToggle = onToggle,
+                ui = ui,
+                heart = playlistHeart(accountVm, guid, inPi = (directory as? DirectoryState.Ready)?.playlists?.firstOrNull { it.guid == guid }?.inPi == true),
+                pinned = guid in pinned, onPin = vm::setPinned, onBack = back, onPlay = onPlay, onToggle = onToggle,
             )
             top == PlaylistRoutes.BROWSE -> PlaylistDirectory(
                 "Browse Playlists", directory, note = null, pinned = pinned, onPin = vm::setPinned, onBack = back, onRetry = vm::retryDirectory, onOpen = open,
@@ -398,6 +402,37 @@ internal fun sizeAndMaker(p: Playlist): String = listOfNotNull(songCount(p.songs
 
 internal fun songCount(n: Int): String = if (n == 1) "1 song" else "%,d songs".format(n)
 
+/** A playlist's heart: whether it is on the member's favorites, and the press that changes it. */
+internal class HeartChoice(val on: Boolean, val enabled: Boolean, val toggle: () -> Unit)
+
+/**
+ * The heart for a playlist, or null where there is none to show (the site's rule, docs/favorites.md "A Playlist
+ * Favorite"). It is offered only where Podcast Index holds the playlist ([inPi]), because another app can resolve only
+ * a feed Podcast Index knows; one already on the member's list can always be taken off. Like every heart in the app,
+ * it shows only to a member who is logged in with Save Favorites To Nostr on.
+ */
+@Composable
+internal fun playlistHeart(vm: AccountViewModel, guid: String, inPi: Boolean): HeartChoice? {
+    val account by vm.account.collectAsStateWithLifecycle()
+    val favorites by vm.favorites.collectAsStateWithLifecycle()
+    val writing by vm.writing.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val pending by vm.pending.collectAsStateWithLifecycle()
+    favorites; pending // read so the heart follows the list and a press still saving
+    if (!writing || account == null) return null
+    val on = vm.isPlaylistFavorite(guid)
+    if (!inPi && !on) return null
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val message by vm.message.collectAsStateWithLifecycle()
+    var pressed by remember { mutableStateOf(false) }
+    // What the save said ("Added to your favorites.", or why it could not), for a press made on this screen.
+    LaunchedEffect(message) {
+        val said = message
+        if (pressed && said != null) android.widget.Toast.makeText(context, said, android.widget.Toast.LENGTH_LONG).show()
+    }
+    return HeartChoice(on, enabled = !busy) { pressed = true; vm.togglePlaylistFavorite(guid) }
+}
+
 /** Whether a row's playlist is pinned to Home, and how to change that. */
 internal class PinChoice(val pinned: Boolean, val set: (Boolean) -> Unit)
 
@@ -462,6 +497,8 @@ internal fun PlaylistScreen(
     /** Its name and picture from elsewhere (the member's favorites, a pin), for one the directory does not give. */
     fallback: FavoritesRepository.Row?,
     ui: PlayerUi,
+    /** The playlist's heart, where it has one ([playlistHeart]). */
+    heart: HeartChoice?,
     pinned: Boolean,
     onPin: (Pin, Boolean) -> Unit,
     onBack: () -> Unit,
@@ -488,6 +525,15 @@ internal fun PlaylistScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 Spacer(Modifier.weight(1f))
+                if (heart != null) {
+                    IconButton(onClick = heart.toggle, enabled = heart.enabled) {
+                        Icon(
+                            if (heart.on) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = if (heart.on) "Remove from favorites" else "Favorite",
+                            tint = if (heart.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 // Any playlist OnlyBoosts lists can be pinned to Home. One already pinned can always be unpinned.
                 val choice = when {
                     listed != null -> PinChoice(pinned) { on -> onPin(Pins.of(listed), on) }
