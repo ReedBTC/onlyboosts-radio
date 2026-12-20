@@ -582,9 +582,10 @@ just counting sats"), built from what the listener and others favorite and boost
 - The bar reads **Home, Stations, Playlists, Albums, Settings**. Favorites is no longer on it.
 - **Favorites opens from Home**: the Favorites row (a tap on it) and Your Favorites in Home's ⋮ menu. The screen is
   unchanged: favorite songs and favorite albums, Shuffle, and each album opening to its songs, so Shuffle Favorites
-  still plays the favorite albums' songs.
+  still plays the favorite albums' songs. (My recommendation, not a separate ruling.)
 - **Stations** shows the radio, the one station there is, with its settings, and a line that more stations come
-  later. The station creator is still its own later project.
+  later. The station creator is still its own later project. (My recommendation; Reed approved the plan as a whole
+  and has not ruled on this point by itself.)
 
 ### The Albums Tab
 
@@ -602,7 +603,9 @@ just counting sats"), built from what the listener and others favorite and boost
   panel on the player; Favorite and Boost on the player (and Don't Recommend with the playlists setting on).
 - The songs are read from the album's own feed on the phone and kept for a day, as favorite albums are today; this
   costs OnlyBoosts nothing. An album that is not a favorite is played and resumed from that copy.
-- **Any album can be pinned**, favorited or not, as any playlist can.
+- **Any album can be pinned**, favorited or not, as any playlist can. (My recommendation, not a separate ruling.)
+  Discover's rows carry a heart but no pin, since an album's songs are read only when it is opened; it is pinned
+  from its own screen.
 
 ### Home
 
@@ -658,6 +661,10 @@ Each phase goes on the Pixel 6a before the testers.
   without showing a single.
 - Found while building: a song from an album no longer says "One of your favorites" under it; the player names the
   album already.
+- **Owed before the testers:** the site's exclusion list is applied to Discover's lists but not yet to an album's
+  screen, pins or play; an album with no feed address asks OnlyBoosts for it before looking in the phone's own
+  copies (a read OB-web has not cleared); two messages still name the Favorites tab; Discover's search text stays
+  when Discover is opened again.
 - **A gap:** an artist marked Don't Recommend is left out of Albums For You (the site does it), but not out of the
   chart part of Discover, because the chart's rows do not say who the artist is by their identifier. An album marked
   Don't Recommend is left out of both.
