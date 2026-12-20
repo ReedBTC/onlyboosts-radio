@@ -1,0 +1,92 @@
+package social.onlyboosts.app.radio
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+import social.onlyboosts.app.data.PlaylistTrack
+import kotlin.random.Random
+
+class PlaylistQueueTest {
+
+    private fun track(position: Int, item: String? = "item$position", album: String? = "album$position", url: String? = "https://example.invalid/$position.mp3",
+        medium: String? = "music", durationS: Int? = 200) =
+        PlaylistTrack(position = position, itemGuid = item, albumGuid = album, title = "Song $position", audioUrl = url, medium = medium, durationS = durationS)
+
+    @Test fun `an entry with no audio address is not played, and nothing else is tried`() {
+        assertNull(PlaylistQueue.songOf(track(1, url = null)))
+        assertNull(PlaylistQueue.songOf(track(1, item = null)))
+        assertNull(PlaylistQueue.songOf(track(1, album = null)))
+    }
+
+    @Test fun `music plays, an entry the index does not hold plays, a podcast episode does not`() {
+        assertNotNull(PlaylistQueue.songOf(track(1, medium = "music")))
+        assertNotNull(PlaylistQueue.songOf(track(1, medium = null)))
+        assertNull(PlaylistQueue.songOf(track(1, medium = "podcast")))
+        assertNull(PlaylistQueue.songOf(track(1, medium = "video")))
+    }
+
+    @Test fun `over twenty minutes or a live stream is not a song, and an unknown length plays`() {
+        assertNotNull(PlaylistQueue.songOf(track(1, durationS = 20 * 60)))
+        assertNull(PlaylistQueue.songOf(track(1, durationS = 20 * 60 + 1)))
+        assertNotNull(PlaylistQueue.songOf(track(1, durationS = null)))
+        assertNull(PlaylistQueue.songOf(track(1, url = "https://example.invalid/live.m3u8")))
+    }
+
+    @Test fun `the song carries what a boost and the heart need`() {
+        val t = PlaylistTrack(position = 4, itemGuid = "i", albumGuid = "a", title = "T", artist = "Ar", album = "Al", artUrl = "https://example.invalid/x.jpg",
+            audioUrl = "https://example.invalid/x.mp3", feedUrl = "https://example.invalid/feed.xml", sats = 21, boosts = 2, boosters = 1)
+        val s = PlaylistQueue.songOf(t)!!
+        assertEquals("a\ni", s.id)
+        assertEquals("https://example.invalid/feed.xml", s.feedUrl)
+        assertEquals(21L, s.sats)
+        assertEquals("Ar", s.artist)
+    }
+
+    @Test fun `in order keeps the curator's order, positions that skip, and a song listed twice`() {
+        val tracks = listOf(track(2), track(5), track(9, item = "item2", album = "album2"), track(12, url = null), track(40))
+        val order = PlaylistQueue.order(tracks, shuffle = false)
+        assertEquals(listOf(2, 5, 9, 40), order.map { it.position })
+        assertEquals(order[0].song.id, order[2].song.id)
+    }
+
+    @Test fun `a skipped entry is left out of either order`() {
+        val tracks = (1..10).map { track(it) }
+        val skip = { e: PlaylistQueue.Entry -> e.position % 2 == 0 }
+        assertEquals(listOf(1, 3, 5, 7, 9), PlaylistQueue.order(tracks, shuffle = false, skip = skip).map { it.position })
+        assertEquals(setOf(1, 3, 5, 7, 9), PlaylistQueue.order(tracks, shuffle = true, skip = skip, random = Random(7)).map { it.position }.toSet())
+    }
+
+    @Test fun `shuffle plays each song once, in another order`() {
+        val tracks = (1..50).map { track(it) } + track(51, item = "item1", album = "album1")
+        val order = PlaylistQueue.order(tracks, shuffle = true, random = Random(1))
+        assertEquals(50, order.size)
+        assertEquals((1..50).map { "album$it\nitem$it" }.toSet(), order.map { it.song.id }.toSet())
+        assert(order.map { it.position } != (1..50).toList())
+    }
+
+    @Test fun `a resumed shuffle leads with the song that was playing, once`() {
+        val tracks = (1..20).map { track(it) }
+        val order = PlaylistQueue.order(tracks, shuffle = true, first = 13, random = Random(3))
+        assertEquals(13, order[0].position)
+        assertEquals(20, order.size)
+        assertEquals(1, order.count { it.position == 13 })
+        // A position that cannot play leads nothing.
+        assertEquals(19, PlaylistQueue.order(tracks.map { if (it.position == 13) it.copy(audioUrl = null) else it }, shuffle = true, first = 13).size)
+    }
+
+    @Test fun `a tap starts at that entry, or the next one that can play`() {
+        val order = PlaylistQueue.order(listOf(track(2), track(5), track(9, url = null), track(40)), shuffle = false)
+        assertEquals(0, PlaylistQueue.startIndex(order, null))
+        assertEquals(1, PlaylistQueue.startIndex(order, 5))
+        assertEquals(2, PlaylistQueue.startIndex(order, 9))
+        assertEquals(0, PlaylistQueue.startIndex(order, 99))
+    }
+
+    @Test fun `the player gets a few songs behind the start and a batch ahead`() {
+        assertEquals(PlaylistQueue.Window(0, 100), PlaylistQueue.window(size = 2000, start = 0, behind = 20, ahead = 100))
+        assertEquals(PlaylistQueue.Window(480, 600), PlaylistQueue.window(size = 2000, start = 500, behind = 20, ahead = 100))
+        assertEquals(PlaylistQueue.Window(0, 12), PlaylistQueue.window(size = 12, start = 5, behind = 20, ahead = 100))
+        assertEquals(PlaylistQueue.Window(1975, 2000), PlaylistQueue.window(size = 2000, start = 1995, behind = 20, ahead = 100))
+    }
+}

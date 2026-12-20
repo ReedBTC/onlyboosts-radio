@@ -47,6 +47,12 @@ class FavoritesRepository(private val context: Context) {
         val otherCount: Int,
         /** Favorited playlists (musicL feeds): kept on the list, never expanded into the radio (Reed, 2026-12-19). */
         val playlistCount: Int = 0,
+        /**
+         * The favorited playlists, for the Playlists tab (Reed, 2026-12-20): each feed guid with the name and picture
+         * the site resolved for it. Their songs are never read here; a playlist's songs come from OnlyBoosts' playlist
+         * API when it is opened.
+         */
+        val playlists: List<Row> = emptyList(),
         /** The private part this phone has not opened yet (the member can open it with the signer). */
         val lockedCiphertext: String?,
         /** Everything playable: favorite songs plus every song of each favorite album. */
@@ -184,6 +190,10 @@ class FavoritesRepository(private val context: Context) {
             },
             otherCount = kinds.other,
             playlistCount = kinds.playlists,
+            playlists = kinds.playlistFeeds.map {
+                val row = names.feeds[it.feedGuid]
+                Row(it.feedGuid, row?.title?.takeIf { t -> t.isNotBlank() } ?: "Unknown playlist", row?.author?.takeIf { a -> a.isNotBlank() }, row?.artwork ?: row?.image)
+            },
             itemKeys = list.items.mapTo(HashSet()) { "${it.feedGuid}|${it.itemGuid}" },
             feedKeys = list.feeds.mapTo(HashSet()) { it.feedGuid },
             // A single seeds For You as its song, which seeds its album too (the site's request rule).
@@ -288,6 +298,8 @@ class FavoritesRepository(private val context: Context) {
             val musicItems: List<FavoritesList.Entry.Item>,
             val playlists: Int,
             val other: Int,
+            /** The feeds behind [playlists], in the list's order. */
+            val playlistFeeds: List<FavoritesList.Entry.Feed> = emptyList(),
         )
 
         internal fun sortKinds(
@@ -299,9 +311,10 @@ class FavoritesRepository(private val context: Context) {
             val itemKinds = list.items.map { it to (itemMedium(it.feedGuid, it.itemGuid) ?: it.mediumHint) }
             val musicFeeds = feedKinds.filter { it.second == "music" }.map { it.first }
             val musicItems = itemKinds.filter { it.second == "music" }.map { it.first }
-            val playlists = feedKinds.count { it.second == "musicL" }
+            val playlistFeeds = feedKinds.filter { it.second == "musicL" }.map { it.first }
+            val playlists = playlistFeeds.size
             val other = list.size - musicFeeds.size - musicItems.size - list.publishers.size - playlists
-            return Kinds(musicFeeds, musicItems, playlists, other.coerceAtLeast(0))
+            return Kinds(musicFeeds, musicItems, playlists, other.coerceAtLeast(0), playlistFeeds)
         }
 
         /** Debug builds can point it at a preview of the site (-PobApiOrigin); release builds never do. */

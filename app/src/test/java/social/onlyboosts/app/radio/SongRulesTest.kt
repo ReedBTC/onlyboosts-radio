@@ -79,7 +79,11 @@ class PoolShapeTest {
         assertEquals("No. 5 on the OnlyBoosts song chart, past 365 days", PickReason.line(null, 5, null))
         assertEquals(null, PickReason.line(PickReason.CHART, null, "1y"))
         assertEquals(PickReason.FOR_YOU, PickReason.of("for_you"))
-        assertEquals(null, PickReason.of("playlist"))
+        assertEquals(null, PickReason.of("station"))
+        // A song playing from a playlist says which one; the name is feed text, shown as it is.
+        assertEquals(PickReason.PLAYLIST, PickReason.of("playlist"))
+        assertEquals("From the playlist “Mike's Mix Tape”", PickReason.line(PickReason.PLAYLIST, 3, "1y", playlistTitle = "Mike's Mix Tape"))
+        assertEquals("From a playlist", PickReason.line(PickReason.PLAYLIST, null, null, playlistTitle = " "))
     }
 
     @Test fun favoritesPlayOnceTwiceOrThreeTimesAPassAsSet() {

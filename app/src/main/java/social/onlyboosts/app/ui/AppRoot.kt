@@ -157,11 +157,14 @@ fun AppRoot(
     vm: PlayerViewModel = viewModel(), accountVm: AccountViewModel = viewModel(), boostVm: BoostViewModel = viewModel(),
     infoVm: SongInfoViewModel = viewModel(),
     searchVm: SearchViewModel = viewModel(),
+    playlistsVm: PlaylistsViewModel = viewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    // Where the listener is inside the Playlists tab, newest last; empty is its front page.
+    var playlistStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
 
     FavoriteCards(accountVm)
     LaunchedEffect(accountVm, vm) { accountVm.onListsChanged = { skip -> vm.listsChanged(skip) } }
@@ -201,8 +204,8 @@ fun AppRoot(
                         LaunchedEffect(acct) { vm.loadSavedFavorites() }
                         HomeScreen(
                             ui, settings, favoritesCount = favCount, loggedIn = acct != null,
-                            // While Shuffle Favorites plays, the card switches to the radio.
-                            onPlay = { if (ui.nowPlaying == null || ui.shufflingFavorites) vm.playRadio(); nowPlayingOpen = true },
+                            // While Shuffle Favorites or a playlist plays, the card switches to the radio.
+                            onPlay = { if (!ui.radioOn) vm.playRadio(); nowPlayingOpen = true },
                             onStart = vm::setRadioStart,
                             onTimes = vm::setFavoriteTimes,
                             onSearch = { searchOpen = true },
@@ -217,7 +220,11 @@ fun AppRoot(
                         onPlaySongs = vm::playSongs,
                         onGoToAccount = { tab = Tab.Account },
                     )
-                    Tab.Playlists -> Placeholder(Icons.AutoMirrored.Outlined.PlaylistPlay, "Playlists", "Coming soon.")
+                    Tab.Playlists -> PlaylistsTab(
+                        playlistsVm, accountVm, ui,
+                        stack = playlistStack, onNavigate = { playlistStack = it },
+                        onPlay = vm::playPlaylist, onToggle = vm::togglePlay,
+                    )
                     Tab.Account -> {
                         val w by boostVm.wallet.collectAsStateWithLifecycle()
                         val balance by boostVm.walletBalance.collectAsStateWithLifecycle()
@@ -268,10 +275,16 @@ fun AppRoot(
       }
       TabBar(
           tab, playerOpen = nowPlayingOpen && ui.nowPlaying != null,
-          onSelect = { t -> if (t == Tab.Home && tab == Tab.Home) searchOpen = false; tab = t; nowPlayingOpen = false },
+          onSelect = { t ->
+              if (t == Tab.Home && tab == Tab.Home) searchOpen = false
+              // The tab's own button, pressed while on it, goes back to its front page.
+              if (t == Tab.Playlists && tab == Tab.Playlists) playlistStack = emptyList()
+              tab = t; nowPlayingOpen = false
+          },
       )
     }
     BackHandler(enabled = searchOpen && tab == Tab.Home && !nowPlayingOpen) { searchOpen = false }
+    BackHandler(enabled = playlistStack.isNotEmpty() && tab == Tab.Playlists && !nowPlayingOpen) { playlistStack = playlistStack.dropLast(1) }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
     LaunchedEffect(nowPlayingOpen) { if (!nowPlayingOpen) infoVm.close() }
 
@@ -361,7 +374,8 @@ private fun RadioSettingsSheet(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Text("Radio Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
-                if (ui.shufflingFavorites) "Shuffle Favorites is playing; these apply the next time the radio plays."
+                if (ui.playlist != null) "A playlist is playing; these apply the next time the radio plays."
+                else if (ui.shufflingFavorites) "Shuffle Favorites is playing; these apply the next time the radio plays."
                 else "A change is heard from the next song.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -437,7 +451,7 @@ internal fun radioLine(settings: RadioSettings.Settings, favoritesCount: Int): S
  */
 @Composable
 private fun RadioCard(ui: PlayerUi, line: String, onPlay: () -> Unit) {
-    val radioOn = ui.nowPlaying != null && !ui.shufflingFavorites
+    val radioOn = ui.radioOn
     Box(
         Modifier.fillMaxWidth().heightIn(min = 148.dp).clip(RoundedCornerShape(24.dp))
             .background(Brush.linearGradient(listOf(Brand, BrandDd)))
@@ -523,21 +537,6 @@ internal fun PlayingBars(playing: Boolean, color: Color, modifier: Modifier) {
             val bh = size.height * h
             drawRoundRect(color, topLeft = Offset(i * (w + gap), size.height - bh), size = Size(w, bh), cornerRadius = CornerRadius(w / 3))
         }
-    }
-}
-
-@Composable
-private fun Placeholder(icon: ImageVector, title: String, body: String) {
-    Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.secondary)
-        Spacer(Modifier.height(16.dp))
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text(body, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -722,10 +721,11 @@ private fun NowPlayingScreen(
             figuresLine(np)?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
             }
-            // Why this song: a favorite, For You, or its place on the chart (Reed, 2026-12-14).
-            PickReason.line(np.reason, np.rank, np.rankRange, np.because)?.let { line ->
+            // Why this song: a favorite, For You, its place on the chart (Reed, 2026-12-14), or the playlist it is in.
+            PickReason.line(np.reason, np.rank, np.rankRange, np.because, np.playlistTitle)?.let { line ->
                 Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     val icon = when (np.reason) {
+                        PickReason.PLAYLIST -> Icons.AutoMirrored.Outlined.PlaylistPlay
                         PickReason.FAVORITE -> Icons.Filled.Favorite
                         PickReason.FOR_YOU -> Icons.Outlined.AutoAwesome
                         else -> Icons.Outlined.Leaderboard

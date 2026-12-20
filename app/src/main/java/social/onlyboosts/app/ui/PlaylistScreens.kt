@@ -1,0 +1,548 @@
+package social.onlyboosts.app.ui
+
+import android.app.Application
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import social.onlyboosts.app.data.Playlist
+import social.onlyboosts.app.data.PlaylistRepository
+import social.onlyboosts.app.data.PlaylistTrack
+import social.onlyboosts.app.favorites.FavoritesRepository
+import social.onlyboosts.app.radio.PlaylistQueue
+
+/** The list of playlists, as the screens see it. */
+sealed interface DirectoryState {
+    data object Loading : DirectoryState
+    data class Ready(val playlists: List<Playlist>) : DirectoryState
+    data object Failed : DirectoryState
+}
+
+/** One playlist's songs, as its screen sees them. */
+sealed interface PlaylistSongsState {
+    data object Loading : PlaylistSongsState
+    /** [complete] is false while later pages have not been read; [moreFailed] when reading them did not work. */
+    data class Ready(
+        val tracks: List<PlaylistTrack>,
+        val complete: Boolean,
+        val loadingMore: Boolean = false,
+        val moreFailed: Boolean = false,
+    ) : PlaylistSongsState
+    /** OnlyBoosts does not list it: not playable here. */
+    data object Gone : PlaylistSongsState
+    data object Failed : PlaylistSongsState
+}
+
+/**
+ * The screens' side of playlists (PLAN.md, Playlists). Everything comes through [PlaylistRepository], which keeps
+ * copies on the phone and asks OnlyBoosts only when a copy is old or the playlist changed; nothing here runs on a timer.
+ */
+class PlaylistsViewModel(app: Application) : AndroidViewModel(app) {
+    private val repo = PlaylistRepository(app)
+
+    private val _directory = MutableStateFlow<DirectoryState>(DirectoryState.Loading)
+    val directory: StateFlow<DirectoryState> = _directory
+    private var loadingDirectory: Job? = null
+
+    private val _songs = MutableStateFlow<Map<String, PlaylistSongsState>>(emptyMap())
+    val songs: StateFlow<Map<String, PlaylistSongsState>> = _songs
+
+    /**
+     * Called when a screen that lists playlists comes up. The phone's copy shows at once; OnlyBoosts is asked only
+     * when that copy is more than six hours old.
+     */
+    fun loadDirectory() {
+        if (loadingDirectory?.isActive == true) return
+        loadingDirectory = viewModelScope.launch {
+            if (_directory.value !is DirectoryState.Ready) {
+                withContext(Dispatchers.IO) { repo.cachedDirectory() }?.let { _directory.value = DirectoryState.Ready(it.playlists) }
+            }
+            val d = try { repo.directory() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            if (d != null) _directory.value = DirectoryState.Ready(d.playlists)
+            else if (_directory.value !is DirectoryState.Ready) _directory.value = DirectoryState.Failed
+        }
+    }
+
+    fun retryDirectory() {
+        if (_directory.value is DirectoryState.Failed) _directory.value = DirectoryState.Loading
+        loadDirectory()
+    }
+
+    /** A playlist's screen came up: its first page, from the phone when the phone's copy still stands. */
+    fun open(guid: String) {
+        if (_songs.value[guid] == null || _songs.value[guid] is PlaylistSongsState.Failed) set(guid, PlaylistSongsState.Loading)
+        viewModelScope.launch {
+            val got = try { repo.songs(guid, all = false) } catch (e: CancellationException) { throw e } catch (e: Exception) { PlaylistRepository.Songs.Failed }
+            when (got) {
+                is PlaylistRepository.Songs.Ok -> set(guid, PlaylistSongsState.Ready(got.tracks, got.complete))
+                PlaylistRepository.Songs.Gone -> set(guid, PlaylistSongsState.Gone)
+                // A list already on screen stays there.
+                PlaylistRepository.Songs.Failed -> if (_songs.value[guid] !is PlaylistSongsState.Ready) set(guid, PlaylistSongsState.Failed)
+            }
+        }
+    }
+
+    /** The listener scrolled to the end of the pages read so far: read the rest. */
+    fun loadRest(guid: String) {
+        val now = _songs.value[guid] as? PlaylistSongsState.Ready ?: return
+        if (now.complete || now.loadingMore) return
+        set(guid, now.copy(loadingMore = true, moreFailed = false))
+        viewModelScope.launch {
+            val got = try { repo.songs(guid, all = true) } catch (e: CancellationException) { throw e } catch (e: Exception) { PlaylistRepository.Songs.Failed }
+            val ok = got as? PlaylistRepository.Songs.Ok
+            if (ok != null && ok.complete) set(guid, PlaylistSongsState.Ready(ok.tracks, true))
+            else if (got == PlaylistRepository.Songs.Gone) set(guid, PlaylistSongsState.Gone)
+            else (_songs.value[guid] as? PlaylistSongsState.Ready)?.let { set(guid, it.copy(loadingMore = false, moreFailed = true)) }
+        }
+    }
+
+    /** The player read the whole playlist to play it: show what the phone now holds, with no request. */
+    fun showPhoneCopy(guid: String) {
+        viewModelScope.launch {
+            val got = withContext(Dispatchers.IO) { repo.cachedSongs(guid) } ?: return@launch
+            val shown = _songs.value[guid] as? PlaylistSongsState.Ready
+            if (shown == null || !shown.complete) set(guid, PlaylistSongsState.Ready(got.tracks, got.complete))
+        }
+    }
+
+    private fun set(guid: String, state: PlaylistSongsState) = _songs.update { it + (guid to state) }
+}
+
+/** What the tab shows: its own front page, the whole list to browse, or one playlist. */
+internal object PlaylistRoutes {
+    const val BROWSE = "browse"
+    private const val PLAYLIST = "p:"
+    fun playlist(guid: String) = PLAYLIST + guid
+    fun guidOf(route: String): String? = route.takeIf { it.startsWith(PLAYLIST) }?.removePrefix(PLAYLIST)
+}
+
+/**
+ * The Playlists tab (Reed, 2026-12-20): Browse Playlists at the top, then the playlists the member has favorited.
+ * With none favorited, or logged out, the tab is the browse list itself. [stack] is where the listener is inside the
+ * tab, newest last; empty is the front page.
+ */
+@Composable
+internal fun PlaylistsTab(
+    vm: PlaylistsViewModel,
+    accountVm: AccountViewModel,
+    ui: PlayerUi,
+    stack: List<String>,
+    onNavigate: (List<String>) -> Unit,
+    /** Play a playlist: guid, its name, shuffled or not, and the position of a tapped song. */
+    onPlay: (String, String, Boolean, Int?) -> Unit,
+    onToggle: () -> Unit,
+) {
+    val directory by vm.directory.collectAsStateWithLifecycle()
+    val favorites by accountVm.favorites.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.loadDirectory() }
+    val mine = (favorites as? FavoritesState.Loaded)?.snapshot?.playlists.orEmpty()
+    val open: (String) -> Unit = { guid -> onNavigate(stack + PlaylistRoutes.playlist(guid)) }
+    val back: () -> Unit = { onNavigate(stack.dropLast(1)) }
+    val top = stack.lastOrNull()
+    val guid = top?.let(PlaylistRoutes::guidOf)
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        when {
+            guid != null -> PlaylistScreen(
+                vm, guid,
+                listed = (directory as? DirectoryState.Ready)?.playlists?.firstOrNull { it.guid == guid },
+                directoryKnown = directory is DirectoryState.Ready,
+                favorite = mine.firstOrNull { it.key == guid },
+                ui = ui, onBack = back, onPlay = onPlay, onToggle = onToggle,
+            )
+            top == PlaylistRoutes.BROWSE -> PlaylistDirectory(
+                "Browse Playlists", directory, note = null, onBack = back, onRetry = vm::retryDirectory, onOpen = open,
+            )
+            // Nothing favorited (or logged out): the tab is the list to browse.
+            mine.isEmpty() && favorites !is FavoritesState.Loading -> PlaylistDirectory(
+                "Playlists", directory,
+                note = if (favorites is FavoritesState.LoggedOut) "Every playlist on OnlyBoosts. Log in on the Account tab and the playlists you favorite will be kept here."
+                else "Every playlist on OnlyBoosts. The playlists you favorite will be kept here.",
+                onBack = null, onRetry = vm::retryDirectory, onOpen = open,
+            )
+            else -> YourPlaylists(
+                mine, loading = favorites is FavoritesState.Loading, directory = directory,
+                onBrowse = { onNavigate(stack + PlaylistRoutes.BROWSE) }, onOpen = open,
+            )
+        }
+    }
+}
+
+/** The tab's front page for a member with favorited playlists: Browse Playlists, then theirs. */
+@Composable
+private fun YourPlaylists(
+    mine: List<FavoritesRepository.Row>,
+    loading: Boolean,
+    directory: DirectoryState,
+    onBrowse: () -> Unit,
+    onOpen: (String) -> Unit,
+) {
+    val listed = (directory as? DirectoryState.Ready)?.playlists?.associateBy { it.guid }
+    LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item(key = "title") {
+            Text("Playlists", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onBrowse).padding(vertical = 10.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Explore, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Browse Playlists", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        listed?.let { "All ${it.size} playlists on OnlyBoosts" } ?: "Every playlist on OnlyBoosts",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(16.dp))
+            Text("Your Playlists", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            if (loading) {
+                Text("Reading your favorites from the relays", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        items(mine, key = { "mine" + it.key }) { row ->
+            val p = listed?.get(row.key)
+            // A favorite OnlyBoosts does not list stays on the member's list; it just cannot be played here.
+            val unlisted = listed != null && p == null
+            PlaylistRow(
+                title = p?.title ?: row.title,
+                subtitle = when {
+                    unlisted -> "Not on OnlyBoosts, so it can't be played here"
+                    p != null -> sizeAndMaker(p)
+                    else -> row.subtitle
+                },
+                art = p?.artUrl ?: row.image,
+                dimmed = unlisted,
+                onClick = { onOpen(row.key) },
+            )
+        }
+    }
+}
+
+/** Every playlist OnlyBoosts lists, in the site's chart order, with a box that filters by name. */
+@Composable
+private fun PlaylistDirectory(
+    title: String,
+    directory: DirectoryState,
+    note: String?,
+    onBack: (() -> Unit)?,
+    onRetry: () -> Unit,
+    onOpen: (String) -> Unit,
+) {
+    var filter by rememberSaveable { mutableStateOf("") }
+    val all = (directory as? DirectoryState.Ready)?.playlists.orEmpty()
+    val q = filter.trim()
+    val shown = remember(all, q) {
+        if (q.isEmpty()) all else all.filter { it.title.contains(q, ignoreCase = true) || it.credit?.contains(q, ignoreCase = true) == true }
+    }
+    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (onBack != null) 8.dp else 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item(key = "title") {
+            if (onBack != null) {
+                IconButton(onClick = onBack, modifier = Modifier.padding(start = 0.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+            }
+            Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            note?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(12.dp))
+            if (all.isNotEmpty()) {
+                OutlinedTextField(
+                    value = filter, onValueChange = { filter = it.take(80) },
+                    placeholder = { Text("Filter by name") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    singleLine = true, shape = RoundedCornerShape(28.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        when {
+            directory is DirectoryState.Loading -> item(key = "loading") {
+                Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
+            directory is DirectoryState.Failed -> item(key = "failed") {
+                Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Couldn't reach OnlyBoosts. Check your connection and try again.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = onRetry) { Text("Try Again") }
+                }
+            }
+            shown.isEmpty() -> item(key = "none") {
+                Text(
+                    if (q.isEmpty()) "No playlists yet." else "No playlist matches “$q”.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp),
+                )
+            }
+            else -> items(shown, key = { "p" + it.guid }) { p ->
+                PlaylistRow(p.title, sizeAndMaker(p), p.artUrl, dimmed = false, onClick = { onOpen(p.guid) })
+            }
+        }
+    }
+}
+
+/** "141 songs · Curated by ChadF": the feed's own song count, then who made it. Feed text, shown as text. */
+internal fun sizeAndMaker(p: Playlist): String = listOfNotNull(songCount(p.songs), p.credit).joinToString(" · ")
+
+internal fun songCount(n: Int): String = if (n == 1) "1 song" else "%,d songs".format(n)
+
+@Composable
+internal fun PlaylistRow(
+    title: String,
+    subtitle: String?,
+    art: String?,
+    dimmed: Boolean,
+    onClick: () -> Unit,
+    trailing: @Composable () -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Artwork(art, Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).alpha(if (dimmed) 0.5f else 1f))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f).alpha(if (dimmed) 0.6f else 1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            subtitle?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        trailing()
+    }
+}
+
+/**
+ * One playlist (PLAN.md, A Playlist's Screen): what it is, Play and Shuffle, then its songs in the curator's order
+ * under the curator's own section headings. A tap on a song plays the playlist from that song on. A song that cannot
+ * be played here is dimmed.
+ */
+@Composable
+private fun PlaylistScreen(
+    vm: PlaylistsViewModel,
+    guid: String,
+    /** The directory's row for it; null while the directory is loading, or when OnlyBoosts does not list it. */
+    listed: Playlist?,
+    directoryKnown: Boolean,
+    /** The member's favorites row for it, which names one OnlyBoosts does not list. */
+    favorite: FavoritesRepository.Row?,
+    ui: PlayerUi,
+    onBack: () -> Unit,
+    onPlay: (String, String, Boolean, Int?) -> Unit,
+    onToggle: () -> Unit,
+) {
+    val all by vm.songs.collectAsStateWithLifecycle()
+    val state = all[guid] ?: PlaylistSongsState.Loading
+    LaunchedEffect(guid) { vm.open(guid) }
+    val current = ui.playlist?.guid == guid
+    // The player reads every page to play it; the screen then shows the whole list too.
+    LaunchedEffect(current, ui.startingPlaylist) { if (current && ui.startingPlaylist == null) vm.showPhoneCopy(guid) }
+
+    val title = listed?.title ?: favorite?.title ?: "Playlist"
+    val ready = state as? PlaylistSongsState.Ready
+    val playable = remember(ready?.tracks) { ready?.tracks.orEmpty().associate { it.position to (PlaylistQueue.songOf(it) != null) } }
+    val canPlay = playable.values.any { it }
+    val starting = ui.startingPlaylist == guid
+    val active = current && (ui.isPlaying || ui.buffering)
+    val unlisted = state is PlaylistSongsState.Gone || (directoryKnown && listed == null)
+
+    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp)) {
+        item(key = "top") {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Artwork(listed?.artUrl ?: favorite?.image, Modifier.size(120.dp).clip(RoundedCornerShape(12.dp)))
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    listed?.credit?.let {
+                        Spacer(Modifier.height(2.dp))
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    listed?.let {
+                        Spacer(Modifier.height(2.dp))
+                        Text(songCount(it.songs), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            if (!unlisted) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Play and pause for the playlist that is playing; for any other, Play starts it from the top.
+                    Button(onClick = { if (current) onToggle() else onPlay(guid, title, false, null) }, enabled = (canPlay || current) && !starting) {
+                        if (starting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Icon(if (active) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (active) "Pause" else "Play")
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    OutlinedButton(onClick = { onPlay(guid, title, true, null) }, enabled = canPlay && !starting) {
+                        Icon(Icons.Filled.Shuffle, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Shuffle")
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Plays through once and stops.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+        when {
+            unlisted -> item(key = "gone") {
+                Text(
+                    "OnlyBoosts doesn't list this playlist, so it can't be played here.",
+                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            state is PlaylistSongsState.Loading -> item(key = "loading") {
+                Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
+            state is PlaylistSongsState.Failed -> item(key = "failed") {
+                Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Couldn't read this playlist. Check your connection and try again.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = { vm.open(guid) }) { Text("Try Again") }
+                }
+            }
+            ready != null -> {
+                playlistSongs(
+                    ready.tracks, playable,
+                    playingPosition = ui.nowPlaying?.takeIf { it.playlistGuid == guid }?.playlistPosition,
+                    isPlaying = ui.isPlaying,
+                    onTap = { t -> onPlay(guid, title, false, t.position) },
+                )
+                item(key = "foot") {
+                    val dim = playable.values.count { !it }
+                    when {
+                        ready.loadingMore -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+                        ready.moreFailed -> Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Couldn't read the rest of this playlist.", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = { vm.loadRest(guid) }) { Text("Try Again") }
+                        }
+                        // Reaching the end of the pages read so far reads the rest.
+                        !ready.complete -> LaunchedEffect(ready.tracks.size) { vm.loadRest(guid) }
+                        dim > 0 -> Text(
+                            "${if (dim == 1) "1 dimmed entry" else "%,d dimmed entries".format(dim)} can't be played here: OnlyBoosts doesn't have the audio yet, or it isn't a song.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The songs, keyed by position (a playlist may list a song twice), with a heading wherever the curator's section changes. */
+private fun LazyListScope.playlistSongs(
+    tracks: List<PlaylistTrack>,
+    playable: Map<Int, Boolean>,
+    playingPosition: Int?,
+    isPlaying: Boolean,
+    onTap: (PlaylistTrack) -> Unit,
+) {
+    var section: String? = null
+    for (t in tracks) {
+        if (t.section != null && t.section != section) {
+            val label = t.section
+            item(key = "s${t.position}") {
+                Text(
+                    label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp, start = 4.dp),
+                )
+            }
+        }
+        section = t.section
+        item(key = "t${t.position}") {
+            val can = playable[t.position] == true
+            val now = playingPosition == t.position
+            val tap = if (can) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Play from ${t.title}") { onTap(t) } else Modifier
+            Row(Modifier.fillMaxWidth().then(tap).padding(vertical = 6.dp, horizontal = 4.dp).alpha(if (can) 1f else 0.38f), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
+                    Artwork(t.artUrl, Modifier.fillMaxSize())
+                    if (now) {
+                        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
+                        PlayingBars(isPlaying, Color.White, Modifier.align(Alignment.Center).size(20.dp))
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                    t.artist.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}

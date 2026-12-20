@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -190,6 +191,24 @@ fun AccountScreen(
         }
         SettingRow(Icons.Outlined.Snooze, "Play Less Often", "Comes up less often on the radio",
             value = activeLessOften(lists.lessOften).size.toString(), chevron = true) { managing = PrivateListWriter.PLAY_LESS_OFTEN }
+        if (canList) {
+            // A playlist plays every song in it unless the listener turns this on (Reed, 2026-12-20).
+            val skip = settings.skipDontRecommendInPlaylists
+            Row(Modifier.fillMaxWidth().clickable { vm.setSkipDontRecommendInPlaylists(!skip) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(20.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Skip Don't Recommend In Playlists", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        if (skip) "Songs and albums on your Don't Recommend list are left out of playlists too."
+                        else "A playlist plays every song in it. Turn this on to leave out the songs and albums on your Don't Recommend list.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(checked = skip, onCheckedChange = vm::setSkipDontRecommendInPlaylists)
+            }
+        }
 
         // How Play Less Often behaves (Reed, 2026-12-14): how long a tap lasts, and how much less the song comes up.
         SectionLabel("Play Less Often")
@@ -510,7 +529,7 @@ private fun FavoritesList(
             item {
                 Spacer(Modifier.height(if (snap.otherCount > 0) 8.dp else 16.dp))
                 val n = snap.playlistCount
-                Note("$n favorite ${if (n == 1) "playlist stays" else "playlists stay"} on your list; the radio plays the songs and albums you favorite, not whole playlists.")
+                Note("Your $n favorite ${if (n == 1) "playlist is" else "playlists are"} on the Playlists tab. The radio plays the songs and albums you favorite, not whole playlists.")
             }
         }
     }

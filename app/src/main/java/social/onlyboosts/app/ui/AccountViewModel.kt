@@ -315,6 +315,13 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     fun setLessOftenLength(length: RadioSettings.LessOftenFor) = RadioSettings.setLessOftenFor(app, length)
     fun setLessOftenEvery(every: Int) = RadioSettings.setLessOftenEvery(app, every)
 
+    /** Whether Don't Recommend songs are left out of playlists too (off by default; Reed, 2026-12-20). */
+    fun setSkipDontRecommendInPlaylists(skip: Boolean) {
+        RadioSettings.setSkipDontRecommendInPlaylists(app, skip)
+        // A playlist playing now follows the setting from its next song.
+        onListsChanged(false)
+    }
+
     private fun lessOften(change: PrivateList.Change) {
         _lists.value = _lists.value.copy(lessOften = LessOftenStore.change(app, change))
         ListsCache.save(app, _lists.value.dontRecommend, _lists.value.lessOften)

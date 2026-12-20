@@ -47,6 +47,10 @@ data class NowPlaying(
     val reason: PickReason? = null,
     /** For You's reason for this song, when it has one. */
     val because: Song.Because? = null,
+    /** The playlist this song is playing from, and its place in it; null for a song from anywhere else. */
+    val playlistGuid: String? = null,
+    val playlistTitle: String? = null,
+    val playlistPosition: Int? = null,
 )
 
 fun Played.toNowPlaying() = NowPlaying(id, title, artist, album, artUrl, sats, boosts, boosters, rank, feedUrl)
@@ -68,7 +72,16 @@ data class PlayerUi(
     val durationMs: Long? = null,
     /** Shuffle Favorites, not the radio, is what is playing (or paused). */
     val shufflingFavorites: Boolean = false,
-)
+    /** A playlist, not the radio, is what is playing (or paused, or stopped at its end). */
+    val playlist: PlayingPlaylist? = null,
+    /** The playlist being started: its songs are being read before the first one plays. */
+    val startingPlaylist: String? = null,
+) {
+    /** The radio itself is what is playing or paused: not Shuffle Favorites, not a playlist. */
+    val radioOn: Boolean get() = nowPlaying != null && !shufflingFavorites && playlist == null
+}
+
+data class PlayingPlaylist(val guid: String, val title: String, val shuffle: Boolean)
 
 /** The screens' side of the radio: a MediaController connected to [RadioService]. */
 @UnstableApi
@@ -129,6 +142,36 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         controller?.sendCustomCommand(SessionCommand(RadioService.COMMAND_SETTINGS_CHANGED, Bundle.EMPTY), Bundle.EMPTY)
     }
 
+    /** Whether Don't Recommend songs are left out of playlists too; a playlist playing now follows it from the next song. */
+    fun setSkipDontRecommendInPlaylists(skip: Boolean) {
+        if (RadioSettings.settings.value.skipDontRecommendInPlaylists == skip) return
+        RadioSettings.setSkipDontRecommendInPlaylists(getApplication(), skip)
+        listsChanged(skipCurrent = false)
+    }
+
+    /**
+     * Plays a playlist (Reed, 2026-12-20): in order from the top, in order from the song at [startPosition], or
+     * shuffled. It plays through once and stops. The player reads the playlist's songs itself, from the phone's copy.
+     */
+    fun playPlaylist(guid: String, title: String, shuffle: Boolean, startPosition: Int? = null) {
+        val c = controller ?: return
+        if (_ui.value.startingPlaylist != null) return
+        _ui.update { it.copy(startingPlaylist = guid) }
+        viewModelScope.launch {
+            val args = Bundle().apply {
+                putString(RadioService.EXTRA_PLAYLIST_GUID, guid)
+                putString(RadioService.EXTRA_PLAYLIST_TITLE, title)
+                putBoolean(RadioService.EXTRA_PLAYLIST_SHUFFLE, shuffle)
+                startPosition?.let { putInt(RadioService.EXTRA_PLAYLIST_POSITION, it) }
+            }
+            val session = runCatching { c.sendCustomCommand(SessionCommand(RadioService.COMMAND_START_PLAYLIST, Bundle.EMPTY), args).await() }.getOrNull()
+            val failure = if (session == null || session.resultCode != SessionResult.RESULT_SUCCESS) "Something went wrong starting that playlist. Try again."
+            else session.extras.getString(RadioService.EXTRA_FAILURE)
+            _ui.update { it.copy(startingPlaylist = null) }
+            if (failure != null) android.widget.Toast.makeText(getApplication(), failure, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     /** How many favorites the phone kept from the last read, for Home's line while a fresh read is still loading. */
     fun loadSavedFavorites() {
         viewModelScope.launch {
@@ -139,7 +182,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Tells the radio its lists changed; [skipCurrent] also skips the song playing now. */
     fun listsChanged(skipCurrent: Boolean) {
         val c = controller ?: return
-        if (skipCurrent) c.seekToNextMediaItem()
+        if (skipCurrent) skip()
         c.sendCustomCommand(SessionCommand(RadioService.COMMAND_LISTS_CHANGED, Bundle.EMPTY), Bundle.EMPTY)
     }
 
@@ -205,8 +248,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         else playRadio()
     }
 
+    /** On to the next song. On a playlist's last song there is none: the playlist ends, as it would by itself. */
     fun skip() {
-        controller?.takeIf { it.hasNextMediaItem() }?.seekToNextMediaItem()
+        val c = controller ?: return
+        if (c.hasNextMediaItem()) c.seekToNextMediaItem()
+        else if (_ui.value.playlist != null) c.sendCustomCommand(SessionCommand(RadioService.COMMAND_END_PLAYLIST, Bundle.EMPTY), Bundle.EMPTY)
     }
 
     /** The standard Previous: back to the start of the song, or to the song before if near the start. */
@@ -240,6 +286,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 because = extras?.getString(RadioService.EXTRA_BECAUSE_KIND)?.let { k ->
                     Song.Because(k, extras.getString(RadioService.EXTRA_BECAUSE_TITLE))
                 },
+                playlistGuid = extras?.getString(RadioService.EXTRA_PLAYLIST_GUID),
+                playlistTitle = extras?.getString(RadioService.EXTRA_PLAYLIST_TITLE),
+                playlistPosition = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_PLAYLIST_POSITION) }?.getInt(RadioService.EXTRA_PLAYLIST_POSITION),
             )
         }
         _ui.update {
@@ -251,6 +300,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 positionMs = c.currentPosition.coerceAtLeast(0),
                 durationMs = c.duration.takeIf { d -> d != C.TIME_UNSET && d > 0 && !c.isCurrentMediaItemLive },
                 shufflingFavorites = now != null && c.sessionExtras.getBoolean(RadioService.EXTRA_SHUFFLING_FAVORITES),
+                playlist = c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_GUID)?.takeIf { now != null }?.let { g ->
+                    PlayingPlaylist(g, c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_TITLE).orEmpty(), c.sessionExtras.getBoolean(RadioService.EXTRA_PLAYLIST_SHUFFLE))
+                },
             )
         }
     }

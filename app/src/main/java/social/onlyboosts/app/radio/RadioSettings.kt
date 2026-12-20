@@ -26,6 +26,11 @@ object RadioSettings {
         val lessOftenFor: LessOftenFor = LessOftenFor.MONTH,
         /** A Play Less Often song plays on one pass in this many (2 half as often, 3 a third, 4 a quarter). */
         val lessOftenEvery: Int = DEFAULT_EVERY,
+        /**
+         * A playlist plays every song in it by default, Don't Recommend or not; with this on, songs and albums on
+         * Don't Recommend are left out of playlists too (Reed, 2026-12-20).
+         */
+        val skipDontRecommendInPlaylists: Boolean = false,
     )
 
     /** How long Play Less Often lasts. Each tap gets this; a song already on the list keeps its own date. */
@@ -57,6 +62,7 @@ object RadioSettings {
                     favoriteTimes = p.getInt(KEY_TIMES, DEFAULT_TIMES).takeIf { it in TIMES } ?: DEFAULT_TIMES,
                     lessOftenFor = LessOftenFor.entries.firstOrNull { it.name == p.getString(KEY_LESS_FOR, null) } ?: LessOftenFor.MONTH,
                     lessOftenEvery = p.getInt(KEY_LESS_EVERY, DEFAULT_EVERY).takeIf { it in EVERY } ?: DEFAULT_EVERY,
+                    skipDontRecommendInPlaylists = p.getBoolean(KEY_SKIP_IN_PLAYLISTS, false),
                 )
                 loaded = true
             }
@@ -90,6 +96,12 @@ object RadioSettings {
         _settings.value = _settings.value.copy(lessOftenEvery = every)
     }
 
+    fun setSkipDontRecommendInPlaylists(context: Context, skip: Boolean) {
+        load(context)
+        prefs(context).edit { putBoolean(KEY_SKIP_IN_PLAYLISTS, skip) }
+        _settings.value = _settings.value.copy(skipDontRecommendInPlaylists = skip)
+    }
+
     /**
      * The rank line's period for a chart `range`, as the Now Playing screen words it. No range is the past year: a
      * song saved before the radio offered other periods came from the year's chart.
@@ -102,4 +114,5 @@ object RadioSettings {
     private const val KEY_TIMES = "favorite_times"
     private const val KEY_LESS_FOR = "less_often_for"
     private const val KEY_LESS_EVERY = "less_often_every"
+    private const val KEY_SKIP_IN_PLAYLISTS = "skip_dont_recommend_in_playlists"
 }
