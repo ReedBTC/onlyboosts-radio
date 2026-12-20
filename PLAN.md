@@ -282,8 +282,11 @@ Nothing below is built. The decisions marked **Open** are Reed's.
 
 - Cover, name, maker and size; **Play** and **Shuffle**; the heart where the playlist can be favorited; a ⋮ menu with
   Pin To Home.
-- The songs in the curator's order under the curator's own section headings, as the website shows them ("166th
-  Edition", "26 plays"). These are the curator's labels and render as plain text.
+- The songs in the curator's order.
+- **Open:** the curator's own section headings between the songs ("166th Edition", "26 plays" on ChadF's lists),
+  which the website shows at Reed's request. The app's rule is no episode numbers and no figures beyond sats, boosts
+  and boosters, and the website's ruling does not carry over on its own. Proposed: show them, as plain text, since
+  they are the curator's words and not a number OnlyBoosts computed; the alternative is one flat list.
 - A tap on a song plays the playlist from that song onward.
 - A song with no audio address (about 7% of the largest playlist; the collector has not resolved its feed) is shown
   dimmed and is skipped. The app never reads album feeds to find it.
@@ -323,9 +326,13 @@ Nothing below is built. The decisions marked **Open** are Reed's.
   only where Podcast Index holds the playlist.
 - **21 of the 42 playlists cannot be favorited under that rule** (measured 2026-12-20): 14 of v4vmusic.com's 18, both
   of podtunes', 2 of Boost Me Bitch's 4, and 3 of ChadF's 18, ChadF's Greatest Hits (first on the all-time chart)
-  among them. Other apps resolve a favorite only through Podcast Index, so the website follows the same gate. Such a
-  playlist shows no heart and one line pointing to Pin To Home. A playlist submitted to Podcast Index gains its heart
-  a day later with no change to the app.
+  among them. Other apps resolve a favorite only through Podcast Index, so the website follows the same gate. A
+  playlist submitted to Podcast Index (anyone can submit a feed) gains its heart a day later with no change to the
+  app.
+- **Open:** what the tab does about them. Proposed: Your Playlists holds favorites only; a playlist that cannot be
+  favorited shows no heart and one line pointing to Pin To Home, so the heart means the member's list everywhere and
+  a pin means this phone's Home. The alternative is a tab that also lists pinned playlists. Asking the makers (or
+  submitting the feeds) closes the gap either way and is Reed's to decide.
 - This is a new kind of write for the app's favorites writer, so it follows the stage 2 path: OB-web's review, the
   website's own test cases copied into the app's tests (`test-favorites-sync.mjs`, the Boost Me Bitch-shaped list),
   a throwaway account first, and Reed's go before any publish.
@@ -352,6 +359,10 @@ against the preview with `-PobApiOrigin` and released only after OB-web's produc
 - **A playlist's songs:** `GET /api/v1/playlists/<guid>?limit=500`, then `&after=<next>`. Each song now carries `url`
   (the audio file), `duration` and `show.single`. The largest playlist (2,096 songs) is 5 calls and about 3,400 rows.
   The first page is read when a playlist's screen opens and the rest on Play, Shuffle or scrolling.
+- **The exclusion list:** the server filters excluded songs and playlists out of every answer, but a copy kept on the
+  phone would outlive a new exclusion. The app therefore reads the website's `excludes.json` (a static file, no
+  database read) with the directory, at most every 6 hours, and filters every phone copy, pin and queue by it. A
+  playlist that leaves the directory is no longer playable and its pin says so.
 - **Kept on the phone and refetched only on change:** until a proper stamp exists, a playlist is refetched when its
   `updated` or its song count moves in the directory, and once a week regardless. `updated` is the curator's own
   feed date and is not reliable alone. OB-web offers a `changed` stamp, set when the collector sees the content
