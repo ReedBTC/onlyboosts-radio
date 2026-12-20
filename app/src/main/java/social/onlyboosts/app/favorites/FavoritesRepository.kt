@@ -36,6 +36,9 @@ class FavoritesRepository(private val context: Context) {
 
     data class Row(val key: String, val title: String, val subtitle: String?, val image: String?)
 
+    /** An album some of the member's favorite songs come from: [favorites] is how many. */
+    data class SongAlbum(val guid: String, val title: String, val artist: String, val artUrl: String?, val feedUrl: String?, val favorites: Int)
+
     data class Snapshot(
         /** False when too few relays answered: what is shown may be stale, and nothing would ever be written on it. */
         val trusted: Boolean,
@@ -72,6 +75,11 @@ class FavoritesRepository(private val context: Context) {
         /** For You's seeds: music albums favorited whole, and music songs favorited as (album, item). */
         val seedAlbums: List<String> = emptyList(),
         val seedSongs: List<Pair<String, String>> = emptyList(),
+        /**
+         * Albums the member has favorite songs from but has not favorited whole, singles left out, the most favorite
+         * songs first (Reed, 2026-12-20): Discover's first section. Built from the feeds this load already read.
+         */
+        val songAlbums: List<SongAlbum> = emptyList(),
         /** The relay read behind what is shown, and the write relays it used: the writer keeps it as its floor. */
         val relayRead: RelayReader.Result? = null,
         val writeRelays: List<String> = emptyList(),
@@ -212,6 +220,9 @@ class FavoritesRepository(private val context: Context) {
             seedSongs = (musicItems.map { it.feedGuid to it.itemGuid } +
                 singles.values.map { it.substringBefore('\n') to it.substringAfter('\n') }).distinct(),
             singleAlbumSong = singles,
+            songAlbums = songAlbumsOf(musicItems.map { it.feedGuid to it.itemGuid }, wholeFeeds + singles.keys) { guid ->
+                rss[guid]?.let { f -> SongAlbumFeed(f.title, f.author, f.image, urlOf[guid], f.items.size) }
+            },
             relayRead = read,
             writeRelays = writeRelays,
             opened = opened,
@@ -287,7 +298,25 @@ class FavoritesRepository(private val context: Context) {
         tmp.renameTo(file)
     }
 
+    /** What an album's own feed says, for [songAlbumsOf]. */
+    internal data class SongAlbumFeed(val title: String, val author: String, val image: String?, val feedUrl: String?, val songs: Int)
+
     companion object {
+        /**
+         * The albums the favorite [songs] (album guid, item guid) come from, less those in [skip] (favorited whole, or
+         * a single on the list as its album): one favorite song is enough (Reed: "I already like one song on this
+         * album... it's one less step away"), but never a single, so an album whose feed could not be read, or holds
+         * one song, is left out. The most favorite songs first, then the order of the list.
+         */
+        internal fun songAlbumsOf(songs: List<Pair<String, String>>, skip: Set<String>, feedOf: (String) -> SongAlbumFeed?): List<SongAlbum> =
+            songs.distinct().groupBy({ it.first }, { it.second })
+                .filterKeys { it !in skip }
+                .mapNotNull { (guid, items) ->
+                    val f = feedOf(guid)?.takeIf { it.songs >= 2 } ?: return@mapNotNull null
+                    SongAlbum(guid, f.title.ifBlank { "Untitled" }, f.author, f.image, f.feedUrl, items.size)
+                }
+                .sortedByDescending { it.favorites }
+
         /**
          * Which favorites the app plays. Only medium "music" counts: an album's songs and single songs. A playlist
          * (medium "musicL", a list of other feeds' songs, often thousands) is never expanded into songs, so the

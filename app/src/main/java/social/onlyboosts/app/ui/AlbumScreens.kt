@@ -98,6 +98,8 @@ sealed interface AlbumSongsState {
  * album once. [next] is the chart's next page; null once the chart is read to its end.
  */
 data class DiscoverState(
+    /** Albums the member's favorite songs come from (Reed, 2026-12-20), above Albums For You. */
+    val fromFavorites: List<DiscoverAlbum> = emptyList(),
     val forYou: List<DiscoverAlbum> = emptyList(),
     val top: List<DiscoverAlbum> = emptyList(),
     val next: Int? = 0,
@@ -179,9 +181,20 @@ class AlbumsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var fromFavoritesRaw: List<DiscoverAlbum> = emptyList()
+
+    /** The albums the favorite songs come from, as the favorites last loaded them. */
+    fun setFavoriteSongAlbums(albums: List<FavoritesRepository.SongAlbum>) {
+        fromFavoritesRaw = albums.map { DiscoverAlbum(it.guid, it.title, it.artist, it.artUrl, it.feedUrl, favoriteSongs = it.favorites) }
+        publish()
+    }
+
+    /** Each album once, in the first section it belongs to; what the member asked not to see, nowhere. */
     private fun publish() {
-        val (mine, rest) = TopAlbums.merge(forYouRaw, topRaw, hidden)
-        _discover.update { it.copy(forYou = mine, top = rest) }
+        val first = fromFavoritesRaw.filter { !hidden(it) }.distinctBy { it.guid }
+        val firstGuids = first.mapTo(HashSet()) { it.guid }
+        val (mine, rest) = TopAlbums.merge(forYouRaw, topRaw) { hidden(it) || it.guid in firstGuids }
+        _discover.update { it.copy(fromFavorites = first, forYou = mine, top = rest) }
     }
 
     fun setQuery(text: String) {
@@ -554,6 +567,9 @@ private fun DiscoverAlbums(
     val query by vm.query.collectAsStateWithLifecycle()
     val search by vm.search.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.openDiscover() }
+    val favorites by accountVm.favorites.collectAsStateWithLifecycle()
+    val songAlbums = (favorites as? FavoritesState.Loaded)?.snapshot?.songAlbums
+    LaunchedEffect(songAlbums) { vm.setFavoriteSongAlbums(songAlbums.orEmpty()) }
     val searchingNow = MusicSearch.normalize(query).length >= MusicSearch.MIN_CHARS
     val heading: @Composable (String) -> Unit = {
         Text(it, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
@@ -581,8 +597,10 @@ private fun DiscoverAlbums(
         }
         val row: LazyListScope.(String, List<DiscoverAlbum>) -> Unit = { prefix, list ->
             items(list, key = { prefix + it.guid }) { a ->
+                val count = when (a.favoriteSongs) { 0 -> null; 1 -> "1 favorite song"; else -> "${a.favoriteSongs} favorite songs" }
                 PlaylistRow(
-                    title = a.title, subtitle = a.artist.takeIf { it.isNotBlank() }, art = a.artUrl, dimmed = false,
+                    title = a.title, subtitle = listOfNotNull(a.artist.takeIf { it.isNotBlank() }, count).joinToString(" \u00b7 ").ifEmpty { null },
+                    art = a.artUrl, dimmed = false,
                     onClick = { onOpen(a.ref()) }, heart = albumHeart(accountVm, a.guid),
                 )
             }
@@ -626,6 +644,10 @@ private fun DiscoverAlbums(
                 }
             }
             return@LazyColumn
+        }
+        if (st.fromFavorites.isNotEmpty()) {
+            item(key = "fromFavoritesHeading") { heading("Albums From Your Favorite Songs") }
+            row("f", st.fromFavorites)
         }
         if (st.forYou.isNotEmpty()) {
             item(key = "forYouHeading") { heading("Albums For You") }

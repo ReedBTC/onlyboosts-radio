@@ -681,6 +681,14 @@ Each phase goes on the Pixel 6a before the testers.
   listener's tap. Podcast Index's rows say nothing of how many songs a feed has, so a single can appear there.
 - **Favorites set apart on Home (Reed, 2026-12-20):** a ring and a faint tint in the brand's color around the
   Favorites row, so it reads as its own kind of thing beside the pinned playlists and albums.
+- **Albums From Your Favorite Songs (Reed, 2026-12-20):** the site's recommendations never return an album the member
+  has a favorite song from, since that album is one of their starting points. Reed: "what better way to figure out if
+  you like an album to say, well, I already like one song on this album... it's one less step away." Discover
+  therefore opens with its own section: every album the member has one favorite song or more from and has not
+  favorited whole, the most favorite songs first, each row saying how many. Singles are left out, by the album's own
+  feed (one song), which the favorites load already reads; an album whose feed could not be read is left out too.
+  Albums For You and the top albums are unchanged beneath it. No request is added. The site may add a rail like it
+  (passed to OB-web as Reed's idea).
 
 ## Launch, Google Play and Android Developer Verification (Reed, 2026-12-19)
 

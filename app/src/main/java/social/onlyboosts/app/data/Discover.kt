@@ -24,6 +24,8 @@ data class DiscoverAlbum(
     val feedUrl: String?,
     /** The artist's publisher guid, where the chart gives it; null is "no artist known", never a match. */
     val publisher: String? = null,
+    /** How many of the member's favorite songs it holds, for Albums From Your Favorite Songs; 0 elsewhere. */
+    val favoriteSongs: Int = 0,
 ) {
     fun ref() = AlbumRef(guid, title, artist.ifBlank { null }, artUrl, feedUrl)
 }
