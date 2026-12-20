@@ -41,6 +41,18 @@ data class BoostTarget(
     val playlistGuid: String? = null,
 )
 
+/**
+ * The boost window's song, from what is playing (or a song found elsewhere, which carries no playlist). Null when the
+ * id is not a song's. The playlist rides along only for a song playing from a playlist: a favorited album played the
+ * same way from a Home pin is not one, and its guid would only repeat the song's own feed.
+ */
+internal fun boostTargetOf(np: NowPlaying): BoostTarget? {
+    val parts = np.id.split('\n')
+    if (parts.size != 2) return null
+    val playlist = np.playlistGuid?.takeIf { np.playlistKind == social.onlyboosts.app.data.Pins.PLAYLIST && it.isNotBlank() }
+    return BoostTarget(parts[0], parts[1], np.title, np.artist, np.album, np.artUrl, np.feedUrl, playlist)
+}
+
 sealed interface SplitsState {
     data object Loading : SplitsState
     data class Ready(val splits: ValueApi.Splits) : SplitsState
@@ -122,11 +134,7 @@ class BoostViewModel(private val app: Application) : AndroidViewModel(app) {
         // A boost not yet closed with Done or ✕ is shown again, whichever song is playing now: its results must
         // never be thrown away unseen.
         if (Boosts.active.value != null) { target.value = Boosts.target; return }
-        val parts = np.id.split('\n')
-        if (parts.size != 2) return
-        // A song playing from a playlist carries the playlist; a favorited album played the same way is not one.
-        val playlist = np.playlistGuid?.takeIf { np.playlistKind == social.onlyboosts.app.data.Pins.PLAYLIST && it.isNotBlank() }
-        val t = BoostTarget(parts[0], parts[1], np.title, np.artist, np.album, np.artUrl, np.feedUrl, playlist)
+        val t = boostTargetOf(np) ?: return
         target.value = t
         formError.value = ""
         awaitingWallet.value = false

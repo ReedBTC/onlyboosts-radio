@@ -326,7 +326,8 @@ fun AppRoot(
                     history = { close ->
                         HistorySheet(
                             accountVm, current = np.toPlayed(), playing = ui.isPlaying, songs = PlayHistory.past(played, np.id),
-                            onBoost = { p -> close(); boostVm.open(p.toNowPlaying()) },
+                            // The song playing now keeps what it is playing from (a playlist is named on its boost).
+                            onBoost = { p -> close(); boostVm.open(if (p.id == np.id) np else p.toNowPlaying()) },
                             onPlay = { p -> close(); vm.playFromHistory(p.id) },
                             onAccount = { close(); nowPlayingOpen = false; tab = Tab.Account },
                             onDismiss = close,
