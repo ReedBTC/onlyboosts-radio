@@ -118,7 +118,7 @@ class RadioService : MediaLibraryService() {
         entries: List<PlaylistQueue.Entry>,
         var next: Int = 0,
         /**
-         * A playlist; a favorited album played the same way ([Pins.ALBUM]) with [songIds] in the album's order; or
+         * A playlist; an album played the same way ([Pins.ALBUM]) with [songIds] in the album's order; or
          * the member's favorites ([PlaylistQueue.FAVORITES]), read from the phone's copy of them.
          */
         val kind: String = Pins.PLAYLIST,
@@ -533,7 +533,10 @@ class RadioService : MediaLibraryService() {
 
     /** A playlist's song says which playlist it came from; a favorite album's song, or a favorite, is a favorite. */
     private fun PlaylistQueue.Entry.toMediaItem(p: PlayingPlaylist) =
-        song.toMediaItem(if (p.kind == Pins.PLAYLIST) PickReason.PLAYLIST else PickReason.FAVORITE, FromPlaylist(p.guid, p.title, position, p.kind))
+        song.toMediaItem(
+            when (p.kind) { Pins.PLAYLIST -> PickReason.PLAYLIST; Pins.ALBUM -> PickReason.ALBUM; else -> PickReason.FAVORITE },
+            FromPlaylist(p.guid, p.title, position, p.kind),
+        )
 
     /** Hands the player the playlist's next songs when few are left; nothing once its order has run out. */
     private fun topUpPlaylist() {
@@ -1301,7 +1304,7 @@ class RadioService : MediaLibraryService() {
         const val EXTRA_PLAYLIST_SHUFFLE = "playlist_shuffle"
         const val EXTRA_PLAYLIST_POSITION = "playlist_position"
         /**
-         * [Pins.PLAYLIST]; [Pins.ALBUM] for a favorited album played the same way, its songs in [EXTRA_SONG_IDS]; or
+         * [Pins.PLAYLIST]; [Pins.ALBUM] for an album played the same way, its songs in [EXTRA_SONG_IDS]; or
          * [PlaylistQueue.FAVORITES] for the member's favorites, which need neither a guid nor song ids.
          */
         const val EXTRA_PLAYLIST_KIND = "playlist_kind"

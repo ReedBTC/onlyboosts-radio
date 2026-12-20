@@ -377,6 +377,28 @@ class FavoritesWriterTest {
         assertEquals("musicL", runOf(rm.event!!.tags, PL1))
     }
 
+    // OB-web's review (2026-12-20) asked for these two: a remove finds the album entry by its key alone.
+    @Test fun `albums - a remove takes the album off the PRIVATE half and discloses nothing`() = go {
+        val w = twoRelays()
+        val inside = Merge.encodePlaintext(listOf(listOf("medium", "music"), listOf("i", ALB2), listOf("i", ALB)))
+        hold(w, list(listOf(listOf("alt", "PC 2.0 Favorites"), listOf("visibility", "private")), encrypt(inside), 1000))
+        val r = writer(w, MemStore()).sync(listOf(social.onlyboosts.app.ui.AccountViewModel.albumChange(ALB2.removePrefix("podcast:guid:"), add = false)))
+        assertEquals(r.toString().take(200), Status.PUBLISHED, r.status)
+        assertEquals("nothing disclosed into the public half", emptyList<List<String>>(), iTags(r.event!!))
+        val after = Merge.decodePlaintext(decrypt(r.event!!.content))!!.map { t -> t.map { it ?: "" } }
+        assertEquals(null, runOf(after, ALB2))
+        assertEquals("the other album stays", "music", runOf(after, ALB))
+    }
+
+    @Test fun `albums - a remove takes the album off whatever medium run another app filed it under`() = go {
+        val w = twoRelays()
+        hold(w, list(listOf(listOf("alt", ALT), listOf("visibility", "public"), listOf("medium", "podcast"), listOf("i", FEED), listOf("i", ALB2), listOf("k", "podcast:guid"))))
+        val r = writer(w, MemStore()).sync(listOf(social.onlyboosts.app.ui.AccountViewModel.albumChange(ALB2.removePrefix("podcast:guid:"), add = false)))
+        assertEquals(r.toString().take(200), Status.PUBLISHED, r.status)
+        assertEquals(null, runOf(r.event!!.tags, ALB2))
+        assertEquals("podcast", runOf(r.event!!.tags, FEED))
+    }
+
     @Test fun `albums - the heart on a list with no music yet opens the music run`() = go {
         val w = twoRelays()
         hold(w, list(listOf(listOf("alt", ALT), listOf("visibility", "public"), listOf("medium", "podcast"), listOf("i", FEED), listOf("k", "podcast:guid"))))

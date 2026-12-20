@@ -274,6 +274,13 @@ class PlaylistRepository(
         Excludes.NONE
     }
 
+    /** The exclusion list, read again first when the phone's copy is six hours old (Discover Albums uses it too). */
+    suspend fun freshExcludes(): Excludes = withContext(Dispatchers.IO) {
+        val saved = try { json.decodeFromString(SavedExcludes.serializer(), excludesFile.readText()) } catch (e: Exception) { null }
+        if (saved == null || now() - saved.fetchedAt >= DIRECTORY_MAX_AGE_MS) refreshExcludes()
+        excludes()
+    }
+
     private suspend fun refreshExcludes() {
         val r = try { http.get("$origin/excludes.json", EXCLUDES_CAP, TIMEOUT_MS) } catch (e: CancellationException) { throw e } catch (e: Exception) { return }
         if (r.status != 200 || r.body == null) return

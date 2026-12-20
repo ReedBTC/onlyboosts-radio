@@ -54,10 +54,12 @@ class ForYouRepository(
         if (!due) return@withContext
         if (pubkey == null && seeds.isEmpty) {
             save(emptyList())
+            saveAlbums(emptyList())
         } else {
             val answer = post(origin + PATH, requestBody(pubkey, seeds, exclude)) ?: return@withContext
             val songs = parse(answer) ?: return@withContext
             save(songs)
+            saveAlbums(parseAlbums(answer))
         }
         state.edit().putLong("at", System.currentTimeMillis()).putInt("key", key).putString("who", pubkey)
             .putInt("format", FORMAT).apply()
@@ -88,8 +90,17 @@ class ForYouRepository(
         tmp.renameTo(file)
     }
 
+    /** Albums For You, for Discover Albums (PLAN.md Albums): from the same answer, never a request of their own. */
+    private fun saveAlbums(albums: List<DiscoverAlbum>) {
+        val file = File(context.filesDir, ALBUMS_FILE)
+        val tmp = File(file.path + ".tmp")
+        tmp.writeText(Json.encodeToString(ListSerializer(DiscoverAlbum.serializer()), albums))
+        tmp.renameTo(file)
+    }
+
     fun clear() {
         File(context.filesDir, FILE).delete()
+        File(context.filesDir, ALBUMS_FILE).delete()
         state.edit().clear().apply()
     }
 
@@ -119,16 +130,32 @@ class ForYouRepository(
     @Serializable
     private data class Because(val kind: String? = null, val title: String? = null)
 
+    /** One of the `music` rows: an album recommended for the member (the site's booster overlap). */
+    @Serializable
+    private data class AlbumRow(
+        val guid: String? = null,
+        val title: String? = null,
+        val img: String? = null,
+        val art2: String? = null,
+        val author: String? = null,
+        val medium: String? = null,
+        val feed: String? = null,
+        val single: Boolean? = null,
+    )
+
     companion object {
         private const val PATH = "/api/v1/recommend"
         const val FILE = "for-you-songs.json"
+        const val ALBUMS_FILE = "for-you-albums.json"
+        /** Albums For You: the API's most. Asking for 50 in place of 1 costs about 1% more (OB-web, 2026-12-20). */
+        const val ALBUMS_LIMIT = 50
         /** The API's most, and its default. */
         const val SONGS_LIMIT = 100
         /** The API takes 500 favorites in all, and 500 of each kind of exclusion. */
         const val MAX_FAVORITES = 500
         const val MAX_EXCLUDE = 500
-        /** 2: songs from the API with a reason each (2026-12-19); 0 or 1: albums sampled from their feeds. */
-        private const val FORMAT = 2
+        /** 3: albums for Discover too (2026-12-20); 2: songs from the API with a reason each; 0 or 1: albums sampled from feeds. */
+        private const val FORMAT = 3
         private const val DAY_MS = 24 * 60 * 60 * 1000L
         private const val CHANGE_GAP_MS = 10 * 60 * 1000L
         private const val FEED = "podcast:guid:"
@@ -151,8 +178,10 @@ class ForYouRepository(
                 albums.forEach { add(it) }
             }
             put("songs_limit", SONGS_LIMIT)
-            // The album lists the response also carries are not used here; ask for the fewest.
-            put("limit", 1)
+            // The albums are Discover's Albums For You, singles left out before the list is cut (Reed: "the album
+            // discovery should not include singles"). The podcast side and the Because rails come along unused.
+            put("limit", ALBUMS_LIMIT)
+            put("album_singles", false)
             if (!exclude.isEmpty) {
                 putJsonObject("exclude") {
                     putJsonArray("feeds") { exclude.feeds.distinct().take(MAX_EXCLUDE).forEach { add(it) } }
@@ -196,6 +225,31 @@ class ForYouRepository(
                     },
                 )
             }.distinctBy { it.id }
+        }
+
+        /**
+         * The `music` list as Discover's albums, strongest first. A row is kept only where the site marked it not a
+         * single (`single: false`): a site without that mark cannot say, so nothing is shown until it can.
+         */
+        internal fun parseAlbums(answer: String): List<DiscoverAlbum> {
+            val rows = try {
+                val list = json.parseToJsonElement(answer).jsonObject["music"] as? JsonArray ?: return emptyList()
+                list.mapNotNull { runCatching { json.decodeFromJsonElement(AlbumRow.serializer(), it) }.getOrNull() }
+            } catch (e: Exception) {
+                return emptyList()
+            }
+            return rows.mapNotNull { r ->
+                if (r.single != false || r.medium != "music") return@mapNotNull null
+                val guid = r.guid?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                DiscoverAlbum(guid, r.title?.trim().orEmpty().ifEmpty { "Untitled" }, r.author?.trim().orEmpty(), web(r.art2) ?: web(r.img), web(r.feed))
+            }.distinctBy { it.guid }
+        }
+
+        /** Albums For You as last fetched, strongest first. Empty when none. */
+        fun savedAlbums(context: Context): List<DiscoverAlbum> = try {
+            json.decodeFromString(ListSerializer(DiscoverAlbum.serializer()), File(context.filesDir, ALBUMS_FILE).readText())
+        } catch (e: Exception) {
+            emptyList()
         }
 
         /** Don't Recommend's entry keys (the private list's, as [social.onlyboosts.app.dontrecommend.ListsCache] holds them). */

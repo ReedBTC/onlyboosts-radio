@@ -643,6 +643,25 @@ just counting sats"), built from what the listener and others favorite and boost
 
 Each phase goes on the Pixel 6a before the testers.
 
+### Built (2026-12-20, Branch `albums`)
+
+- All four steps are built and checked on the emulator against OB-web's preview: the bar, Favorites from Home, the
+  Stations and Albums tabs, an album's screen for an album that is not a favorite (read, pinned to Home, played: the
+  player says Album and "2 of 20"), Discover with Albums For You, the chart read 50 at a time to its end (about 270
+  albums), search, and Back from an album returning to the same place in the list.
+- **The album heart passed OB-web's review** unchanged (2026-12-20), with two more tests it asked for (a remove from
+  the private half, and from another medium's run). Not yet pressed with a real signer: the first one goes on the
+  throwaway account on the 6a.
+- **Albums For You depends on OB-web's change** (`album_singles: false`, and `feed` on each row), live on its preview
+  and not yet on production. Until it is, the app shows no recommended albums (a row is kept only where the site
+  says it is not a single) and Discover is the chart alone. A release can therefore go out before the site's change
+  without showing a single.
+- Found while building: a song from an album no longer says "One of your favorites" under it; the player names the
+  album already.
+- **A gap:** an artist marked Don't Recommend is left out of Albums For You (the site does it), but not out of the
+  chart part of Discover, because the chart's rows do not say who the artist is by their identifier. An album marked
+  Don't Recommend is left out of both.
+
 ## Launch, Google Play and Android Developer Verification (Reed, 2026-12-19)
 
 - **The rule.** On certified Android phones (nearly every phone sold with Google Play), an app installed from any

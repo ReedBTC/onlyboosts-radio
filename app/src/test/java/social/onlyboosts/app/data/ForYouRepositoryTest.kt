@@ -111,4 +111,33 @@ class ForYouRepositoryTest {
         assertEquals(emptyList<Song>(), ForYouRepository.parse("""{"songs":[]}"""))
         assertEquals(0, (Json.parseToJsonElement("""{"songs":[]}""").jsonObject["songs"] as JsonArray).size)
     }
+
+    @Test
+    fun albumsComeFiftyAtATimeWithSinglesLeftOutByTheSite() {
+        val b = body("ab".repeat(32), ForYouRepository.Seeds(listOf("album-1"), emptyList()), ForYouRepository.Exclude(emptyList(), emptyList(), emptyList()))
+        assertEquals(50, b["limit"]!!.jsonPrimitive.content.toInt())
+        assertEquals("the literal false is the opt-in", "false", b["album_singles"]!!.toString())
+    }
+
+    @Test
+    fun albumsForYouKeepOnlyRowsTheSiteSaysAreNotSingles() {
+        val answer = """{"songs":[],"music":[
+            {"guid":"a1","title":"First","img":"https://x/1.png","author":"Artist One","medium":"music","feed":"https://x/1.xml","single":false},
+            {"guid":"a2","title":"A Single","medium":"music","single":true},
+            {"guid":"a3","title":"Unmarked","medium":"music"},
+            {"guid":"a4","title":"A Podcast","medium":"podcast","single":false},
+            {"guid":"a1","title":"First again","medium":"music","single":false},
+            {"guid":"a5","title":"Second","art2":"https://x/5b.png","img":"https://x/5.png","author":"Two","medium":"music","single":false}
+        ]}"""
+        val albums = ForYouRepository.parseAlbums(answer)
+        assertEquals(listOf("a1", "a5"), albums.map { it.guid })
+        assertEquals("https://x/1.xml", albums[0].feedUrl)
+        assertEquals("second-chance art first, as elsewhere", "https://x/5b.png", albums[1].artUrl)
+        assertNull(albums[1].feedUrl)
+    }
+
+    @Test
+    fun noMusicListMeansNoAlbums() {
+        assertEquals(emptyList<DiscoverAlbum>(), ForYouRepository.parseAlbums("""{"songs":[]}"""))
+    }
 }

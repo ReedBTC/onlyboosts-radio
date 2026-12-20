@@ -12,6 +12,8 @@ enum class PickReason(val key: String) {
     FOR_YOU("for_you"),
     CHART("chart"),
     PLAYLIST("playlist"),
+    /** A song played from an album, favorite or not: the player already names the album, so nothing more is said. */
+    ALBUM("album"),
     ;
 
     companion object {
@@ -32,6 +34,7 @@ enum class PickReason(val key: String) {
             // The playlist's name is feed text, shown as text.
             PLAYLIST -> playlistTitle?.takeIf { it.isNotBlank() }?.let { "From the playlist “$it”" } ?: "From a playlist"
             FAVORITE -> "One of your favorites"
+            ALBUM -> null
             FOR_YOU -> forYouLine(because)
             CHART, null -> rank?.let { "No. $it on the OnlyBoosts song chart, ${RadioSettings.rankLabel(rankRange)}" }
         }

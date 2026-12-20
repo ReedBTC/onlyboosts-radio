@@ -20,6 +20,7 @@ object MusicSearch {
     const val MIN_CHARS = 2
     private const val SONGS = 30
     private const val ALBUMS = 10
+    private const val DISCOVER_ALBUMS = 30
     private const val CAP = 1_000_000
     private const val TIMEOUT_MS = 15_000L
     private val json = Json { ignoreUnknownKeys = true }
@@ -31,6 +32,9 @@ object MusicSearch {
 
     private val results = object : LinkedHashMap<String, Results>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Results>?) = size > 40
+    }
+    private val albumResults = object : LinkedHashMap<String, List<Album>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Album>>?) = size > 40
     }
     private val more = object : LinkedHashMap<String, More>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, More>?) = size > 20
@@ -55,6 +59,21 @@ object MusicSearch {
             Results(parseSongs(s.body), if (a.status == 200 && a.body != null) parseAlbums(a.body) else emptyList())
         } ?: return null
         synchronized(results) { results[q.lowercase()] = got }
+        return got
+    }
+
+    /**
+     * Albums alone, for Discover Albums' search box (Reed: "search is going to be key"): OnlyBoosts' own albums, singles
+     * left out by the site (medium=music). Null when the search didn't answer.
+     */
+    suspend fun albums(http: HttpGet, query: String): List<Album>? {
+        val q = normalize(query)
+        if (q.length < MIN_CHARS) return emptyList()
+        synchronized(albumResults) { albumResults[q.lowercase()] }?.let { return it }
+        val a = http.get(url("podcasts", q, DISCOVER_ALBUMS), CAP, TIMEOUT_MS)
+        if (a.status != 200 || a.body == null) return null
+        val got = parseAlbums(a.body)
+        synchronized(albumResults) { albumResults[q.lowercase()] = got }
         return got
     }
 

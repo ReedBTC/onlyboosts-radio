@@ -7,9 +7,15 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import social.onlyboosts.app.BuildConfig
+import social.onlyboosts.app.boost.OkHttpGet
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.nostr.sha256Hex
 import java.io.File
+import java.net.URLEncoder
 
 /**
  * An album to open (Reed, 2026-12-20, PLAN.md Albums): what its screen shows before its songs are read, and where its
@@ -37,7 +43,7 @@ object Albums {
     /** Its songs in the album's order, from the favorites, the feed or the phone's copy; null when none can be found. */
     suspend fun songs(context: Context, ref: AlbumRef, favorite: List<Song>? = null): List<Song>? = withContext(Dispatchers.IO) {
         val app = context.applicationContext
-        val fromFeed = if (favorite.isNullOrEmpty()) ref.feedUrl?.let { url -> read(app, ref, url) } else null
+        val fromFeed = if (favorite.isNullOrEmpty()) (ref.feedUrl ?: feedUrlOf(ref.guid))?.let { url -> read(app, ref, url) } else null
         val got = favorite?.takeIf { it.isNotEmpty() } ?: fromFeed ?: saved(app, ref.guid).takeIf { it.isNotEmpty() }
         if (got != null) keep(app, ref.guid, got)
         got
@@ -54,6 +60,19 @@ object Albums {
                 artUrl = i.image ?: feed.image ?: ref.artUrl, audioUrl = i.audioUrl, feedUrl = url,
             )
         }
+    }
+
+    /**
+     * An album's RSS address from OnlyBoosts, for one that came with none (a recommended album before the site gave
+     * the address with it). One small read, only when such an album is opened.
+     */
+    private suspend fun feedUrlOf(guid: String): String? {
+        val r = try {
+            OkHttpGet.get("${BuildConfig.API_ORIGIN}/api/v1/podcasts/${URLEncoder.encode(guid, "UTF-8")}?episodes=0", 200_000, 15_000)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { return null }
+        if (r.status != 200 || r.body == null) return null
+        val feed = try { (json.parseToJsonElement(r.body).jsonObject["feed"] as? JsonPrimitive)?.contentOrNull } catch (e: Exception) { null }
+        return feed?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
     }
 
     /** The phone's copy of an album's songs; empty when it has none. */

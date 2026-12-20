@@ -16,7 +16,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,6 +47,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +59,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -54,6 +71,13 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import social.onlyboosts.app.data.AlbumRef
 import social.onlyboosts.app.data.Albums
+import social.onlyboosts.app.data.DiscoverAlbum
+import social.onlyboosts.app.data.ForYouRepository
+import social.onlyboosts.app.data.MusicSearch
+import social.onlyboosts.app.data.PlaylistRepository
+import social.onlyboosts.app.data.TopAlbums
+import social.onlyboosts.app.boost.OkHttpGet
+import social.onlyboosts.app.dontrecommend.ListsCache
 import social.onlyboosts.app.data.Pin
 import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.data.Song
@@ -67,10 +91,110 @@ sealed interface AlbumSongsState {
     data object Failed : AlbumSongsState
 }
 
-/** Reads albums' songs for their screens (PLAN.md Albums). Each read is the album's own feed, never OnlyBoosts. */
+/**
+ * Discover Albums as shown: the albums recommended for the member, then the top albums of the past 365 days, each
+ * album once. [next] is the chart's next page; null once the chart is read to its end.
+ */
+data class DiscoverState(
+    val forYou: List<DiscoverAlbum> = emptyList(),
+    val top: List<DiscoverAlbum> = emptyList(),
+    val next: Int? = 0,
+    val loading: Boolean = false,
+    val failed: Boolean = false,
+)
+
+/** Discover's search box: albums by name, from OnlyBoosts. */
+sealed interface AlbumSearchState {
+    data object Idle : AlbumSearchState
+    data object Loading : AlbumSearchState
+    data class Ready(val query: String, val albums: List<DiscoverAlbum>) : AlbumSearchState
+    data object Failed : AlbumSearchState
+}
+
+/**
+ * Albums' songs for their screens (PLAN.md Albums), each read from the album's own feed, never OnlyBoosts; and
+ * Discover Albums, whose chart pages are read only as the listener scrolls to them.
+ */
 class AlbumsViewModel(app: Application) : AndroidViewModel(app) {
     private val _songs = MutableStateFlow<Map<String, AlbumSongsState>>(emptyMap())
     val songs: StateFlow<Map<String, AlbumSongsState>> = _songs
+
+    companion object {
+        private const val SEARCH_PAUSE_MS = 500L
+    }
+
+    private val _discover = MutableStateFlow(DiscoverState())
+    val discover: StateFlow<DiscoverState> = _discover
+    private var forYouRaw = emptyList<DiscoverAlbum>()
+    private val topRaw = mutableListOf<DiscoverAlbum>()
+    private var hidden: (String) -> Boolean = { false }
+    private var discoverStarted = false
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query
+    private val _search = MutableStateFlow<AlbumSearchState>(AlbumSearchState.Idle)
+    val search: StateFlow<AlbumSearchState> = _search
+    private var searching: Job? = null
+
+    /**
+     * Opens Discover: the recommended albums as the phone last kept them (the For You request brings them once a
+     * day), then the chart's first page. The site's exclusions and the member's Don't Recommend albums are left out
+     * of both. Opened again, it keeps the pages already read and only takes up a newer recommended list.
+     */
+    fun openDiscover() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val dontRecommend = withContext(Dispatchers.IO) { ForYouRepository.excludeOf(ListsCache.load(ctx).dontRecommend).feeds.toHashSet() }
+            val excluded = PlaylistRepository(ctx).freshExcludes().shows
+            hidden = { it in excluded || it in dontRecommend }
+            forYouRaw = withContext(Dispatchers.IO) { ForYouRepository.savedAlbums(ctx) }
+            publish()
+            if (!discoverStarted) { discoverStarted = true; loadMore() }
+        }
+    }
+
+    /** The chart's next 50, once the listener reaches the end of what is shown. */
+    fun loadMore() {
+        val st = _discover.value
+        val offset = st.next ?: return
+        if (st.loading) return
+        _discover.update { it.copy(loading = true, failed = false) }
+        viewModelScope.launch {
+            val page = TopAlbums(getApplication<Application>()).page(offset)
+            if (page != null) {
+                topRaw += page.albums
+                _discover.update { it.copy(next = page.next?.takeIf { n -> n > offset }) }
+            }
+            _discover.update { it.copy(loading = false, failed = page == null) }
+            publish()
+        }
+    }
+
+    private fun publish() {
+        val (mine, rest) = TopAlbums.merge(forYouRaw, topRaw, hidden)
+        _discover.update { it.copy(forYou = mine, top = rest) }
+    }
+
+    fun setQuery(text: String) {
+        _query.value = text
+        val q = MusicSearch.normalize(text)
+        searching?.cancel()
+        if (q.length < MusicSearch.MIN_CHARS) { _search.value = AlbumSearchState.Idle; return }
+        searching = viewModelScope.launch { delay(SEARCH_PAUSE_MS); runSearch(q) }
+    }
+
+    fun submitSearch() {
+        val q = MusicSearch.normalize(_query.value)
+        if (q.length < MusicSearch.MIN_CHARS) return
+        searching?.cancel()
+        searching = viewModelScope.launch { runSearch(q) }
+    }
+
+    private suspend fun runSearch(q: String) {
+        if ((_search.value as? AlbumSearchState.Ready)?.query != q) _search.value = AlbumSearchState.Loading
+        val got = try { MusicSearch.albums(OkHttpGet, q) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        if (MusicSearch.normalize(_query.value) != q) return
+        _search.value = got?.let { list -> AlbumSearchState.Ready(q, list.map { DiscoverAlbum(it.guid, it.title, it.artist, it.artUrl, it.feedUrl) }) } ?: AlbumSearchState.Failed
+    }
 
     /** Reads the album's songs: [favorite] when it is a favorite whose songs the phone has, otherwise its feed. */
     fun open(ref: AlbumRef, favorite: List<Song>?) {
@@ -89,6 +213,7 @@ class AlbumsViewModel(app: Application) : AndroidViewModel(app) {
 
 /** Where the listener is inside the Albums tab: an album carries what its screen needs to open. */
 internal object AlbumRoutes {
+    const val DISCOVER = "discover"
     private const val ALBUM = "a:"
     private val json = Json { ignoreUnknownKeys = true }
     fun album(ref: AlbumRef) = ALBUM + json.encodeToString(AlbumRef.serializer(), ref)
@@ -129,9 +254,16 @@ internal fun AlbumsTab(
     val pins by Pins.pins.collectAsStateWithLifecycle()
     val pinned = remember(pins) { pins.filter { it.kind == Pins.ALBUM }.mapTo(HashSet()) { it.guid } }
     val open: (AlbumRef) -> Unit = { ref -> onNavigate(stack + AlbumRoutes.album(ref)) }
-    val ref = stack.lastOrNull()?.let(AlbumRoutes::refOf)
+    val top = stack.lastOrNull()
+    val ref = top?.let(AlbumRoutes::refOf)
+    // Kept here, outside Discover, so Back from an album returns to the same place in a long list. Opening Discover
+    // from the tab's front page starts it at the top again.
+    var discoverVisit by rememberSaveable { mutableIntStateOf(0) }
+    val discoverList = rememberSaveable(discoverVisit, saver = LazyListState.Saver) { LazyListState() }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (ref != null) {
+        if (top == AlbumRoutes.DISCOVER) {
+            DiscoverAlbums(vm, accountVm, discoverList, loggedIn = favorites !is FavoritesState.LoggedOut, onBack = { onNavigate(stack.dropLast(1)) }, onOpen = open)
+        } else if (ref != null) {
             AlbumScreen(
                 vm, accountVm, ref, favoriteSongs = favoriteAlbumSongs(snap, ref.guid), ui = ui,
                 pinned = ref.guid in pinned, onPin = onPin, onBack = { onNavigate(stack.dropLast(1)) },
@@ -142,6 +274,7 @@ internal fun AlbumsTab(
                 snap?.albums.orEmpty(), snap, accountVm,
                 loading = favorites is FavoritesState.Loading, loggedOut = favorites is FavoritesState.LoggedOut,
                 pinned = pinned, onPin = onPin, onOpen = open, onAccount = onAccount,
+                onDiscover = { discoverVisit++; onNavigate(stack + AlbumRoutes.DISCOVER) },
             )
         }
     }
@@ -159,10 +292,30 @@ private fun FavoriteAlbums(
     onPin: (Pin, Boolean) -> Unit,
     onOpen: (AlbumRef) -> Unit,
     onAccount: () -> Unit,
+    onDiscover: () -> Unit,
 ) {
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item(key = "title") {
             Text("Albums", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            // Discover Albums at the top, where Browse Playlists is on the Playlists tab (Reed: "discover" over "browse").
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onDiscover).padding(vertical = 10.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Explore, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Discover Albums", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Albums picked for you, then the top albums of the past year",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Spacer(Modifier.height(16.dp))
             Text("Favorite Albums", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
@@ -338,6 +491,100 @@ internal fun AlbumScreen(
                         Icon(Icons.Outlined.Bolt, contentDescription = "Boost ${song.title}")
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Discover Albums (Reed, 2026-12-20, PLAN.md Albums): a search box for albums by name, then the albums recommended for
+ * the member from what they and others favorite and boost, then the top albums of the past 365 days, 50 more at a
+ * time as the listener scrolls, as far as the chart goes. No singles anywhere here (Reed: "the album discovery should
+ * not include singles"). A tap opens the album.
+ */
+@Composable
+private fun DiscoverAlbums(
+    vm: AlbumsViewModel,
+    accountVm: AccountViewModel,
+    listState: LazyListState,
+    loggedIn: Boolean,
+    onBack: () -> Unit,
+    onOpen: (AlbumRef) -> Unit,
+) {
+    val st by vm.discover.collectAsStateWithLifecycle()
+    val query by vm.query.collectAsStateWithLifecycle()
+    val search by vm.search.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.openDiscover() }
+    val searchingNow = MusicSearch.normalize(query).length >= MusicSearch.MIN_CHARS
+    val heading: @Composable (String) -> Unit = {
+        Text(it, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+    }
+    val note: @Composable (String) -> Unit = {
+        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+    }
+    LazyColumn(state = listState, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item(key = "top") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                Spacer(Modifier.width(4.dp))
+                Text("Discover Albums", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = query, onValueChange = vm::setQuery,
+                placeholder = { Text("Search albums") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                singleLine = true, shape = RoundedCornerShape(28.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { vm.submitSearch() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        val row: LazyListScope.(String, List<DiscoverAlbum>) -> Unit = { prefix, list ->
+            items(list, key = { prefix + it.guid }) { a ->
+                PlaylistRow(
+                    title = a.title, subtitle = a.artist.takeIf { it.isNotBlank() }, art = a.artUrl, dimmed = false,
+                    onClick = { onOpen(a.ref()) }, heart = albumHeart(accountVm, a.guid),
+                )
+            }
+        }
+        if (searchingNow) {
+            when (val s = search) {
+                AlbumSearchState.Idle, AlbumSearchState.Loading -> item(key = "searching") {
+                    Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                }
+                AlbumSearchState.Failed -> item(key = "searchFailed") {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Couldn't search just now.", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = vm::submitSearch) { Text("Try Again") }
+                    }
+                }
+                is AlbumSearchState.Ready -> {
+                    item(key = "searchHeading") { heading("Albums Matching \u201c${s.query}\u201d") }
+                    if (s.albums.isEmpty()) item(key = "searchNone") { note("No albums on OnlyBoosts match that.") }
+                    row("q", s.albums)
+                }
+            }
+            return@LazyColumn
+        }
+        if (st.forYou.isNotEmpty()) {
+            item(key = "forYouHeading") { heading("Albums For You") }
+            row("y", st.forYou)
+        } else if (!loggedIn) {
+            item(key = "forYouNote") { note("Log in, and albums picked from what you favorite and boost are shown first.") }
+        }
+        item(key = "topHeading") { heading("Top Albums Of The Past Year") }
+        row("c", st.top)
+        item(key = "foot") {
+            when {
+                st.loading -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+                st.failed -> Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Couldn't read more albums. Check your connection.", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = vm::loadMore) { Text("Try Again") }
+                }
+                // Reaching the end of what is shown reads the chart's next 50.
+                st.next != null -> LaunchedEffect(st.next) { vm.loadMore() }
+                else -> note("That's every album on the chart for the past year.")
             }
         }
     }
