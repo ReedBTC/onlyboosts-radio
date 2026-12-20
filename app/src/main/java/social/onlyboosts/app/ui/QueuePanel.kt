@@ -61,6 +61,7 @@ import kotlinx.coroutines.launch
 import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.playback.PlayQueue
+import social.onlyboosts.app.radio.PlaylistQueue
 import kotlin.math.roundToInt
 
 /** The part of the queue panel that stays at the foot of the player while the panel is closed. */
@@ -110,7 +111,8 @@ internal fun QueuePanel(
             queue.playing -> "%,d of %,d".format(queue.index + 1, queue.entries.size)
             else -> songCount(queue.entries.size)
         }
-        val from = if (playlist.kind == Pins.ALBUM) "Playing From Album" else "Playing From Playlist"
+        // The favorites' own name follows, so the label does not say it twice.
+        val from = when (playlist.kind) { Pins.ALBUM -> "Playing From Album"; PlaylistQueue.FAVORITES -> "Playing From"; else -> "Playing From Playlist" }
 
         Surface(
             Modifier.fillMaxWidth()

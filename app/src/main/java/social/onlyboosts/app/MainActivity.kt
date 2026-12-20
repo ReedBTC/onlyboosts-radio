@@ -43,6 +43,11 @@ class MainActivity : ComponentActivity() {
                 ?.takeIf { Regex("^https://([a-z0-9-]+\\.)?onlyboosts\\.social$").matches(it) }
                 ?.let { social.onlyboosts.app.data.MusicSearch.origin = it }
             debugViewOnly(intent); debugBoost(intent)
+            // An error nothing catches, on purpose and a moment after the launch, to try the problem report's record
+            // of one. The words hold a made-up key, which the report must not show.
+            if (intent?.hasExtra("debug_crash") == true) {
+                android.os.Handler(mainLooper).postDelayed({ throw IllegalStateException("debug_crash, secret=" + "ab".repeat(32)) }, 1500)
+            }
             // A made-up connected wallet for checking the Account tab; nothing behind it can pay.
             if (intent?.getBooleanExtra("debug_wallet_preview", false) == true) social.onlyboosts.app.wallet.WalletConnection.debugPreview()
         }

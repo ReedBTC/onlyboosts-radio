@@ -230,7 +230,7 @@ internal fun SearchScreen(
         message?.let {
             val toAccount = when (it) {
                 AccountViewModel.NEEDS_LOGIN -> "Log In"
-                AccountViewModel.NEEDS_WRITING -> "Open Account"
+                AccountViewModel.NEEDS_WRITING -> "Open Settings"
                 else -> null
             }
             Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

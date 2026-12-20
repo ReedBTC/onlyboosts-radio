@@ -31,7 +31,7 @@ class LastPlayed(context: Context) {
     /**
      * A playlist that was playing: which one, the name it was shown under, whether it was shuffled, and its repeat
      * (a [social.onlyboosts.app.radio.PlaylistQueue.Repeat] name). A favorited album played the same way is [kind]
-     * album, with its songs' ids in the album's order.
+     * album, with its songs' ids in the album's order; the member's favorites are [kind] favorites, with neither.
      */
     data class Playlist(
         val guid: String, val title: String, val shuffle: Boolean,
@@ -39,7 +39,7 @@ class LastPlayed(context: Context) {
         val repeat: String = "OFF",
     )
 
-    /** What was playing: [playlist], or null for the radio and Shuffle Favorites. */
+    /** What was playing: [playlist], or null for the radio. */
     fun setPlaylist(playlist: Playlist?) = prefs.edit {
         if (playlist == null) {
             remove(KEY_PLAYLIST_GUID); remove(KEY_PLAYLIST_TITLE); remove(KEY_PLAYLIST_SHUFFLE)

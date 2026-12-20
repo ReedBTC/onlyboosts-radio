@@ -318,7 +318,7 @@ there, I approve. Why don't you start building with that feedback?").
   The phone learns that by reading a playlist once; the directory's own count of each playlist's music, asked of
   OB-web the same day, hides it from the start. This replaces the earlier wording (dimmed and not played).
 - A favorite or a searched song tapped while a playlist plays is heard now, and then the playlist carries on.
-  Starting the radio or Shuffle Favorites replaces the playlist, and the reverse.
+  Starting the radio replaces the playlist, and the reverse.
 - After a restart, Android's resume card and a Bluetooth play press return to the playlist where it stopped.
 
 ### Pinning To Home
@@ -406,8 +406,64 @@ the player." His reference was a screen recording of another music app's player.
 - Favorites: an opened album's songs are listed with their covers, set in under the album.
 - The player's ⋮ menu has **Share**, which hands the song's name and its page on OnlyBoosts to Android's share sheet.
 - A listener who is not logged in is asked once, the first time the app opens, whether to log in ("Log In" leads to
-  the Account tab, "Not Now" closes it). It is never asked again and never stands between the listener and Play.
+  the Settings tab, "Not Now" closes it). It is never asked again and never stands between the listener and Play.
 - For later, from the same notes: a "pin to this station" button on the player once stations exist.
+
+### The Favorites As A List (Reed, 2026-12-20)
+
+Reed, after rc18: "it should kind of treat your favorites list as kind of like a playlist... where you can shuffle it
+and repeat it and stuff like that on the player, and it would give you that little drawer at the bottom."
+
+- **Shuffle on the Favorites tab now plays the favorites as a list**, the way a playlist plays: each song once, with
+  the player's shuffle and repeat buttons and the queue panel. The player's heading reads Favorites and the panel's
+  handle reads "Playing From Your Favorites". Before, Shuffle Favorites was a second station that looked exactly
+  like the radio (the heading said OnlyBoosts Radio), which is what Reed ran into.
+- **It stops at its end unless Repeat is on**, as his playlist ruling has it. This is a change from rc18, where
+  Shuffle Favorites never ended. The station that never ends is still there: the radio with Radio Settings on
+  Favorites Only.
+- **Home has a Favorites section**, under Pinned Stations and above the pins: one row, Your Favorites and the number
+  of songs, with Shuffle and Play. A tap on the row opens the Favorites tab. It is always there (it is not a pin);
+  with no favorites, or logged out, it says so and has no buttons. Reed may give the Favorites tab's place in the
+  bottom bar to something else later (albums), with this row as the way in.
+- Play (not shuffled) goes in the order the Favorites tab lists them: the favorite songs, then each favorite album's
+  songs.
+- **The favorites keep their own rules, not a playlist's.** Don't Recommend takes out a song that is there only
+  through a favorite album and never one favorited by itself, whatever the playlists setting says. With no
+  connection, the list goes on to the next song kept on the phone (Download Favorites) and passes over the rest; a
+  playlist or an album waits for the connection. A boost on a favorite names no playlist. Play Less Often does not
+  thin a list, so it no longer thins Shuffle Favorites; it still does on the radio.
+- The list is read from the phone's copy of the favorites when it starts and again at each lap under Repeat, so a
+  song favorited meanwhile joins at the next lap. A restart resumes on the song that was playing, found by the song
+  and not by its number, since the numbers move when the favorites change.
+- The bottom bar's Account tab is **Settings**, with a gear (Reed, 2026-12-20). The login is still its first row.
+
+### A Failing Connection And The Problem Report (2026-12-20)
+
+A tester, on rc18: "I was listening to mutton mead and music playlist and it crashed for some reason. Was going to skip a
+song but not sure if it crashed before I hit the button or not." Nothing came with it, and the app kept no record.
+
+- **Not reproduced.** 400 skips through that playlist (2,104 entries) on the emulator ended with the app running and
+  its memory steady. The playlist's songs come from OnlyBoosts in pages of 500 (five requests, once, then the phone's
+  copy), not from Podcast Index, and that part worked every time. Reading every playlist's songs when the app opens
+  would cost a request for each page of each playlist on every open, for a problem not shown to be there.
+- **Found on the way: a failing connection was treated as dead links.** When songs would not connect while Android
+  still called the phone online (a network changing under the app, a Wi-Fi sign-in page, a VPN dropping), each was
+  written off for a day and skipped, one every few seconds: 23 songs in a minute and a half on the emulator, the
+  screen walking down the playlist in silence. Now one host that will not connect loses only its own songs; three
+  songs in a row on different hosts, with nothing playing between, is taken as the connection: the songs written off
+  on the way are given back, nothing more is written off, and the song at hand is tried again after 5, 10, 20, 40
+  and 60 seconds, as when Android says there is no connection. If it still will not connect, the list moves on one
+  song, unmarked, so dead links in a row cannot stop it for good. The radio has the same fix.
+- **Found on the way: a song taken out at the moment the playlist handed over its next hundred** was looked up by a
+  place that had just moved, which could take out a later song or end the playlist early. Fixed.
+- **Share A Problem Report** (Settings, under Help). The app now writes down the last error nothing caught as it goes
+  down, and the report adds Android's own record of why the app last stopped: a crash, not responding, short of
+  memory, closed by the listener. That record is kept by Android across updates, so a tester who updates can still
+  send what happened on the build before. Nothing is sent by the app: the row opens Android's share sheet with the
+  text. A key, wallet link, invoice, Nostr id or address in an error's words is taken out before it is written.
+  Release builds shorten code names; `scripts/drop.sh` keeps each release's mapping beside its APK to read a report.
+- Known and left: a headset's or a car's Next on the last song of a playlist does nothing (the app's own Skip ends
+  the playlist, or starts it over under Repeat).
 
 ### Boosting
 

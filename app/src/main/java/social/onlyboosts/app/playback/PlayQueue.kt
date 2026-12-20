@@ -16,6 +16,6 @@ object PlayQueue {
      */
     data class State(val guid: String, val entries: List<PlaylistQueue.Entry>, val index: Int, val playing: Boolean)
 
-    /** Null while the radio or Shuffle Favorites plays: neither is a list with a place in it. */
+    /** Null while the radio plays: it is not a list with a place in it. */
     val state = MutableStateFlow<State?>(null)
 }

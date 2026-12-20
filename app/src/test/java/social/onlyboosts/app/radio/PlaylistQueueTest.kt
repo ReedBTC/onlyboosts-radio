@@ -213,4 +213,64 @@ class PlaylistQueueTest {
         assertEquals(setOf(10, 30, 40, 60), shuffled.map { it.position }.toSet())
         assertTrue(PlaylistQueue.arrange(base, shuffle = false, skip = { true }).isEmpty())
     }
+
+    private fun fav(n: Int, album: String = "album$n", url: String = "https://example.invalid/f$n.mp3") =
+        social.onlyboosts.app.data.Song(itemGuid = "i$n", albumGuid = album, title = "Favorite $n", artist = "Band", album = "Album", artUrl = null, audioUrl = url)
+
+    @Test fun `the favorites play as a list in the order the phone keeps them, each once, numbered from one`() {
+        val saved = listOf(fav(1), fav(2), fav(1), fav(3, url = "https://example.invalid/live.m3u8"), fav(4))
+        val entries = PlaylistQueue.favoriteEntries(saved, chosen = emptySet(), excluded = { false })
+        assertEquals(listOf("Favorite 1", "Favorite 2", "Favorite 4"), entries.map { it.song.title })
+        assertEquals(listOf(1, 2, 3), entries.map { it.position })
+        assertTrue(PlaylistQueue.favoriteEntries(emptyList(), emptySet()) { false }.isEmpty())
+    }
+
+    @Test fun `Don't Recommend takes a favorite album's song out of the favorites, never a song favorited by itself`() {
+        val saved = listOf(fav(1), fav(2), fav(3))
+        val dontRecommend = setOf(fav(1).id, fav(2).id)
+        // The first was favorited by itself; the second is there only through its album.
+        val entries = PlaylistQueue.favoriteEntries(saved, chosen = setOf(fav(1).id), excluded = { it.id in dontRecommend })
+        assertEquals(listOf("Favorite 1", "Favorite 3"), entries.map { it.song.title })
+        assertEquals(listOf(1, 2), entries.map { it.position })
+    }
+
+    @Test fun `with no connection the favorites go on to the next song kept on the phone`() {
+        val entries = PlaylistQueue.favoriteEntries((1..6).map { fav(it) }, emptySet()) { false }
+        val have = setOf(fav(2).id, fav(5).id)
+        val downloaded = { e: PlaylistQueue.Entry -> e.song.id in have }
+        assertEquals(1, PlaylistQueue.nextWhere(entries, 0, downloaded))
+        assertEquals(1, PlaylistQueue.nextWhere(entries, 1, downloaded))
+        assertEquals(4, PlaylistQueue.nextWhere(entries, 2, downloaded))
+        // Past the last downloaded song there is none: the list is at its end.
+        assertEquals(-1, PlaylistQueue.nextWhere(entries, 5, downloaded))
+        assertEquals(-1, PlaylistQueue.nextWhere(entries, 99, downloaded))
+        assertEquals(1, PlaylistQueue.nextWhere(entries, -3, downloaded))
+        assertEquals(-1, PlaylistQueue.nextWhere(entries, 0) { false })
+        // Shuffled, it is the next in the order playing, not in the list's own order.
+        val shuffled = listOf(entries[5], entries[4], entries[0], entries[1])
+        assertEquals(1, PlaylistQueue.nextWhere(shuffled, 0, downloaded))
+        assertEquals(3, PlaylistQueue.nextWhere(shuffled, 2, downloaded))
+    }
+
+    @Test fun `a resume finds the favorite that was playing wherever the list has moved it`() {
+        // It was third of four; a song was favorited above it since, and the one before it removed.
+        val now = PlaylistQueue.favoriteEntries(listOf(fav(9), fav(1), fav(3), fav(4)), emptySet()) { false }
+        assertEquals(3, PlaylistQueue.positionOfSong(now, fav(3).id, fallback = 3))
+        assertEquals(4, PlaylistQueue.positionOfSong(now, fav(4).id, fallback = 2))
+        // The song itself has left the favorites: the place it had is where the list carries on.
+        assertEquals(2, PlaylistQueue.positionOfSong(now, fav(2).id, fallback = 2))
+        assertNull(PlaylistQueue.positionOfSong(now, null, fallback = null))
+        // Shuffled again with the song in front, as a playlist's resume is.
+        val order = PlaylistQueue.arrange(now, shuffle = true, first = PlaylistQueue.positionOfSong(now, fav(4).id, 2), random = Random(3))
+        assertEquals("Favorite 4", order.first().song.title)
+        assertEquals(4, order.size)
+    }
+
+    @Test fun `only the three kinds of list are known, and anything else is a playlist`() {
+        assertEquals(social.onlyboosts.app.data.Pins.ALBUM, PlaylistQueue.kindOf("album"))
+        assertEquals(PlaylistQueue.FAVORITES, PlaylistQueue.kindOf("favorites"))
+        assertEquals(social.onlyboosts.app.data.Pins.PLAYLIST, PlaylistQueue.kindOf("playlist"))
+        assertEquals(social.onlyboosts.app.data.Pins.PLAYLIST, PlaylistQueue.kindOf(null))
+        assertEquals(social.onlyboosts.app.data.Pins.PLAYLIST, PlaylistQueue.kindOf("station"))
+    }
 }

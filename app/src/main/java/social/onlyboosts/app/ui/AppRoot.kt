@@ -103,7 +103,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -156,7 +156,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
     Favorites("Favorites", Icons.Outlined.FavoriteBorder),
     Playlists("Playlists", Icons.AutoMirrored.Outlined.PlaylistPlay),
-    Account("Account", Icons.Outlined.Person),
+    // Settings, with a gear (Reed, 2026-12-20): it was Account. The login is its first row.
+    Settings("Settings", Icons.Outlined.Settings),
 }
 
 @OptIn(UnstableApi::class)
@@ -208,7 +209,7 @@ fun AppRoot(
                         "You can listen without logging in.",
                 )
             },
-            confirmButton = { TextButton(onClick = { loginPrompt = false; nowPlayingOpen = false; tab = Tab.Account }) { Text("Log In") } },
+            confirmButton = { TextButton(onClick = { loginPrompt = false; nowPlayingOpen = false; tab = Tab.Settings }) { Text("Log In") } },
             dismissButton = { TextButton(onClick = { loginPrompt = false }) { Text("Not Now") } },
         )
     }
@@ -234,7 +235,7 @@ fun AppRoot(
                             searchVm, accountVm, playingId = ui.nowPlaying?.id, isPlaying = ui.isPlaying,
                             onPlay = vm::playFound,
                             onBoost = { song -> boostVm.open(song.toNowPlaying()) },
-                            onAccount = { searchOpen = false; tab = Tab.Account },
+                            onAccount = { searchOpen = false; tab = Tab.Settings },
                             onClose = { searchOpen = false },
                         )
                     } else if (pins.firstOrNull { it.key == homePin }?.kind == Pins.ALBUM) {
@@ -277,7 +278,7 @@ fun AppRoot(
                         LaunchedEffect(acct) { vm.loadSavedFavorites() }
                         HomeScreen(
                             ui, settings, favoritesCount = favCount, loggedIn = acct != null,
-                            // While Shuffle Favorites or a playlist plays, the card switches to the radio.
+                            // While a playlist, an album or the favorites play, the card switches to the radio.
                             onPlay = { if (!ui.radioOn) vm.playRadio(); nowPlayingOpen = true },
                             onStart = vm::setRadioStart,
                             onTimes = vm::setFavoriteTimes,
@@ -289,6 +290,12 @@ fun AppRoot(
                             val listed = remember(directory) { (directory as? DirectoryState.Ready)?.playlists?.mapTo(HashSet()) { it.guid } }
                             // A pinned playlist that turned out to hold no music is not shown (music only).
                             val noMusic = (directory as? DirectoryState.Ready)?.noMusic.orEmpty()
+                            FavoritesHomeSection(
+                                ui, favCount, loggedIn = acct != null,
+                                onOpen = { tab = Tab.Favorites },
+                                onPlay = vm::playFavorites,
+                                onToggle = vm::togglePlay,
+                            )
                             PinnedSection(
                                 if (noMusic.isEmpty()) pins else pins.filterNot { it.kind == Pins.PLAYLIST && it.guid in noMusic }, ui,
                                 status = { pin ->
@@ -310,12 +317,13 @@ fun AppRoot(
                     }
                     Tab.Favorites -> FavoritesScreen(
                         accountVm,
-                        onPlay = { vm.playFavorites(); nowPlayingOpen = true },
+                        // The favorites play as a list, with the player's shuffle, repeat and queue panel (Reed, 2026-12-20).
+                        onPlay = { vm.playFavorites(shuffle = true); nowPlayingOpen = true },
                         playingId = ui.nowPlaying?.id,
                         isPlaying = ui.isPlaying,
                         onPlaySong = vm::playSong,
                         onPlaySongs = vm::playSongs,
-                        onGoToAccount = { tab = Tab.Account },
+                        onGoToAccount = { tab = Tab.Settings },
                         pinnedAlbums = remember(pins) { pins.filter { it.kind == Pins.ALBUM }.mapTo(HashSet()) { it.guid } },
                         onPin = playlistsVm::setPinned,
                     )
@@ -323,10 +331,10 @@ fun AppRoot(
                         playlistsVm, accountVm, ui,
                         stack = playlistStack, onNavigate = { playlistStack = it },
                         onPlay = vm::playPlaylist, onToggle = vm::togglePlay,
-                        onAccount = { tab = Tab.Account },
+                        onAccount = { tab = Tab.Settings },
                         onBoost = boostVm::open,
                     )
-                    Tab.Account -> {
+                    Tab.Settings -> {
                         val w by boostVm.wallet.collectAsStateWithLifecycle()
                         val balance by boostVm.walletBalance.collectAsStateWithLifecycle()
                         AccountScreen(
@@ -359,14 +367,14 @@ fun AppRoot(
                             // The song playing now keeps what it is playing from (a playlist is named on its boost).
                             onBoost = { p -> close(); boostVm.open(if (p.id == np.id) np else p.toNowPlaying()) },
                             onPlay = { p -> close(); vm.playFromHistory(p.id) },
-                            onAccount = { close(); nowPlayingOpen = false; tab = Tab.Account },
+                            onAccount = { close(); nowPlayingOpen = false; tab = Tab.Settings },
                             onDismiss = close,
                         )
                     },
                     onSongInfo = { infoVm.open(np) },
                     info = { SongInfoSheet(infoVm, onDismiss = infoVm::close) },
                     onClose = { nowPlayingOpen = false },
-                    onAccount = { nowPlayingOpen = false; tab = Tab.Account },
+                    onAccount = { nowPlayingOpen = false; tab = Tab.Settings },
                     onToggle = vm::togglePlay,
                     onSkip = vm::skip,
                     onPrevious = vm::previous,
@@ -399,7 +407,7 @@ fun AppRoot(
     val profile by accountVm.profile.collectAsStateWithLifecycle()
     BoostDialog(
         boostVm, signedIn = acct != null, profileName = profile?.name,
-        onLogIn = { boostVm.close(); nowPlayingOpen = false; tab = Tab.Account },
+        onLogIn = { boostVm.close(); nowPlayingOpen = false; tab = Tab.Settings },
     )
     // The wallet sheet opened from the Account tab, with no boost window behind it.
     val walletOpen by boostVm.walletSheet.collectAsStateWithLifecycle()
@@ -488,9 +496,12 @@ private fun RadioSettingsSheet(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Text("Radio Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
-                if (ui.playlist != null) "A playlist is playing; these apply the next time the radio plays."
-                else if (ui.shufflingFavorites) "Shuffle Favorites is playing; these apply the next time the radio plays."
-                else "A change is heard from the next song.",
+                when (ui.playlist?.kind) {
+                    null -> "A change is heard from the next song."
+                    PlaylistQueue.FAVORITES -> "Your favorites are playing; these apply the next time the radio plays."
+                    Pins.ALBUM -> "An album is playing; these apply the next time the radio plays."
+                    else -> "A playlist is playing; these apply the next time the radio plays."
+                },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(16.dp))
@@ -514,7 +525,7 @@ private fun RadioSettingsSheet(
                 ) { onTimes(n) }
             }
             val note = when {
-                !loggedIn -> "Log in on the Account tab to add your favorites to the radio."
+                !loggedIn -> "Log in on the Settings tab to add your favorites to the radio."
                 favoritesCount == 0 -> "Favorite songs to add them to the radio."
                 favoritesOnly -> "With favorites only, every song is a favorite."
                 else -> null
@@ -525,7 +536,7 @@ private fun RadioSettingsSheet(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "Play Less Often's settings are on the Account tab.",
+                "Play Less Often's settings are on the Settings tab.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -796,8 +807,8 @@ private fun NowPlayingScreen(
                 IconButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterStart)) {
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
                 }
-                // What is playing: the radio, or a playlist (its name is on the line under the song's figures).
-                Text(when (ui.playlist?.kind) { null -> "OnlyBoosts Radio"; Pins.ALBUM -> "Album"; else -> "Playlist" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
+                // What is playing: the radio, or a list (a playlist's name is on the line under the song's figures).
+                Text(when (ui.playlist?.kind) { null -> "OnlyBoosts Radio"; Pins.ALBUM -> "Album"; PlaylistQueue.FAVORITES -> "Favorites"; else -> "Playlist" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
                 Row(Modifier.align(Alignment.CenterEnd)) {
                     IconButton(onClick = { historyOpen = true }) {
                         Icon(Icons.Outlined.History, contentDescription = "Recently Played")
@@ -926,7 +937,7 @@ private fun NowPlayingScreen(
                 favorite.message?.let {
                     val toAccount = when (it) {
                         AccountViewModel.NEEDS_LOGIN -> "Log In"
-                        AccountViewModel.NEEDS_WRITING -> "Open Account"
+                        AccountViewModel.NEEDS_WRITING -> "Open Settings"
                         else -> null
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1205,7 +1216,7 @@ private fun HistorySheet(
             message?.let {
                 val toAccount = when (it) {
                     AccountViewModel.NEEDS_LOGIN -> "Log In"
-                    AccountViewModel.NEEDS_WRITING -> "Open Account"
+                    AccountViewModel.NEEDS_WRITING -> "Open Settings"
                     else -> null
                 }
                 Row(Modifier.padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

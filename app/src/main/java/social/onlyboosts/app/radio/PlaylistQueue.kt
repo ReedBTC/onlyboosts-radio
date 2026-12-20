@@ -1,5 +1,6 @@
 package social.onlyboosts.app.radio
 
+import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.data.PlaylistTrack
 import social.onlyboosts.app.data.Song
 import kotlin.random.Random
@@ -11,6 +12,48 @@ import kotlin.random.Random
 object PlaylistQueue {
     /** One entry that can play, at the curator's [position]. */
     data class Entry(val position: Int, val song: Song)
+
+    /**
+     * The member's own favorites played as a list (Reed, 2026-12-20): a third kind of list beside a playlist and a
+     * favorited album ([Pins.PLAYLIST], [Pins.ALBUM]). It is not a pin and it is no playlist: nothing is asked of
+     * OnlyBoosts for it, and a boost never names it.
+     */
+    const val FAVORITES = "favorites"
+
+    /** What stands where a playlist's guid does while the favorites play. No feed's guid is this word. */
+    const val FAVORITES_GUID = "favorites"
+
+    /** The kind a stored or passed name stands for. Anything unknown is a playlist, as it was before there were kinds. */
+    fun kindOf(name: String?): String = when (name) {
+        Pins.ALBUM -> Pins.ALBUM
+        FAVORITES -> FAVORITES
+        else -> Pins.PLAYLIST
+    }
+
+    /**
+     * The member's favorites as a list to play: every favorite song and every song of each favorite album, in the
+     * order the phone keeps them, each once and numbered from one. A song that is there only through a favorite
+     * album leaves when the member said Don't Recommend on it ([excluded]); a song favorited by itself ([chosen])
+     * never does, the radio's rule for favorites. The numbers are places in the list as it is now, not names for
+     * the songs: the list changes whenever the member favorites.
+     */
+    fun favoriteEntries(saved: List<Song>, chosen: Set<String>, excluded: (Song) -> Boolean): List<Entry> =
+        saved.distinctBy { it.id }
+            .filter { !SongRules.isStream(it.audioUrl) && (it.id in chosen || !excluded(it)) }
+            .mapIndexed { i, s -> Entry(i + 1, s) }
+
+    /** The first entry at or after [from] that [ok] passes, or -1: the next favorite on the phone with no connection. */
+    fun nextWhere(entries: List<Entry>, from: Int, ok: (Entry) -> Boolean): Int {
+        for (i in from.coerceAtLeast(0) until entries.size) if (ok(entries[i])) return i
+        return -1
+    }
+
+    /**
+     * Where a resume lands in a list whose numbers are not stable (the favorites): at the entry that holds the song
+     * that was playing, wherever it is now; else at [fallback], the number it had.
+     */
+    fun positionOfSong(base: List<Entry>, songId: String?, fallback: Int?): Int? =
+        base.firstOrNull { it.song.id == songId }?.position ?: fallback
 
     /**
      * The entry as a song the player can take, or null when it cannot be played here: no audio address (the site has

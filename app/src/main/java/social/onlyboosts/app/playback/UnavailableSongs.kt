@@ -14,6 +14,11 @@ class UnavailableSongs(context: Context) {
         prefs.edit { putLong(songId, System.currentTimeMillis()) }
     }
 
+    /** Written off by mistake: it was the connection that failed, not the song's link. */
+    fun unmark(songIds: Collection<String>) {
+        if (songIds.isNotEmpty()) prefs.edit { songIds.forEach { remove(it) } }
+    }
+
     fun current(): Set<String> {
         val cutoff = System.currentTimeMillis() - RETRY_AFTER_MS
         val stale = prefs.all.filter { (it.value as? Long ?: 0L) < cutoff }.keys

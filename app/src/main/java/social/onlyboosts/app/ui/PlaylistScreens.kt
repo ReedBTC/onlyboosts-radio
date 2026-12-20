@@ -724,7 +724,7 @@ internal fun PlaylistScreen(
                 }
             }
             ready != null -> {
-                val playing = ui.nowPlaying?.takeIf { it.playlistGuid == guid && it.playlistKind != Pins.ALBUM }
+                val playing = ui.nowPlaying?.takeIf { it.playlistGuid == guid && it.playlistKind == Pins.PLAYLIST }
                 playlistSongs(
                     ready.tracks, songs,
                     playingPosition = playing?.playlistPosition,

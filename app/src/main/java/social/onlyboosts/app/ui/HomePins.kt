@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -62,6 +63,72 @@ internal class PinStatus(
     /** Why it cannot be played ("No longer on OnlyBoosts"); null when it can. */
     val unavailable: String? = null,
 )
+
+/**
+ * Home's Favorites section (Reed, 2026-12-20): one row, under the stations and above the pins, that plays the
+ * member's favorites in one tap, shuffled or in order, as a list with the player's shuffle, repeat and queue panel.
+ * A tap on the row itself opens the Favorites tab. It is not a pin: it is always there and has no menu. [count] is
+ * what Home already knows of the favorites; nothing is read for it.
+ */
+@Composable
+internal fun FavoritesHomeSection(
+    ui: PlayerUi,
+    count: Int,
+    loggedIn: Boolean,
+    onOpen: () -> Unit,
+    /** Play them in the Favorites tab's order, or shuffled. */
+    onPlay: (shuffle: Boolean) -> Unit,
+    onToggle: () -> Unit,
+) {
+    val current = ui.playlist?.kind == PlaylistQueue.FAVORITES
+    val active = current && (ui.isPlaying || ui.buffering)
+    val starting = ui.startingPlaylist == PlaylistQueue.FAVORITES_GUID
+    Text("Favorites", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(4.dp))
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Open the Favorites tab", onClick = onOpen)
+            .padding(vertical = 6.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Favorite, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                FAVORITES_TITLE, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                when {
+                    count > 0 -> songCount(count)
+                    loggedIn -> "The songs you favorite are kept here."
+                    else -> "Log in to keep the songs you favorite."
+                },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (count > 0) {
+            // The same two buttons a pinned playlist has, the same size, so the rows line up.
+            IconButton(onClick = { onPlay(true) }, enabled = !starting, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle $FAVORITES_TITLE", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            // Play and pause while the favorites are what is playing; otherwise play starts them from the top.
+            FilledTonalIconButton(onClick = { if (current) onToggle() else onPlay(false) }, enabled = !starting, modifier = Modifier.size(40.dp)) {
+                if (starting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Icon(if (active) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (active) "Pause $FAVORITES_TITLE" else "Play $FAVORITES_TITLE")
+            }
+        }
+        // Where a pin's menu button is, so the two buttons sit in the same columns as the pins' below: the row leads on.
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+}
 
 /**
  * Home's pins (Reed, 2026-12-20): the playlists the listener pinned under Pinned Playlists, each with its own

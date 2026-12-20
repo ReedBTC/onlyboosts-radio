@@ -70,6 +70,9 @@ out=~/apk-builds/onlyboosts-radio
 mkdir -p "$out"
 copy="$out/OBRadio-$name.apk"
 cp "$apk" "$copy"
+# The names in a release build are shortened. A problem report from a tester (Settings, Share A Problem Report) is
+# read back with this build's own mapping, so it is kept beside the APK. It stays on this machine.
+gzip -c app/build/outputs/mapping/release/mapping.txt > "$out/OBRadio-$name-mapping.txt.gz"
 echo "Built $name (versionCode $code): $copy"
 
 if $publish; then

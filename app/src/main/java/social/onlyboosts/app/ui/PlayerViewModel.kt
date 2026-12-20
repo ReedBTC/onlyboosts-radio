@@ -83,19 +83,21 @@ data class PlayerUi(
     val positionMs: Long = 0,
     /** Null when the length isn't known, as with a live-event stream. */
     val durationMs: Long? = null,
-    /** Shuffle Favorites, not the radio, is what is playing (or paused). */
-    val shufflingFavorites: Boolean = false,
     /** A playlist, not the radio, is what is playing (or paused, or stopped at its end). */
     val playlist: PlayingPlaylist? = null,
     /** The playlist being started: its songs are being read before the first one plays. */
     val startingPlaylist: String? = null,
 ) {
-    /** The radio itself is what is playing or paused: not Shuffle Favorites, not a playlist. */
-    val radioOn: Boolean get() = nowPlaying != null && !shufflingFavorites && playlist == null
+    /** The radio itself is what is playing or paused: not a playlist, an album or the favorites. */
+    val radioOn: Boolean get() = nowPlaying != null && playlist == null
 }
 
+/** The name the member's favorites go by where a playlist's name would be: Home's row, the player's queue panel. */
+const val FAVORITES_TITLE = "Your Favorites"
+
 /**
- * [kind] is what it is: a playlist, or a favorited album played the same way ([social.onlyboosts.app.data.Pins]).
+ * [kind] is what it is: a playlist, a favorited album played the same way ([social.onlyboosts.app.data.Pins]), or
+ * the member's favorites ([PlaylistQueue.FAVORITES]).
  * [shuffle] and [repeat] are the listener's, changed from the player while it plays.
  */
 data class PlayingPlaylist(
@@ -138,7 +140,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playRadio() = start(RadioService.COMMAND_START_RADIO)
 
-    fun playFavorites() = start(RadioService.COMMAND_START_FAVORITES)
+    /**
+     * Plays the member's favorites the way a playlist plays (Reed, 2026-12-20): each song once, shuffled or in the
+     * order the Favorites tab lists them, with the player's shuffle, repeat and queue panel. It stops at its end
+     * unless Repeat is on. The radio's Favorites Only setting is the station that never ends.
+     */
+    fun playFavorites(shuffle: Boolean) =
+        startList(PlaylistQueue.FAVORITES, PlaylistQueue.FAVORITES_GUID, FAVORITES_TITLE, shuffle, null, emptyList())
 
     /** The radio settings. */
     val radioSettings: StateFlow<RadioSettings.Settings> = RadioSettings.settings.also { RadioSettings.load(app) }
@@ -360,11 +368,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 nowPlaying = now,
                 positionMs = c.currentPosition.coerceAtLeast(0),
                 durationMs = c.duration.takeIf { d -> d != C.TIME_UNSET && d > 0 && !c.isCurrentMediaItemLive },
-                shufflingFavorites = now != null && c.sessionExtras.getBoolean(RadioService.EXTRA_SHUFFLING_FAVORITES),
                 playlist = c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_GUID)?.takeIf { now != null }?.let { g ->
                     PlayingPlaylist(
                         g, c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_TITLE).orEmpty(), c.sessionExtras.getBoolean(RadioService.EXTRA_PLAYLIST_SHUFFLE),
-                        c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_KIND) ?: Pins.PLAYLIST,
+                        PlaylistQueue.kindOf(c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_KIND)),
                         PlaylistQueue.Repeat.of(c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_REPEAT)),
                     )
                 },

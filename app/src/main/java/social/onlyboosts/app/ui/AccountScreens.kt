@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Snooze
@@ -131,7 +132,7 @@ fun AccountScreen(
     LaunchedEffect(wallet.connected, balance.at) { if (wallet.connected) onRefreshWallet() }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(vertical = 20.dp)) {
-        Text("Account", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
+        Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
         Spacer(Modifier.height(16.dp))
         val acct = account
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -233,6 +234,22 @@ fun AccountScreen(
                 }
                 Spacer(Modifier.width(12.dp))
                 Switch(checked = writing, onCheckedChange = vm::setWriting)
+            }
+        }
+        // For a tester whose app stopped by itself (2026-12-20). The app sends nothing: this opens Android's
+        // share sheet with the text, for the listener to read and send to whoever asked.
+        SectionLabel("Help")
+        SettingRow(
+            Icons.Outlined.BugReport, "Share A Problem Report",
+            "If the app closed by itself, this is what Android and the app recorded about it. You choose who gets it.",
+        ) {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, "OB Radio problem report")
+                .putExtra(Intent.EXTRA_TEXT, social.onlyboosts.app.ProblemReport.text(context))
+            try {
+                context.startActivity(Intent.createChooser(send, "Share A Problem Report"))
+            } catch (e: android.content.ActivityNotFoundException) {
+                android.widget.Toast.makeText(context, "No app on this phone can share text.", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
         if (acct != null) {

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import social.onlyboosts.app.data.Pins
+import social.onlyboosts.app.radio.PlaylistQueue
 
 /** Which boosts carry a playlist: only a song playing from one (Reed, 2026-12-20; docs/money-paths.md on the site). */
 class BoostTargetTest {
@@ -22,6 +23,8 @@ class BoostTargetTest {
         assertNull(boostTargetOf(np())!!.playlistGuid)
         // A favorited album played from a Home pin is not a playlist.
         assertNull(boostTargetOf(np("album", Pins.ALBUM))!!.playlistGuid)
+        // The member's favorites played as a list are no playlist either, and the word standing for their guid is no feed's.
+        assertNull(boostTargetOf(np(PlaylistQueue.FAVORITES_GUID, PlaylistQueue.FAVORITES))!!.playlistGuid)
         assertNull(boostTargetOf(np("", Pins.PLAYLIST))!!.playlistGuid)
         assertNull(boostTargetOf(np("pl", null))!!.playlistGuid)
         // Recently Played and search hand over a song with no playlist on it.
