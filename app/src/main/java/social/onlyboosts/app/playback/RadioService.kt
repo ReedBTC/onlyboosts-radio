@@ -47,6 +47,7 @@ import social.onlyboosts.app.R
 import social.onlyboosts.app.data.ArtCache
 import social.onlyboosts.app.data.ChartRepository
 import social.onlyboosts.app.data.ForYouRepository
+import social.onlyboosts.app.data.Albums
 import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.data.PlaylistRepository
 import social.onlyboosts.app.radio.PlaylistQueue
@@ -391,9 +392,9 @@ class RadioService : MediaLibraryService() {
             // The member's favorites as a list (Reed, 2026-12-20), from the phone's copy. Nothing is asked of anyone.
             favoriteEntries().ifEmpty { return null to "No favorite songs to play yet." }
         } else if (album) {
-            // A favorited album (Reed, 2026-12-20): its songs as the phone kept them from the member's favorites.
-            PlaylistQueue.albumEntries(songIds, FavoritesRepository.savedSongs(this).associateBy { it.id })
-                .ifEmpty { return null to "This album is no longer in your favorites, so it can't be played from here." }
+            // An album (PLAN.md Albums): its songs as the phone kept them, from the favorites or from its own feed.
+            PlaylistQueue.albumEntries(songIds, Albums.lookup(this, guid))
+                .ifEmpty { return null to "This album's songs aren't on this phone. Open it again with a connection." }
         } else {
             val tracks = when (val got = PlaylistRepository(this).songs(guid, all = true)) {
                 // Part of a list is never played as if it were the list.

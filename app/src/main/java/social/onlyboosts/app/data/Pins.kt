@@ -24,10 +24,15 @@ data class Pin(
     val artUrl: String? = null,
     /** How many songs it holds, as last seen. */
     val songs: Int? = null,
-    /** An album's songs in its own order (album guid, newline, item guid), as last seen in the member's favorites. */
+    /** An album's songs in its own order (album guid, newline, item guid), as last seen. */
     val songIds: List<String> = emptyList(),
+    /** An album's RSS address, so its songs can be read again; null on pins made before albums could be any album. */
+    val feedUrl: String? = null,
 ) {
     val key: String get() = "$kind:$guid"
+
+    /** A pinned album as an album to open. */
+    fun albumRef() = AlbumRef(guid, title, subtitle, artUrl, feedUrl)
 }
 
 /**
@@ -80,7 +85,7 @@ object Pins {
     @Synchronized fun refreshAlbums(context: Context, albums: List<Pin>) {
         load(context)
         val byGuid = albums.associateBy { it.guid }
-        val next = _pins.value.map { p -> if (p.kind == ALBUM) byGuid[p.guid] ?: p else p }
+        val next = _pins.value.map { p -> if (p.kind == ALBUM) byGuid[p.guid]?.let { it.copy(feedUrl = it.feedUrl ?: p.feedUrl) } ?: p else p }
         if (next != _pins.value) save(context, next)
     }
 
@@ -97,6 +102,10 @@ object Pins {
             p.copy(title = row.title, subtitle = row.credit, artUrl = row.artUrl, songs = row.musicSongs)
         }
     }
+
+    /** An album as a pin, with its songs as read. */
+    fun ofAlbum(ref: AlbumRef, songs: List<Song>) =
+        Pin(ALBUM, ref.guid, ref.title, ref.artist, ref.artUrl ?: songs.firstOrNull()?.artUrl, songs.size, songs.map { it.id }, ref.feedUrl ?: songs.firstOrNull()?.feedUrl)
 
     /** A playlist as a pin. */
     fun of(p: Playlist) = Pin(PLAYLIST, p.guid, p.title, p.credit, p.artUrl, p.musicSongs)

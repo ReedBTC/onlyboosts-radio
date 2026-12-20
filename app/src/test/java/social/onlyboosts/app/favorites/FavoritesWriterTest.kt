@@ -350,6 +350,42 @@ class FavoritesWriterTest {
         assertEquals("music", runOf(first.event!!.tags, ALB))
     }
 
+    // An album favorite (PLAN.md Albums, The Heart On An Album): a feed entry in the list's music run, the website's
+    // album card heart (docs/favorites.md). It joins the existing music run, never opens a second, and leaves the
+    // playlist's musicL run and every other entry as they were.
+    private val ALB2 = "podcast:guid:eeeeeeee-0000-4000-8000-000000000005"
+
+    @Test fun `albums - the heart's own change, as the app builds it, joins the music run and removes cleanly`() = go {
+        val w = twoRelays()
+        hold(w, list(bmbShaped(), "", 1000))
+        val store = MemStore()
+        val guid = ALB2.removePrefix("podcast:guid:")
+        val change = social.onlyboosts.app.ui.AccountViewModel.albumChange(guid, add = true)
+        assertEquals(Change(add = true, kind = "feed", id = ALB2, medium = "music"), change)
+        val add = writer(w, store).sync(listOf(change))
+        assertEquals(add.toString().take(200), Status.PUBLISHED, add.status)
+        val tags = add.event!!.tags
+        assertEquals("music", runOf(tags, ALB2))
+        assertEquals("one music run, not a second", 1, mediums(tags).count { it == "music" })
+        assertEquals("the playlist stays in its musicL run", "musicL", runOf(tags, PL1))
+        for (t in bmbShaped().filter { it[0] == "i" }) assertTrue("${t.joinToString(" ")} unchanged", tags.any { it == t })
+        clock += 10
+        val rm = writer(w, store).sync(listOf(social.onlyboosts.app.ui.AccountViewModel.albumChange(guid, add = false)))
+        assertEquals(rm.toString().take(200), Status.PUBLISHED, rm.status)
+        assertEquals(null, runOf(rm.event!!.tags, ALB2))
+        assertEquals("the other album stays", "music", runOf(rm.event!!.tags, ALB))
+        assertEquals("musicL", runOf(rm.event!!.tags, PL1))
+    }
+
+    @Test fun `albums - the heart on a list with no music yet opens the music run`() = go {
+        val w = twoRelays()
+        hold(w, list(listOf(listOf("alt", ALT), listOf("visibility", "public"), listOf("medium", "podcast"), listOf("i", FEED), listOf("k", "podcast:guid"))))
+        val r = writer(w, MemStore()).sync(listOf(social.onlyboosts.app.ui.AccountViewModel.albumChange(ALB2.removePrefix("podcast:guid:"), add = true)))
+        assertEquals(Status.PUBLISHED, r.status)
+        assertEquals("music", runOf(r.event!!.tags, ALB2))
+        assertEquals("podcast", runOf(r.event!!.tags, FEED))
+    }
+
     @Test fun `playlists - a PRIVATE musicL entry survives a merge, inside the encrypted half, case kept`() = go {
         val w = twoRelays()
         val inside = Merge.encodePlaintext(bmbShaped().filter { it[0] != "alt" })

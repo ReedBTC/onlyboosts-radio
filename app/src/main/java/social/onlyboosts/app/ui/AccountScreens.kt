@@ -1,5 +1,6 @@
 package social.onlyboosts.app.ui
 
+import social.onlyboosts.app.data.AlbumRef
 import social.onlyboosts.app.data.Pin
 import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.data.Song
@@ -431,12 +432,17 @@ fun FavoritesScreen(
     /** The albums pinned to Home, and Pin To Home or Unpin From Home for one (Reed, 2026-12-20). */
     pinnedAlbums: Set<String>,
     onPin: (Pin, Boolean) -> Unit,
+    /** Back to Home, where the Favorites screen opens from (it left the bottom bar, Reed 2026-12-20). */
+    onBack: (() -> Unit)? = null,
 ) {
     val state by vm.favorites.collectAsStateWithLifecycle()
     val decrypt = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) vm.onDecryptResult(r.data)
     }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (onBack != null && state !is FavoritesState.Loaded) {
+            IconButton(onClick = onBack, modifier = Modifier.padding(8.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+        }
         when (val s = state) {
             FavoritesState.LoggedOut -> Centered {
                 Icon(Icons.Outlined.FavoriteBorder, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.secondary)
@@ -472,6 +478,7 @@ fun FavoritesScreen(
                 pinnedAlbums = pinnedAlbums,
                 onPin = onPin,
                 onRefresh = { vm.refreshFavorites() },
+                onBack = onBack,
                 onUnlock = { s.snapshot.lockedCiphertext?.let { ct -> vm.decryptIntent(ct)?.let { decrypt.launch(it) } } },
             )
         }
@@ -493,6 +500,7 @@ private fun FavoritesList(
     pinnedAlbums: Set<String>,
     onPin: (Pin, Boolean) -> Unit,
     onRefresh: () -> Unit,
+    onBack: (() -> Unit)?,
     onUnlock: () -> Unit,
 ) {
     val byId = remember(snap) { snap.playable.associateBy { it.id } }
@@ -500,6 +508,7 @@ private fun FavoritesList(
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                onBack?.let { IconButton(onClick = it, modifier = Modifier.padding(end = 4.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } }
                 Text("Favorites", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TextButton(onClick = onRefresh) { Text("Refresh") }
             }
@@ -612,8 +621,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
 }
 
 /** A favorite album as a pin: what Home draws, and the album's songs in its own order. */
-internal fun albumPin(row: FavoritesRepository.Row, songs: List<Song>) =
-    Pin(Pins.ALBUM, row.key, row.title, row.subtitle, row.image ?: songs.firstOrNull()?.artUrl, songs.size, songs.map { it.id })
+internal fun albumPin(row: FavoritesRepository.Row, songs: List<Song>) = Pins.ofAlbum(albumRef(row, songs), songs)
+
+/** A favorite album as an album to open; its feed's address comes with its songs. */
+internal fun albumRef(row: FavoritesRepository.Row, songs: List<Song>?) =
+    AlbumRef(row.key, row.title, row.subtitle, row.image ?: songs?.firstOrNull()?.artUrl, songs?.firstNotNullOfOrNull { it.feedUrl })
 
 /**
  * Favorite albums (Reed, 2026-12-18): a tap opens the album's songs underneath it, like a drawer, and a tap on one

@@ -103,6 +103,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -152,10 +155,13 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 
+// Home, Stations, Playlists, Albums, Settings (Reed, 2026-12-20, PLAN.md Albums). Favorites left the bar: Home's
+// Favorites row and its ⋮ menu open it.
 private enum class Tab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
-    Favorites("Favorites", Icons.Outlined.FavoriteBorder),
+    Stations("Stations", Icons.Outlined.Radio),
     Playlists("Playlists", Icons.AutoMirrored.Outlined.PlaylistPlay),
+    Albums("Albums", Icons.Outlined.Album),
     // Settings, with a gear (Reed, 2026-12-20): it was Account. The login is its first row.
     Settings("Settings", Icons.Outlined.Settings),
 }
@@ -167,6 +173,7 @@ fun AppRoot(
     infoVm: SongInfoViewModel = viewModel(),
     searchVm: SearchViewModel = viewModel(),
     playlistsVm: PlaylistsViewModel = viewModel(),
+    albumsVm: AlbumsViewModel = viewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
@@ -174,8 +181,12 @@ fun AppRoot(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     // Where the listener is inside the Playlists tab, newest last; empty is its front page.
     var playlistStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // Where the listener is inside the Albums tab, newest last; empty is its front page.
+    var albumStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
     // A pin opened from Home (its key): it shows on the Home tab, and back returns to Home.
     var homePin by rememberSaveable { mutableStateOf<String?>(null) }
+    // The Favorites screen, opened from Home (it left the bottom bar, Reed 2026-12-20); back returns to Home.
+    var favoritesOpen by rememberSaveable { mutableStateOf(false) }
     val pins by Pins.pins.collectAsStateWithLifecycle()
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Pins.load(appContext) } }
@@ -238,16 +249,30 @@ fun AppRoot(
                             onAccount = { searchOpen = false; tab = Tab.Settings },
                             onClose = { searchOpen = false },
                         )
+                    } else if (favoritesOpen) {
+                        FavoritesScreen(
+                            accountVm,
+                            // The favorites play as a list, with the player's shuffle, repeat and queue panel (Reed, 2026-12-20).
+                            onPlay = { vm.playFavorites(shuffle = true); nowPlayingOpen = true },
+                            onGoToAccount = { favoritesOpen = false; tab = Tab.Settings },
+                            playingId = ui.nowPlaying?.id,
+                            isPlaying = ui.isPlaying,
+                            onPlaySong = vm::playSong,
+                            onPlaySongs = vm::playSongs,
+                            pinnedAlbums = remember(pins) { pins.filter { it.kind == Pins.ALBUM }.mapTo(HashSet()) { it.guid } },
+                            onPin = playlistsVm::setPinned,
+                            onBack = { favoritesOpen = false },
+                        )
                     } else if (pins.firstOrNull { it.key == homePin }?.kind == Pins.ALBUM) {
                         val pin = pins.first { it.key == homePin }
                         val favState by accountVm.favorites.collectAsStateWithLifecycle()
-                        PinnedAlbumScreen(
-                            pin, ui,
-                            unavailable = albumUnavailable(pin, favState),
-                            onUnpin = { playlistsVm.setPinned(pin, false) },
+                        AlbumScreen(
+                            albumsVm, accountVm, pin.albumRef(),
+                            favoriteSongs = favoriteAlbumSongs((favState as? FavoritesState.Loaded)?.snapshot, pin.guid),
+                            ui = ui, pinned = true, onPin = playlistsVm::setPinned,
                             onBack = { homePin = null },
-                            onPlay = { shuffle, position -> vm.playAlbum(pin.guid, pin.title, pin.songIds, shuffle, position) },
-                            onToggle = vm::togglePlay,
+                            onPlay = { ref, ids, shuffle, position -> vm.playAlbum(ref.guid, ref.title, ids, shuffle, position) },
+                            onToggle = vm::togglePlay, onBoost = boostVm::open,
                         )
                     } else if (pins.firstOrNull { it.key == homePin }?.kind == Pins.PLAYLIST) {
                         val pin = pins.first { it.key == homePin }
@@ -283,6 +308,7 @@ fun AppRoot(
                             onStart = vm::setRadioStart,
                             onTimes = vm::setFavoriteTimes,
                             onSearch = { searchOpen = true },
+                            onFavorites = { favoritesOpen = true },
                         ) {
                             val directory by playlistsVm.directory.collectAsStateWithLifecycle()
                             // The phone's copy only, so a pin OnlyBoosts no longer lists can say so. Home asks no one.
@@ -292,7 +318,7 @@ fun AppRoot(
                             val noMusic = (directory as? DirectoryState.Ready)?.noMusic.orEmpty()
                             FavoritesHomeSection(
                                 ui, favCount, loggedIn = acct != null,
-                                onOpen = { tab = Tab.Favorites },
+                                onOpen = { favoritesOpen = true },
                                 onPlay = vm::playFavorites,
                                 onToggle = vm::togglePlay,
                             )
@@ -300,7 +326,8 @@ fun AppRoot(
                                 if (noMusic.isEmpty()) pins else pins.filterNot { it.kind == Pins.PLAYLIST && it.guid in noMusic }, ui,
                                 status = { pin ->
                                     PinStatus(
-                                        unavailable = if (pin.kind == Pins.ALBUM) albumUnavailable(pin, favState)
+                                        // An album plays from the phone's copy of its songs, favorite or not.
+                                        unavailable = if (pin.kind == Pins.ALBUM) null
                                         else "No longer on OnlyBoosts".takeIf { listed != null && pin.guid !in listed },
                                     )
                                 },
@@ -312,25 +339,36 @@ fun AppRoot(
                                 onToggle = vm::togglePlay,
                                 onUnpin = { pin -> playlistsVm.setPinned(pin, false) },
                                 onGoToPlaylists = { playlistStack = emptyList(); tab = Tab.Playlists },
+                                onGoToAlbums = { albumStack = emptyList(); tab = Tab.Albums },
                             )
                         }
                     }
-                    Tab.Favorites -> FavoritesScreen(
-                        accountVm,
-                        // The favorites play as a list, with the player's shuffle, repeat and queue panel (Reed, 2026-12-20).
-                        onPlay = { vm.playFavorites(shuffle = true); nowPlayingOpen = true },
-                        playingId = ui.nowPlaying?.id,
-                        isPlaying = ui.isPlaying,
-                        onPlaySong = vm::playSong,
-                        onPlaySongs = vm::playSongs,
-                        onGoToAccount = { tab = Tab.Settings },
-                        pinnedAlbums = remember(pins) { pins.filter { it.kind == Pins.ALBUM }.mapTo(HashSet()) { it.guid } },
-                        onPin = playlistsVm::setPinned,
-                    )
+                    Tab.Stations -> {
+                        val settings by vm.radioSettings.collectAsStateWithLifecycle()
+                        val favState by accountVm.favorites.collectAsStateWithLifecycle()
+                        val acct by accountVm.account.collectAsStateWithLifecycle()
+                        val saved by vm.savedFavorites.collectAsStateWithLifecycle()
+                        val favCount = if (acct == null) 0 else (favState as? FavoritesState.Loaded)?.snapshot?.playable?.size ?: saved
+                        StationsScreen(
+                            ui, settings, favoritesCount = favCount, loggedIn = acct != null,
+                            onPlay = { if (!ui.radioOn) vm.playRadio(); nowPlayingOpen = true },
+                            onStart = vm::setRadioStart,
+                            onTimes = vm::setFavoriteTimes,
+                        )
+                    }
                     Tab.Playlists -> PlaylistsTab(
                         playlistsVm, accountVm, ui,
                         stack = playlistStack, onNavigate = { playlistStack = it },
                         onPlay = vm::playPlaylist, onToggle = vm::togglePlay,
+                        onAccount = { tab = Tab.Settings },
+                        onBoost = boostVm::open,
+                    )
+                    Tab.Albums -> AlbumsTab(
+                        albumsVm, accountVm, ui,
+                        stack = albumStack, onNavigate = { albumStack = it },
+                        onPlay = { ref, ids, shuffle, position -> vm.playAlbum(ref.guid, ref.title, ids, shuffle, position) },
+                        onToggle = vm::togglePlay,
+                        onPin = playlistsVm::setPinned,
                         onAccount = { tab = Tab.Settings },
                         onBoost = boostVm::open,
                     )
@@ -390,14 +428,17 @@ fun AppRoot(
       TabBar(
           tab, playerOpen = nowPlayingOpen && ui.nowPlaying != null,
           onSelect = { t ->
-              if (t == Tab.Home && tab == Tab.Home) { searchOpen = false; homePin = null }
+              if (t == Tab.Home && tab == Tab.Home) { searchOpen = false; homePin = null; favoritesOpen = false }
               // The tab's own button, pressed while on it, goes back to its front page.
               if (t == Tab.Playlists && tab == Tab.Playlists) playlistStack = emptyList()
+              if (t == Tab.Albums && tab == Tab.Albums) albumStack = emptyList()
               tab = t; nowPlayingOpen = false
           },
       )
     }
     BackHandler(enabled = homePin != null && !searchOpen && tab == Tab.Home && !nowPlayingOpen) { homePin = null }
+    BackHandler(enabled = favoritesOpen && homePin == null && !searchOpen && tab == Tab.Home && !nowPlayingOpen) { favoritesOpen = false }
+    BackHandler(enabled = albumStack.isNotEmpty() && tab == Tab.Albums && !nowPlayingOpen) { albumStack = albumStack.dropLast(1) }
     BackHandler(enabled = searchOpen && tab == Tab.Home && !nowPlayingOpen) { searchOpen = false }
     BackHandler(enabled = playlistStack.isNotEmpty() && tab == Tab.Playlists && !nowPlayingOpen) { playlistStack = playlistStack.dropLast(1) }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
@@ -429,6 +470,8 @@ private fun HomeScreen(
     onStart: (RadioSettings.Start) -> Unit,
     onTimes: (Int) -> Unit,
     onSearch: () -> Unit,
+    /** Opens the Favorites screen: its place now that it is off the bottom bar. */
+    onFavorites: () -> Unit,
     /** What follows the radio card: the listener's pins. */
     below: @Composable () -> Unit,
 ) {
@@ -444,6 +487,11 @@ private fun HomeScreen(
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Your Favorites") },
+                        leadingIcon = { Icon(Icons.Outlined.FavoriteBorder, contentDescription = null) },
+                        onClick = { menu = false; onFavorites() },
+                    )
                     DropdownMenuItem(
                         text = { Text("Radio Settings") },
                         leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
@@ -476,6 +524,53 @@ private fun HomeScreen(
         }
         Spacer(Modifier.height(20.dp))
         below()
+    }
+    if (settingsOpen) RadioSettingsSheet(ui, settings, favoritesCount, loggedIn, onStart, onTimes, onDismiss = { settingsOpen = false })
+}
+
+/**
+ * The Stations tab (Reed, 2026-12-20, PLAN.md Albums): the radio, the one station there is, with its settings. Making
+ * stations of one's own is a later project; the tab says so and nothing more.
+ */
+@Composable
+private fun StationsScreen(
+    ui: PlayerUi,
+    settings: RadioSettings.Settings,
+    favoritesCount: Int,
+    loggedIn: Boolean,
+    onPlay: () -> Unit,
+    onStart: (RadioSettings.Start) -> Unit,
+    onTimes: (Int) -> Unit,
+) {
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
+    ) {
+        Text("Stations", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(16.dp))
+        RadioCard(ui, radioLine(settings, favoritesCount), onPlay)
+        ui.message?.let {
+            Spacer(Modifier.height(12.dp))
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { settingsOpen = true }.padding(vertical = 12.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Radio Settings", style = MaterialTheme.typography.bodyLarge)
+                Text("What the radio plays and how often favorites come up", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "OnlyBoosts Radio is the one station for now. Stations of your own, built from playlists, artists and favorites, come in a later version.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     if (settingsOpen) RadioSettingsSheet(ui, settings, favoritesCount, loggedIn, onStart, onTimes, onDismiss = { settingsOpen = false })
 }

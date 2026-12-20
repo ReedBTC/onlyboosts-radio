@@ -416,6 +416,22 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * Whether an album is on the list as read: a feed entry under its guid. A single is not asked about here; its
+     * heart is its song's ([isFavorite]).
+     */
+    fun isAlbumFavorite(guid: String): Boolean = isPlaylistFavorite(guid)
+
+    /**
+     * The heart on a whole album (PLAN.md Albums): one feed-level entry in the list's music run, the website's rule. A
+     * single's heart is its song's and never comes here (the site's single rule, docs/favorites.md).
+     */
+    fun toggleAlbumFavorite(guid: String) {
+        whyNot()?.let { _message.value = it; return }
+        if (guid.isBlank()) return
+        runChange(listOf(albumChange(guid, add = !isAlbumFavorite(guid))))
+    }
+
+    /**
      * The first-open invitation to log in (Reed, 2026-12-20): true once, for a listener who is not logged in. It is
      * marked as asked either way, so a member who logs out later is not asked as if the app were new.
      */
@@ -478,7 +494,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         val songId = changes.firstNotNullOfOrNull { c -> c.itemId?.removePrefix("podcast:item:guid:")?.let { "${Merge.feedGuidOf(c.feedId)}\n$it" } }
             ?: (_favorites.value as? FavoritesState.Loaded)?.snapshot?.singleAlbumSong?.get(Merge.feedGuidOf(song.id ?: song.feedId))
         songId?.let { setPending("fav:$it", add) }
-        // A playlist's heart: one feed entry, no song behind it.
+        // A playlist's or an album's heart: one feed entry, no song behind it.
         val feedGuid = changes.singleOrNull()?.takeIf { it.kind == "feed" && songId == null }?.let { Merge.feedGuidOf(it.id) }
         feedGuid?.let { setPending("fav-feed:$it", add) }
         queued {
@@ -496,11 +512,12 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
             }
             if (r.status == FavoritesWriter.Status.PUBLISHED && feedGuid != null) {
-                // The heart stays as tapped while the list reloads behind it; a playlist taken off leaves the tab at once.
+                // The heart stays as tapped while the list reloads behind it; a playlist or an album taken off leaves its tab at once.
                 (_favorites.value as? FavoritesState.Loaded)?.let { l ->
                     _favorites.value = FavoritesState.Loaded(l.snapshot.copy(
                         feedKeys = if (add) l.snapshot.feedKeys + feedGuid else l.snapshot.feedKeys - feedGuid,
                         playlists = if (add) l.snapshot.playlists else l.snapshot.playlists.filter { it.key != feedGuid },
+                        albums = if (add) l.snapshot.albums else l.snapshot.albums.filter { it.key != feedGuid },
                     ))
                 }
             }
@@ -551,8 +568,13 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         internal fun playlistChange(guid: String, add: Boolean) =
             FavoritesWriter.Change(add = add, kind = "feed", id = Merge.feedIdOf(guid), medium = PLAYLIST_MEDIUM)
 
+        /** A whole album: a feed entry in the list's music run (docs/favorites.md); the remove matches [favoriteChanges]'. */
+        internal fun albumChange(guid: String, add: Boolean) =
+            FavoritesWriter.Change(add = add, kind = "feed", id = Merge.feedIdOf(guid), medium = ALBUM_MEDIUM)
+
         /** Never case-folded, never rewritten. */
         const val PLAYLIST_MEDIUM = "musicL"
+        const val ALBUM_MEDIUM = "music"
 
         /**
          * A song heart's changes (the site's changesFor, docs/favorites.md, The Heart). Add writes the song entry

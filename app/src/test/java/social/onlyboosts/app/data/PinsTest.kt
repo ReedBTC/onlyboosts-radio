@@ -48,4 +48,14 @@ class PinsTest {
         // A playlist the directory no longer lists keeps its record: Home says it is gone, and it can be unpinned.
         assertEquals(pins[2], out[2])
     }
+
+    @Test fun anAlbumPinKeepsItsSongsInOrderAndWhereToReadThemAgain() {
+        val songs = (1..3).map { Song("i$it", "alb", "Song $it", "Artist", "Album", null, "https://example.com/$it.mp3", feedUrl = "https://example.com/feed.xml") }
+        val pin = Pins.ofAlbum(AlbumRef("alb", "Album", "Artist", "https://example.com/art.png"), songs)
+        assertEquals("album:alb", pin.key)
+        assertEquals(listOf("alb\ni1", "alb\ni2", "alb\ni3"), pin.songIds)
+        assertEquals(3, pin.songs)
+        assertEquals("the feed's address comes with the songs", "https://example.com/feed.xml", pin.feedUrl)
+        assertEquals(AlbumRef("alb", "Album", "Artist", "https://example.com/art.png", "https://example.com/feed.xml"), pin.albumRef())
+    }
 }

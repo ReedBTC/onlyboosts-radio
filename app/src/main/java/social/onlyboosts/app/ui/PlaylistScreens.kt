@@ -448,15 +448,23 @@ internal class HeartChoice(val on: Boolean, val enabled: Boolean, val toggle: ()
  * is needed (Reed, 2026-12-20, logged out: "I don't know where the favorite button is").
  */
 @Composable
-internal fun playlistHeart(vm: AccountViewModel, guid: String, inPi: Boolean): HeartChoice? {
+internal fun playlistHeart(vm: AccountViewModel, guid: String, inPi: Boolean): HeartChoice? =
+    feedHeart(vm, offered = inPi, isOn = { vm.isPlaylistFavorite(guid) }, toggle = { vm.togglePlaylistFavorite(guid) })
+
+/**
+ * A heart on a whole feed, a playlist or an album, or null where there is none to show: one not [offered] has a heart
+ * only while it is on the list, so it can be taken off.
+ */
+@Composable
+internal fun feedHeart(vm: AccountViewModel, offered: Boolean, isOn: () -> Boolean, toggle: () -> Unit): HeartChoice? {
     val account by vm.account.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val writing by vm.writing.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     favorites; pending; account; writing // read so the heart follows the list, the login and a press still saving
-    val on = vm.isPlaylistFavorite(guid)
-    if (!inPi && !on) return null
+    val on = isOn()
+    if (!offered && !on) return null
     val context = androidx.compose.ui.platform.LocalContext.current
     val message by vm.message.collectAsStateWithLifecycle()
     var pressed by remember { mutableStateOf(false) }
@@ -472,7 +480,7 @@ internal fun playlistHeart(vm: AccountViewModel, guid: String, inPi: Boolean): H
     val why = vm.whyNot()
     return HeartChoice(on, enabled = why != null || (!busy && favorites is FavoritesState.Loaded)) {
         val now = vm.whyNot()
-        if (now != null) say(now) else { pressed = true; vm.togglePlaylistFavorite(guid) }
+        if (now != null) say(now) else { pressed = true; toggle() }
     }
 }
 
