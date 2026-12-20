@@ -258,6 +258,117 @@ Added 2026-12-18 (Reed):
   site and app should follow one rule.
 - **Release pace** (Reed accepted): small fixes he asks for ship right away; features ship together.
 
+## Playlists (Proposed 2026-12-20, Awaiting Reed's Approval)
+
+Reed's brief, 2026-12-20: the Playlists tab holds the member's favorited playlists, with a way to browse the rest and
+save them; a playlist can be pinned to Home; and "when you click play on a playlist, the player shouldn't go on
+forever like a station. It should just play the playlist. And it should offer to let you play it straight through or
+shuffle it." No playlist creation. The station creator and a stations tab are a separate, later project.
+
+Nothing below is built. The decisions marked **Open** are Reed's.
+
+### The Playlists Tab
+
+- **Browse Playlists** sits at the top and opens every playlist OnlyBoosts lists (42 today), in the website's
+  all-time chart order: cover, name, size and maker ("141 songs · Curated by ChadF"), with a box that filters by name.
+- **Your Playlists** underneath: the playlists on the member's favorites list, the same list the website writes, so a
+  playlist hearted on the website appears here and the reverse.
+- Logged out, or with none favorited, the tab opens on the browse list itself. Browsing, playing and pinning need no
+  login; the heart does.
+- A favorited playlist that OnlyBoosts does not list is shown under its name as not playable here; the heart can
+  still remove it. The entry itself is never touched (OB-web).
+
+### A Playlist's Screen
+
+- Cover, name, maker and size; **Play** and **Shuffle**; the heart where the playlist can be favorited; a ⋮ menu with
+  Pin To Home.
+- The songs in the curator's order under the curator's own section headings, as the website shows them ("166th
+  Edition", "26 plays"). These are the curator's labels and render as plain text.
+- A tap on a song plays the playlist from that song onward.
+- A song with no audio address (about 7% of the largest playlist; the collector has not resolved its feed) is shown
+  dimmed and is skipped. The app never reads album feeds to find it.
+
+### Playing A Playlist
+
+- **Play** runs the songs in order from the top. **Shuffle** plays each song once in a random order. Either way the
+  player stops after the last song; pressing play again starts the playlist over. Only stations loop.
+- Now Playing names the playlist where the radio gives its reason for a song. Skip, previous, seek, the lock screen
+  and Bluetooth behave as they do for the radio, and the four buttons act on the song.
+- A dead link is skipped, as on the radio. Anything over 20 minutes is skipped too (decision 1a; two of the first 500
+  songs in the largest list).
+- **Open:** whether a song, album or artist on Don't Recommend is skipped inside a playlist. Proposed: skipped, since
+  the Don't Recommend button is on screen while a playlist plays. Play Less Often has no effect in a playlist.
+- A favorite or a searched song tapped while a playlist plays is heard now, and then the playlist carries on.
+  Starting the radio or Shuffle Favorites replaces the playlist, and the reverse.
+- After a restart, Android's resume card and a Bluetooth play press return to the playlist where it stopped.
+
+### Pinning To Home
+
+- The radio card stays first on Home. Under it, a **Pinned** section lists pinned playlists: cover, name, size and a
+  play button. A tap opens the playlist; the button plays it.
+- Every playlist row has a ⋮ menu (Pin To Home or Unpin). A long press opens the same menu; it is a shortcut, never
+  the only way.
+- **Open:** a **Discover Playlists** row under the pins, the chart's top few, so a new listener finds playlists from
+  Home (the website's homepage has the same rail). Proposed: yes.
+- **Open:** pins are kept on the phone only in this round. They work logged out and survive a logout; a reinstall or
+  a second phone starts empty. Following the account is proposed for the stations project, which needs the same
+  storage (app-specific data on Nostr, the Don't Recommend list's mechanism).
+- **Open:** albums on Home. Proposed: directly after playlists, reusing the playlist screen for an album, with
+  singles never offered as albums.
+
+### The Heart On A Playlist
+
+- The website's rule, ported exactly (`docs/favorites.md`, A Playlist Favorite): a feed-level entry in the list's
+  `musicL` run, joining an existing run and never opening a second, the medium passed through byte for byte; offered
+  only where Podcast Index holds the playlist.
+- **21 of the 42 playlists cannot be favorited under that rule** (measured 2026-12-20): 14 of v4vmusic.com's 18, both
+  of podtunes', 2 of Boost Me Bitch's 4, and 3 of ChadF's 18, ChadF's Greatest Hits (first on the all-time chart)
+  among them. Other apps resolve a favorite only through Podcast Index, so the website follows the same gate. Such a
+  playlist shows no heart and one line pointing to Pin To Home. A playlist submitted to Podcast Index gains its heart
+  a day later with no change to the app.
+- This is a new kind of write for the app's favorites writer, so it follows the stage 2 path: OB-web's review, the
+  website's own test cases copied into the app's tests (`test-favorites-sync.mjs`, the Boost Me Bitch-shaped list),
+  a throwaway account first, and Reed's go before any publish.
+
+### Boosting
+
+- A boost from the player pays the song's own value block, as today. No Boost Playlist button and no zap to a
+  playlist's maker in this round.
+- **Open:** whether a boost on a song that was started from a playlist names the playlist in its note. The website
+  does this for a song boosted from a playlist's page: the song's feed and item tags as usual, then the playlist's
+  guid last. The payment is unchanged and other apps still credit the song. It lets the playlist's page count the
+  boost. OB-web recommends it, and so does this plan; it changes a note's shape, so it is Reed's decision. Never on a
+  song played inside an episode.
+
+### Data And Cost
+
+OB-web built what the app needs on a preview (branch `playlist-app`, d570bd0b, ob-v498,
+`https://playlist-app.onlyboosts.pages.dev`); it reaches production on Reed's go in OB-web's tab. The app is built
+against the preview with `-PobApiOrigin` and released only after OB-web's production notice.
+
+- **The directory:** `GET /api/v1/playlists?limit=100`, following `next_offset`. One call reads 126 rows. Fetched
+  when the Playlists tab, Browse or Home's playlist rows are opened, and kept on the phone for 6 hours; never on a
+  timer.
+- **A playlist's songs:** `GET /api/v1/playlists/<guid>?limit=500`, then `&after=<next>`. Each song now carries `url`
+  (the audio file), `duration` and `show.single`. The largest playlist (2,096 songs) is 5 calls and about 3,400 rows.
+  The first page is read when a playlist's screen opens and the rest on Play, Shuffle or scrolling.
+- **Kept on the phone and refetched only on change:** until a proper stamp exists, a playlist is refetched when its
+  `updated` or its song count moves in the directory, and once a week regardless. `updated` is the curator's own
+  feed date and is not reliable alone. OB-web offers a `changed` stamp, set when the collector sees the content
+  change (a small OB-back change); requested once this plan is approved.
+
+### Outside This Round
+
+Creating or editing playlists; stations and the station creator; Boost Playlist and Zap The Curator; downloading a
+playlist for offline play; playlists in Android Auto's list; pins that follow the account; Nostr playlists.
+
+### Build Order
+
+1. Browse and play: the tab, the playlist screen, Play and Shuffle, favorited playlists read from the list.
+2. Pinning and Home's new sections. Emulator screenshots go to Reed before a drop.
+3. The heart on a playlist, by the path above.
+4. The playlist's tag on a boost, if Reed approves it.
+
 ## Launch, Google Play and Android Developer Verification (Reed, 2026-12-19)
 
 - **The rule.** On certified Android phones (nearly every phone sold with Google Play), an app installed from any
