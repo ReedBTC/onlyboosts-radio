@@ -69,6 +69,9 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
 
+    /** A short note on the player, gone after a few seconds. */
+    fun notice(text: String) { _message.value = text }
+
     init {
         // A message is a moment's note, not a label: it goes after a few seconds (Reed, 2026-12-12).
         viewModelScope.launch {

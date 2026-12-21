@@ -82,6 +82,9 @@ object StationPool {
         maxSongs: Int = MAX_SONGS,
     ): Built {
         val sources = station.sources
+        // Removed from this station: left out of every source, the favorites too; a ranked source takes the next.
+        val removed = station.removed.mapTo(HashSet()) { it.id }
+        val left = { song: Song -> song.id in removed || excluded(song) }
         val taken = LinkedHashMap<String, Pair<Song, Int>>()
         val repeats = HashMap<String, Int>()
         val listedTwice = MutableList(sources.size) { 0 }
@@ -90,14 +93,14 @@ object StationPool {
             val source = sources[i]
             when (source.kind) {
                 StationSource.Kind.FAVORITES ->
-                    inputs.favoriteSongs.forEach { if (it.id !in taken) taken[it.id] = it to i }
+                    inputs.favoriteSongs.forEach { if (it.id !in taken && it.id !in removed) taken[it.id] = it to i }
                 StationSource.Kind.FAVORITE_ALBUMS ->
-                    inputs.favoriteAlbumSongs.forEach { if (it.id !in taken) taken[it.id] = it to i }
-                StationSource.Kind.SONGS -> takeTop(source.songs, Int.MAX_VALUE, i, taken, excluded)
-                StationSource.Kind.ALBUM -> takeTop(inputs.albums[source.ref].orEmpty(), Int.MAX_VALUE, i, taken, excluded)
+                    inputs.favoriteAlbumSongs.forEach { if (it.id !in taken && it.id !in removed) taken[it.id] = it to i }
+                StationSource.Kind.SONGS -> takeTop(source.songs, Int.MAX_VALUE, i, taken, left)
+                StationSource.Kind.ALBUM -> takeTop(inputs.albums[source.ref].orEmpty(), Int.MAX_VALUE, i, taken, left)
                 StationSource.Kind.PLAYLIST -> {
                     val songs = inputs.playlists[source.ref].orEmpty()
-                    takeTop(rankPlaylist(songs), source.count.coerceAtLeast(0), i, taken, excluded)
+                    takeTop(rankPlaylist(songs), source.count.coerceAtLeast(0), i, taken, left)
                     // A song this playlist lists more than once, and that it brought, plays as many times as it is
                     // listed when its repeats are on. A song a more personal source took plays by that source's rule.
                     val times = songs.groupingBy { it.id }.eachCount()
@@ -113,11 +116,11 @@ object StationPool {
                     // The site fills a short For You with the most boosted songs; in a station the chart is its own
                     // source, so For You is only what was recommended from the listener's favorites and boosts.
                     inputs.forYou.filter { it.because?.kind != Song.Because.POPULAR },
-                    source.count.coerceIn(0, StationSource.FOR_YOU_MAX), i, taken, excluded,
+                    source.count.coerceIn(0, StationSource.FOR_YOU_MAX), i, taken, left,
                 )
                 StationSource.Kind.CHART -> takeTop(
                     inputs.charts[source.range ?: RadioSettings.Start.YEAR.range!!].orEmpty(),
-                    source.count.coerceAtLeast(0), i, taken, excluded,
+                    source.count.coerceAtLeast(0), i, taken, left,
                 )
             }
         }

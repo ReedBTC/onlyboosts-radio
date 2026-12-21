@@ -21,6 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import social.onlyboosts.app.radio.RemovedSong
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PushPin
@@ -161,6 +165,10 @@ fun StationEditorScreen(
     vm: PlayerViewModel,
     station: Station,
     loggedIn: Boolean,
+    /** How many songs and albums are on the listener's Don't Recommend list; null when it can't be read. */
+    dontRecommendCount: Int?,
+    /** Opens the Don't Recommend list. */
+    onDontRecommend: () -> Unit,
     onBack: () -> Unit,
 ) {
     var adding by remember { mutableStateOf(false) }
@@ -287,6 +295,7 @@ fun StationEditorScreen(
                 Spacer(Modifier.width(8.dp))
                 Text("Add a Source")
             }
+            LeftOut(draft, dontRecommendCount, onDontRecommend, onPutBack = { r -> save(draft.copy(removed = draft.removed - r)) })
             Spacer(Modifier.height(12.dp))
             Text(
                 "Changes save as you make them and play from the next song.",
@@ -300,6 +309,64 @@ fun StationEditorScreen(
             colors = ButtonDefaults.buttonColors(containerColor = Brand, contentColor = Color.White),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).height(52.dp),
         ) { Text("Done", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+    }
+}
+
+/**
+ * What a station leaves out (Reed, 2026-12-21: "help people make sense out of what's in their station"): the
+ * listener's Don't Recommend list, which no station plays, and the songs removed from this one, each to be put back.
+ */
+@Composable
+private fun LeftOut(station: Station, dontRecommendCount: Int?, onDontRecommend: () -> Unit, onPutBack: (RemovedSong) -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Text(
+        "Left Out of This Station", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 22.dp, bottom = 6.dp),
+    )
+    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 4.dp)) {
+            if (dontRecommendCount != null) {
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClick = onDontRecommend).padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Block, contentDescription = null, tint = muted)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Don't Recommend", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            if (dontRecommendCount == 0) "Nothing yet. No station plays what you add."
+                            else "%,d %s, never played on any station".format(dontRecommendCount, if (dontRecommendCount == 1) "song or album" else "songs and albums"),
+                            style = MaterialTheme.typography.bodySmall, color = muted,
+                        )
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = muted)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.RemoveCircleOutline, contentDescription = null, tint = muted)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Removed From This Station", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        if (station.removed.isEmpty()) "Nothing yet. Tap Remove From Station on the player."
+                        else "%,d %s".format(station.removed.size, if (station.removed.size == 1) "song" else "songs"),
+                        style = MaterialTheme.typography.bodySmall, color = muted,
+                    )
+                }
+            }
+            station.removed.forEach { r ->
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Artwork(r.artUrl, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(r.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(r.artist, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    TextButton(onClick = { onPutBack(r) }) { Text("Put Back") }
+                }
+            }
+        }
     }
 }
 

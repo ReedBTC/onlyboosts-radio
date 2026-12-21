@@ -15,6 +15,11 @@ data class Station(
     val sources: List<StationSource>,
     /** Shown under Pinned Stations on Home. The OnlyBoosts Radio always is. */
     val pinned: Boolean = false,
+    /**
+     * Songs taken out of this station only (Reed, 2026-12-21: Remove From Station, on the player), whatever source
+     * brings them; listed in its editor to be put back. Don't Recommend is the listener's list for every station.
+     */
+    val removed: List<RemovedSong> = emptyList(),
 ) {
     companion object {
         /** The OnlyBoosts Radio: always there, never deleted. */
@@ -22,6 +27,10 @@ data class Station(
         const val RADIO_NAME = "OnlyBoosts Radio"
     }
 }
+
+/** A song taken out of one station, with what its editor shows of it. */
+@Serializable
+data class RemovedSong(val id: String, val title: String, val artist: String, val artUrl: String? = null)
 
 /**
  * One source of a station. [count] is how many songs a ranked source brings (the chart's top N, For You's first N, a

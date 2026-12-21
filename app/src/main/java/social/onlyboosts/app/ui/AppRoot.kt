@@ -102,6 +102,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
@@ -198,6 +200,8 @@ fun AppRoot(
     var editingStation by rememberSaveable { mutableStateOf<String?>(null) }
     /** Asking a new station's name. */
     var namingStation by rememberSaveable { mutableStateOf(false) }
+    /** The Don't Recommend list, open over a station's editor. */
+    var showingDontRecommend by rememberSaveable { mutableStateOf(false) }
     val stations by vm.stations.collectAsStateWithLifecycle()
     // A card's play. A station with nothing in it yet opens its editor instead, where a source is added. While a
     // playlist, an album, the favorites or another station plays, it switches to this one.
@@ -426,7 +430,20 @@ fun AppRoot(
         if (editingStation != null) {
             val acct by accountVm.account.collectAsStateWithLifecycle()
             stations.firstOrNull { it.id == editingStation }?.let { editing ->
-                StationEditorScreen(vm, editing, loggedIn = acct != null, onBack = { editingStation = null })
+                val lists by accountVm.lists.collectAsStateWithLifecycle()
+                StationEditorScreen(
+                    vm, editing, loggedIn = acct != null,
+                    dontRecommendCount = lists.dontRecommend?.entries?.size,
+                    onDontRecommend = { showingDontRecommend = true },
+                    onBack = { editingStation = null },
+                )
+            }
+            // The Don't Recommend list, opened from a station's Left Out section; Back returns to the station.
+            if (showingDontRecommend) {
+                BackHandler { showingDontRecommend = false }
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+                    PrivateListScreen(accountVm, social.onlyboosts.app.dontrecommend.PrivateListWriter.DONT_RECOMMEND, onBack = { showingDontRecommend = false })
+                }
             }
         }
 
@@ -443,7 +460,18 @@ fun AppRoot(
                     np, ui,
                     downloaded = np.id in downloaded,
                     favorite = favoriteState(accountVm, np.id),
-                    actions = { SongActions(accountVm, np, favoriteState(accountVm, np.id), listKind = ui.playlist?.kind, onBoost = { boostVm.open(np) }) },
+                    actions = {
+                        SongActions(
+                            accountVm, np, favoriteState(accountVm, np.id), listKind = ui.playlist?.kind,
+                            removed = stations.firstOrNull { it.id == ui.stationId }?.removed?.any { it.id == np.id } == true,
+                            onRemove = {
+                                val out = stations.firstOrNull { it.id == ui.stationId }?.removed?.any { it.id == np.id } == true
+                                vm.removeFromStation(np)
+                                accountVm.notice(if (out) "Back on ${ui.stationName}." else "Removed from ${ui.stationName}. Put it back from Tune This Station.")
+                            },
+                            onBoost = { boostVm.open(np) },
+                        )
+                    },
                     history = { close ->
                         HistorySheet(
                             accountVm, current = np.toPlayed(), playing = ui.isPlaying, songs = PlayHistory.past(played, np.id),
@@ -479,7 +507,7 @@ fun AppRoot(
               // The tab's own button, pressed while on it, goes back to its front page.
               if (t == Tab.Playlists && tab == Tab.Playlists) playlistStack = emptyList()
               if (t == Tab.Albums && tab == Tab.Albums) albumStack = emptyList()
-              tab = t; nowPlayingOpen = false; editingStation = null
+              tab = t; nowPlayingOpen = false; editingStation = null; showingDontRecommend = false
           },
       )
     }
@@ -491,7 +519,7 @@ fun AppRoot(
     BackHandler(enabled = albumStack.isNotEmpty() && tab == Tab.Albums && !nowPlayingOpen) { albumStack = albumStack.dropLast(1) }
     BackHandler(enabled = searchOpen && tab == Tab.Home && !nowPlayingOpen) { searchOpen = false }
     BackHandler(enabled = playlistStack.isNotEmpty() && tab == Tab.Playlists && !nowPlayingOpen) { playlistStack = playlistStack.dropLast(1) }
-    BackHandler(enabled = editingStation != null && !nowPlayingOpen) { editingStation = null }
+    BackHandler(enabled = editingStation != null && !nowPlayingOpen && !showingDontRecommend) { editingStation = null }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
     LaunchedEffect(nowPlayingOpen) { if (!nowPlayingOpen) infoVm.close() }
 
@@ -1370,15 +1398,22 @@ private fun HistoryRow(vm: AccountViewModel, p: Played, now: Boolean, playing: B
 
 /**
  * The things a listener does all the time, side by side under the play controls, all the same size (Reed,
- * 2026-12-12): Don't Recommend, Favorite and Boost. Songs only. Play Less Often was taken out of the app (Reed,
- * 2026-12-21: "it's not intuitive"; a station's How Often does its job).
+ * 2026-12-12): Don't Recommend, Remove From Station, Favorite and Boost. Songs only. Remove From Station took Play
+ * Less Often's place (Reed, 2026-12-21: "it's not intuitive"; a station's How Often does its job).
  *
  * While a list plays ([listKind]: a playlist, an album, the favorites) only Favorite and Boost, since Don't Recommend
  * shapes stations (Reed, 2026-12-20); it joins them on a playlist or an album when the listener has it apply to
  * playlists. The buttons keep the size they have in a row of four.
  */
 @Composable
-private fun SongActions(vm: AccountViewModel, np: NowPlaying, heart: HeartState, listKind: String?, onBoost: () -> Unit) {
+private fun SongActions(
+    vm: AccountViewModel, np: NowPlaying, heart: HeartState, listKind: String?,
+    /** The song is out of the station playing. */
+    removed: Boolean,
+    /** Remove From Station, or put it back. */
+    onRemove: () -> Unit,
+    onBoost: () -> Unit,
+) {
     val lists by vm.lists.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     val settings by vm.radioSettings.collectAsStateWithLifecycle()
@@ -1394,6 +1429,10 @@ private fun SongActions(vm: AccountViewModel, np: NowPlaying, heart: HeartState,
                 ActionButton(if (dont) Icons.Filled.Block else Icons.Outlined.Block, "Don't\nRecommend", dont, each) {
                     vm.dontRecommend(np.id, np.title)
                 }
+            }
+            // A station's own Don't Recommend (Reed, 2026-12-21), where Play Less Often was: stations only.
+            if (listKind == null) {
+                ActionButton(if (removed) Icons.Filled.RemoveCircle else Icons.Outlined.RemoveCircleOutline, "Remove From\nStation", removed, each, onClick = onRemove)
             }
             ActionButton(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite\n", fav, each) {
                 vm.toggleFavorite(np.id)

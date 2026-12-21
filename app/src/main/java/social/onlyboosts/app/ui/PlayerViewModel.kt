@@ -26,6 +26,7 @@ import social.onlyboosts.app.radio.PickReason
 import social.onlyboosts.app.radio.RadioSettings
 import social.onlyboosts.app.radio.Station
 import social.onlyboosts.app.radio.StationInputs
+import social.onlyboosts.app.radio.RemovedSong
 import social.onlyboosts.app.radio.StationSource
 import social.onlyboosts.app.radio.Stations
 import social.onlyboosts.app.playback.Played
@@ -203,6 +204,20 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // Not pinned: the listener pins it from the Stations tab, where Done lands (Reed, 2026-12-21).
         Stations.add(getApplication(), Station(id, name.trim().ifEmpty { "New Station" }, sources))
         return id
+    }
+
+    /**
+     * Takes the song playing out of the station playing (Reed, 2026-12-21: Remove From Station) and moves on, or puts it
+     * back if it was already out. Its editor lists it, to be put back from there.
+     */
+    fun removeFromStation(np: NowPlaying) {
+        val station = Stations.get(getApplication(), _ui.value.stationId) ?: return
+        val out = station.removed.any { it.id == np.id }
+        val removed = if (out) station.removed.filterNot { it.id == np.id }
+            else station.removed + RemovedSong(np.id, np.title, np.artist, np.artUrl)
+        Stations.update(getApplication(), station.copy(removed = removed))
+        if (!out) skip()
+        settingsChanged(station.id)
     }
 
     /** Deletes a station; if it is playing, the OnlyBoosts Radio takes over from the next song. */

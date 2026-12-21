@@ -329,6 +329,24 @@ class StationPoolTest {
         assertEquals(9, nine.count { it.id == song(3).id })
     }
 
+    // Remove From Station (Reed, 2026-12-21).
+
+    @Test fun aSongRemovedFromAStationLeavesEverySourceAndTheNextOneFillsIn() {
+        val station = Station("s", "s", listOf(
+            StationSource(StationSource.Kind.FAVORITES),
+            StationSource(StationSource.Kind.CHART, count = 10, range = "1y"),
+        ), removed = listOf(RemovedSong(song(3).id, "Song 3", "Artist"), RemovedSong(song(500).id, "Song 500", "Artist")))
+        val built = StationPool.build(station, StationPool.Inputs(favoriteSongs = listOf(song(500), song(501)), charts = mapOf("1y" to chart)))
+        val ids = built.songs.map { it.id }.toSet()
+        assertFalse(song(3).id in ids)
+        assertFalse(song(500).id in ids)
+        assertTrue(song(501).id in ids)
+        assertEquals(listOf(1, 10), built.counts)
+        assertTrue(song(11).id in ids)
+        // Another station is untouched.
+        assertTrue(song(3).id in StationPool.build(station.copy(removed = emptyList()), StationPool.Inputs(charts = mapOf("1y" to chart))).songs.map { it.id })
+    }
+
     // How often, in the shuffle.
 
     private fun idsOf(n: IntRange) = n.map { song(it).id }.toSet()

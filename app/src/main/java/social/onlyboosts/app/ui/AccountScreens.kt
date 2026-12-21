@@ -769,7 +769,7 @@ private fun Centered(content: @Composable () -> Unit) {
 
 /** One private list, laid out like Recently Played: cover, song and artist, with Remove on the right (Reed, 2026-12-14). */
 @Composable
-private fun PrivateListScreen(vm: AccountViewModel, dTag: String, onBack: () -> Unit) {
+internal fun PrivateListScreen(vm: AccountViewModel, dTag: String, onBack: () -> Unit) {
     val lists by vm.lists.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
