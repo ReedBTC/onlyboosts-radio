@@ -513,10 +513,15 @@ private fun FavoritesList(
                 TextButton(onClick = onRefresh) { Text("Refresh") }
             }
             Spacer(Modifier.height(8.dp))
-            Button(onClick = onShuffle, enabled = snap.playable.isNotEmpty()) {
+            // The songs favorited one by one, never the rest of a favorite album (Reed, 2026-12-21), as on Home.
+            val favoriteSongs = remember(snap) {
+                val ids = snap.songs.mapTo(HashSet()) { it.key.replace('|', '\n') }
+                snap.playable.count { it.id in ids }
+            }
+            Button(onClick = onShuffle, enabled = favoriteSongs > 0) {
                 Icon(Icons.Filled.Shuffle, null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (snap.playable.isEmpty()) "Nothing to Play Yet" else "Shuffle ${snap.playable.size} Songs")
+                Text(if (favoriteSongs == 0) "Nothing to Play Yet" else if (favoriteSongs == 1) "Shuffle 1 Song" else "Shuffle %,d Songs".format(favoriteSongs))
             }
             Spacer(Modifier.height(12.dp))
             DownloadsCard(downloads, onDownloads, onMobileData)

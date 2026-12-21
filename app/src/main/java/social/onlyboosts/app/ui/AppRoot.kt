@@ -256,7 +256,8 @@ fun AppRoot(
                         FavoritesScreen(
                             accountVm,
                             // The favorites play as a list, with the player's shuffle, repeat and queue panel (Reed, 2026-12-20).
-                            onPlay = { vm.playFavorites(shuffle = true); nowPlayingOpen = true },
+                            // Your Favorite Songs, shuffled: only the songs favorited one by one (Reed, 2026-12-21).
+                            onPlay = { vm.playFavoriteSongs(shuffle = true); nowPlayingOpen = true },
                             onGoToAccount = { favoritesOpen = false; tab = Tab.Settings },
                             playingId = ui.nowPlaying?.id,
                             isPlaying = ui.isPlaying,
