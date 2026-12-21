@@ -102,13 +102,16 @@ import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.nostr.AmberSigner
 
 /**
- * The Account tab (Reed, 2026-12-21): who is logged in with Nostr, or how to log in; then what belongs to the account:
- * Your Favorites, the Don't Recommend list, whether the app may write those lists, and Log Out. Everything else is in
- * Settings, behind the gear on Home.
+ * The Account tab (Reed, 2026-12-21): who is logged in with Nostr, or how to log in; the listener's lists; every
+ * setting; and Log Out. Home keeps no settings of its own.
  */
 @Composable
 fun AccountScreen(
     vm: AccountViewModel,
+    wallet: WalletConnection.Status,
+    balance: WalletConnection.Balance,
+    onWallet: () -> Unit,
+    onRefreshWallet: () -> Unit,
     /** Opens Your Favorites. */
     onFavorites: () -> Unit,
 ) {
@@ -121,11 +124,16 @@ fun AccountScreen(
     val account by vm.account.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val settings by vm.radioSettings.collectAsStateWithLifecycle()
     val lists by vm.lists.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) vm.onLoginResult(r.data)
     }
+    var defaultMessage by remember { mutableStateOf(DefaultBoostMessage.load(context)) }
+    var editingMessage by rememberSaveable { mutableStateOf(false) }
+    // The balance is asked for when this tab opens and again after a boost (the boost marks it out of date); never on a timer.
+    LaunchedEffect(wallet.connected, balance.at) { if (wallet.connected) onRefreshWallet() }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(vertical = 20.dp)) {
         Text("Account", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
@@ -172,101 +180,46 @@ fun AccountScreen(
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
+        val canList = acct != null && acct.signerPackage != AmberSigner.VIEW_ONLY
 
         if (acct != null) {
             SectionLabel("Your Lists")
             SettingRow(Icons.Outlined.FavoriteBorder, "Your Favorites", "The songs, albums and playlists you have favorited", chevron = true, onClick = onFavorites)
-            val canList = acct.signerPackage != AmberSigner.VIEW_ONLY
             if (canList) {
                 SettingRow(Icons.Outlined.Block, "Don't Recommend", "Left out of the stations and of recommendations",
                     value = lists.dontRecommend?.entries?.size?.toString(), chevron = true) { managing = PrivateListWriter.DONT_RECOMMEND }
-
-                val writing by vm.writing.collectAsStateWithLifecycle()
-                Row(Modifier.fillMaxWidth().clickable { vm.setWriting(!writing) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Sync, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(20.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Save Favorites To Nostr", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "Favorite and Don't Recommend save to your lists on Nostr, the same lists OnlyBoosts and other apps use. Turn this off to keep the app from changing them.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Switch(checked = writing, onCheckedChange = vm::setWriting)
-                }
             }
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(Modifier.padding(horizontal = 20.dp))
-            Spacer(Modifier.height(4.dp))
-            SettingRow(Icons.AutoMirrored.Outlined.Logout, "Log Out", null, danger = true, onClick = vm::logOut)
         }
-    }
-}
 
-/**
- * Settings (Reed, 2026-12-21), behind the gear at the top of Home: the wallet with its balance, the default boost
- * message, how playlists treat Don't Recommend, and help. What belongs to the Nostr account is on the Account tab.
- */
-@Composable
-fun SettingsScreen(
-    vm: AccountViewModel,
-    wallet: WalletConnection.Status,
-    balance: WalletConnection.Balance,
-    onWallet: () -> Unit,
-    onRefreshWallet: () -> Unit,
-    onBack: () -> Unit,
-) {
-    val account by vm.account.collectAsStateWithLifecycle()
-    val settings by vm.radioSettings.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    var defaultMessage by remember { mutableStateOf(DefaultBoostMessage.load(context)) }
-    var editingMessage by rememberSaveable { mutableStateOf(false) }
-    // The balance is asked for when Settings opens and again after a boost (the boost marks it out of date); never on a timer.
-    LaunchedEffect(wallet.connected, balance.at) { if (wallet.connected) onRefreshWallet() }
-
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
-        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-            Spacer(Modifier.width(4.dp))
-            Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        }
-        // A wallet needs no Nostr login (Reed, 2026-12-12).
-        SectionLabel("Wallet")
+        // Every setting, under the lists and above Log Out (Reed, 2026-12-21). A wallet needs no Nostr login (Reed,
+        // 2026-12-12), so this shows logged out too.
+        SectionLabel("Settings")
         WalletRow(wallet, balance, onWallet)
-
         // A message every boost starts with, editable each time (Reed, 2026-12-19).
-        SectionLabel("Boosts")
         SettingRow(
             Icons.Outlined.ChatBubbleOutline, "Default Boost Message",
             defaultMessage.takeIf { it.isNotEmpty() }?.let { "“" + (if (it.length > 80) it.take(80).trimEnd() + "…" else it) + "”" }
                 ?: "Fills the message box on every boost. You can change it each time.",
             chevron = true,
         ) { editingMessage = true }
-
-        val acct = account
-        if (acct != null && acct.signerPackage != AmberSigner.VIEW_ONLY) {
-            SectionLabel("Playlists")
+        if (canList) {
+            val writing by vm.writing.collectAsStateWithLifecycle()
+            SwitchRow(
+                Icons.Outlined.Sync, "Save Favorites To Nostr",
+                "Favorite and Don't Recommend save to your lists on Nostr, the same lists OnlyBoosts and other apps use. Turn this off to keep the app from changing them.",
+                writing, vm::setWriting,
+            )
             // A playlist plays every song in it unless the listener turns this on (Reed, 2026-12-20).
             val skip = settings.skipDontRecommendInPlaylists
-            Row(Modifier.fillMaxWidth().clickable { vm.setSkipDontRecommendInPlaylists(!skip) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(20.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Skip Don't Recommend In Playlists", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        if (skip) "Songs and albums on your Don't Recommend list are left out of playlists too."
-                        else "A playlist plays every song in it. Turn this on to leave out the songs and albums on your Don't Recommend list.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Switch(checked = skip, onCheckedChange = vm::setSkipDontRecommendInPlaylists)
-            }
+            SwitchRow(
+                Icons.AutoMirrored.Outlined.PlaylistPlay, "Skip Don't Recommend In Playlists",
+                if (skip) "Songs and albums on your Don't Recommend list are left out of playlists too."
+                else "A playlist plays every song in it. Turn this on to leave out the songs and albums on your Don't Recommend list.",
+                skip, vm::setSkipDontRecommendInPlaylists,
+            )
         }
         // For a tester whose app stopped by itself (2026-12-20). The app sends nothing: this opens Android's
         // share sheet with the text, for the listener to read and send to whoever asked.
-        SectionLabel("Help")
         SettingRow(
             Icons.Outlined.BugReport, "Share A Problem Report",
             "If the app closed by itself, this is what Android and the app recorded about it. You choose who gets it.",
@@ -280,6 +233,12 @@ fun SettingsScreen(
                 android.widget.Toast.makeText(context, "No app on this phone can share text.", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
+        if (acct != null) {
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(Modifier.padding(horizontal = 20.dp))
+            Spacer(Modifier.height(4.dp))
+            SettingRow(Icons.AutoMirrored.Outlined.Logout, "Log Out", null, danger = true, onClick = vm::logOut)
+        }
     }
 
     if (editingMessage) {
@@ -288,6 +247,21 @@ fun SettingsScreen(
             onSave = { text -> if (DefaultBoostMessage.save(context, text)) { defaultMessage = DefaultBoostMessage.load(context); editingMessage = false } },
             onDismiss = { editingMessage = false },
         )
+    }
+}
+
+/** A setting that is on or off: a tap anywhere on the row flips it. */
+@Composable
+private fun SwitchRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

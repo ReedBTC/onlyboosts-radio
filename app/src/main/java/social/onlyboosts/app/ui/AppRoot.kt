@@ -117,6 +117,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -175,8 +176,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Stations("Stations", Icons.Outlined.Radio),
     Playlists("Playlists", Icons.AutoMirrored.Outlined.PlaylistPlay),
     Albums("Albums", Icons.Outlined.Album),
-    // Account (Reed, 2026-12-21): who is logged in, or Log In; Settings moved to a gear on Home. The tab shows the
-    // listener's picture once logged in (see TabBar).
+    // Account (Reed, 2026-12-21): who is logged in, or Log In, the listener's lists and every setting. The tab
+    // shows the listener's picture once logged in (see TabBar).
     Account("Account", Icons.Outlined.AccountCircle),
 }
 
@@ -193,8 +194,6 @@ fun AppRoot(
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
-    // Settings, opened from the gear at the top of Home (Reed, 2026-12-21).
-    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     // Your Favorites opened from the Account tab: Back goes back there.
     var favoritesFromAccount by rememberSaveable { mutableStateOf(false) }
     // Where the listener is inside the Playlists tab, newest last; empty is its front page.
@@ -283,16 +282,7 @@ fun AppRoot(
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when (tab) {
                     // Play Radio opens the full player straight away (Reed, 2026-12-12).
-                    Tab.Home -> if (settingsOpen) {
-                        val w by boostVm.wallet.collectAsStateWithLifecycle()
-                        val balance by boostVm.walletBalance.collectAsStateWithLifecycle()
-                        SettingsScreen(
-                            accountVm, w, balance,
-                            onWallet = { boostVm.walletSheet.value = true },
-                            onRefreshWallet = boostVm::refreshWallet,
-                            onBack = { settingsOpen = false },
-                        )
-                    } else if (searchOpen) {
+                    Tab.Home -> if (searchOpen) {
                         SearchScreen(
                             searchVm, accountVm, playingId = ui.nowPlaying?.id, isPlaying = ui.isPlaying,
                             onPlayList = vm::playSongList,
@@ -357,7 +347,6 @@ fun AppRoot(
                             onDelete = vm::deleteStation,
                             onGoToStations = { tab = Tab.Stations },
                             onSearch = { searchOpen = true },
-                            onSettings = { settingsOpen = true },
                         ) {
                             val directory by playlistsVm.directory.collectAsStateWithLifecycle()
                             // The phone's copy only, so a pin OnlyBoosts no longer lists can say so. Home asks no one.
@@ -428,11 +417,17 @@ fun AppRoot(
                         onAccount = { tab = Tab.Account },
                         onBoost = boostVm::open,
                     )
-                    Tab.Account -> AccountScreen(
-                        accountVm,
-                        // Your Favorites is Home's screen; Back from it comes here.
-                        onFavorites = { favoritesFromAccount = true; favoritesOpen = true; searchOpen = false; settingsOpen = false; homePin = null; tab = Tab.Home },
-                    )
+                    Tab.Account -> {
+                        val w by boostVm.wallet.collectAsStateWithLifecycle()
+                        val balance by boostVm.walletBalance.collectAsStateWithLifecycle()
+                        AccountScreen(
+                            accountVm, w, balance,
+                            onWallet = { boostVm.walletSheet.value = true },
+                            onRefreshWallet = boostVm::refreshWallet,
+                            // Your Favorites is Home's screen; Back from it comes here.
+                            onFavorites = { favoritesFromAccount = true; favoritesOpen = true; searchOpen = false; homePin = null; tab = Tab.Home },
+                        )
+                    }
                 }
             }
         }
@@ -531,7 +526,7 @@ fun AppRoot(
           loggedIn = accountVm.account.collectAsStateWithLifecycle().value != null,
           picture = accountVm.profile.collectAsStateWithLifecycle().value?.picture,
           onSelect = { t ->
-              if (t == Tab.Home && tab == Tab.Home) { searchOpen = false; homePin = null; favoritesOpen = false; settingsOpen = false }
+              if (t == Tab.Home && tab == Tab.Home) { searchOpen = false; homePin = null; favoritesOpen = false }
               favoritesFromAccount = false
               // The tab's own button, pressed while on it, goes back to its front page.
               if (t == Tab.Playlists && tab == Tab.Playlists) playlistStack = emptyList()
@@ -553,7 +548,6 @@ fun AppRoot(
     BackHandler(enabled = searchOpen && tab == Tab.Home && !nowPlayingOpen) { searchOpen = false }
     BackHandler(enabled = playlistStack.isNotEmpty() && tab == Tab.Playlists && !nowPlayingOpen) { playlistStack = playlistStack.dropLast(1) }
     BackHandler(enabled = editingStation != null && !nowPlayingOpen && !showingDontRecommend) { editingStation = null }
-    BackHandler(enabled = settingsOpen && tab == Tab.Home && !nowPlayingOpen) { settingsOpen = false }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
     LaunchedEffect(nowPlayingOpen) { if (!nowPlayingOpen) infoVm.close() }
 
@@ -607,23 +601,13 @@ private fun HomeScreen(
     /** The Stations tab, from the line shown when nothing is pinned. */
     onGoToStations: () -> Unit,
     onSearch: () -> Unit,
-    /** Opens Settings, from the gear at the top. */
-    onSettings: () -> Unit,
     /** What follows the radio card: the listener's pins. */
     below: @Composable () -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.ic_mark), contentDescription = null, modifier = Modifier.size(36.dp))
-            Spacer(Modifier.width(10.dp))
-            Text("OnlyBoosts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            // Settings, where Home's menu was (Reed, 2026-12-21).
-            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
-        }
-        // Search, under the gear and above the stations (Reed, 2026-12-18). It opens the search screen.
-        Spacer(Modifier.height(12.dp))
+        // Search first: the logo row and Home's settings left, for room (Reed, 2026-12-21).
         Surface(
             onClick = onSearch, shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
@@ -641,7 +625,15 @@ private fun HomeScreen(
         if (pinned.isEmpty()) {
             PinHint("Pin Stations Here", "Make a station or pin one on the Stations tab.", "Open the Stations tab", onGoToStations)
         } else {
-            Text("Pinned Stations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            // New Station on the heading's row, where it takes no room of its own (Reed, 2026-12-21).
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Pinned Stations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = onNewStation, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                    Icon(Icons.Filled.Add, contentDescription = null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("New Station")
+                }
+            }
             pinned.forEachIndexed { i, station ->
                 Spacer(Modifier.height(if (i == 0) 8.dp else 10.dp))
                 StationCard(ui, station, onPlay = { onPlay(station.id) }, onTune = { onTune(station.id) }, onPin = { onPin(station) }, onDelete = { onDelete(station.id) })
@@ -650,10 +642,6 @@ private fun HomeScreen(
         ui.message?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        }
-        if (pinned.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            NewStationRow(onNewStation)
         }
         Spacer(Modifier.height(16.dp))
         below()
@@ -818,8 +806,8 @@ private fun TabBar(tab: Tab, playerOpen: Boolean, loggedIn: Boolean, picture: St
                             Icon(t.icon, contentDescription = null)
                         }
                     },
-                    // Logged out, the tab is where to log in, and says so (Reed, 2026-12-21).
-                    label = { Text(if (t == Tab.Account && !loggedIn) "Log In" else t.label) },
+                    // "Account" logged out too: the settings are there, the wallet among them, which needs no login.
+                    label = { Text(t.label) },
                     colors = colors,
                 )
             }
