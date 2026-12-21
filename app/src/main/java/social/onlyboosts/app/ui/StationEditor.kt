@@ -403,23 +403,3 @@ private fun AddSource(station: Station, onAdd: (StationSource.Kind) -> Unit) {
         }
     }
 }
-
-/**
- * What a station plays, in a line for its card: its sources in words. With favorites only and none yet, the OnlyBoosts
- * Radio plays a new listener's radio, and says so.
- */
-internal fun stationLine(station: Station, favoritesCount: Int): String {
-    val parts = station.sources.mapNotNull { s ->
-        when (s.kind) {
-            StationSource.Kind.FAVORITES -> if (favoritesCount > 0) "your %,d favorite %s".format(favoritesCount, if (favoritesCount == 1) "song" else "songs") else null
-            StationSource.Kind.FOR_YOU -> if (favoritesCount > 0) "songs recommended for you" else null
-            StationSource.Kind.CHART -> "the top ${s.count} songs of " + periodWords(s.range).let { if (it == "all time") it else "the $it" }
-        }
-    }
-    if (parts.isEmpty()) {
-        return if (station.id == Station.RADIO_ID) "The top 100 songs of the past year, shuffled, until you have favorites."
-        else "Nothing to play yet."
-    }
-    val joined = if (parts.size == 1) parts[0] else parts.dropLast(1).joinToString(", ") + " and " + parts.last()
-    return joined.replaceFirstChar { it.uppercase() } + ", shuffled."
-}

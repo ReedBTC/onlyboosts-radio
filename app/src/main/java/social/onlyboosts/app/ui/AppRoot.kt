@@ -303,19 +303,14 @@ fun AppRoot(
                             onBoost = boostVm::open,
                         )
                     } else {
-                        val stations by vm.stations.collectAsStateWithLifecycle()
                         val favState by accountVm.favorites.collectAsStateWithLifecycle()
                         val acct by accountVm.account.collectAsStateWithLifecycle()
-                        val saved by vm.savedFavorites.collectAsStateWithLifecycle()
-                        val favCount = when {
-                            acct == null -> 0
-                            else -> (favState as? FavoritesState.Loaded)?.snapshot?.playable?.size ?: saved
-                        }
                         LaunchedEffect(acct) { vm.loadSavedFavorites() }
                         HomeScreen(
-                            ui, stationLine(stations.firstOrNull { it.id == Station.RADIO_ID } ?: stations.first(), favCount),
+                            ui,
                             // While a playlist, an album or the favorites play, the card switches to the radio.
                             onPlay = { if (!ui.radioOn) vm.playRadio(); nowPlayingOpen = true },
+                            onTune = { editingStation = Station.RADIO_ID },
                             onSearch = { searchOpen = true },
                             onFavorites = { favoritesOpen = true },
                         ) {
@@ -364,24 +359,11 @@ fun AppRoot(
                             )
                         }
                     }
-                    Tab.Stations -> {
-                        val stations by vm.stations.collectAsStateWithLifecycle()
-                        val favState by accountVm.favorites.collectAsStateWithLifecycle()
-                        val acct by accountVm.account.collectAsStateWithLifecycle()
-                        val saved by vm.savedFavorites.collectAsStateWithLifecycle()
-                        val favCount = if (acct == null) 0 else (favState as? FavoritesState.Loaded)?.snapshot?.playable?.size ?: saved
-                        val radio = stations.firstOrNull { it.id == Station.RADIO_ID } ?: stations.first()
-                        val editing = stations.firstOrNull { it.id == editingStation }
-                        if (editing != null) {
-                            StationEditorScreen(vm, editing, loggedIn = acct != null, onBack = { editingStation = null })
-                        } else {
-                            StationsScreen(
-                                ui, stationLine(radio, favCount),
-                                onPlay = { if (!ui.radioOn) vm.playRadio(); nowPlayingOpen = true },
-                                onEdit = { editingStation = radio.id },
-                            )
-                        }
-                    }
+                    Tab.Stations -> StationsScreen(
+                        ui,
+                        onPlay = { if (!ui.radioOn) vm.playRadio(); nowPlayingOpen = true },
+                        onTune = { editingStation = Station.RADIO_ID },
+                    )
                     Tab.Playlists -> PlaylistsTab(
                         playlistsVm, accountVm, ui,
                         stack = playlistStack, onNavigate = { playlistStack = it },
@@ -408,6 +390,15 @@ fun AppRoot(
                         )
                     }
                 }
+            }
+        }
+
+        // A station's editor opens over the tab its card is on (Home or Stations), and Back returns there.
+        if (editingStation != null) {
+            val stations by vm.stations.collectAsStateWithLifecycle()
+            val acct by accountVm.account.collectAsStateWithLifecycle()
+            stations.firstOrNull { it.id == editingStation }?.let { editing ->
+                StationEditorScreen(vm, editing, loggedIn = acct != null, onBack = { editingStation = null })
             }
         }
 
@@ -460,7 +451,7 @@ fun AppRoot(
               // The tab's own button, pressed while on it, goes back to its front page.
               if (t == Tab.Playlists && tab == Tab.Playlists) playlistStack = emptyList()
               if (t == Tab.Albums && tab == Tab.Albums) albumStack = emptyList()
-              tab = t; nowPlayingOpen = false
+              tab = t; nowPlayingOpen = false; editingStation = null
           },
       )
     }
@@ -472,7 +463,7 @@ fun AppRoot(
     BackHandler(enabled = albumStack.isNotEmpty() && tab == Tab.Albums && !nowPlayingOpen) { albumStack = albumStack.dropLast(1) }
     BackHandler(enabled = searchOpen && tab == Tab.Home && !nowPlayingOpen) { searchOpen = false }
     BackHandler(enabled = playlistStack.isNotEmpty() && tab == Tab.Playlists && !nowPlayingOpen) { playlistStack = playlistStack.dropLast(1) }
-    BackHandler(enabled = editingStation != null && tab == Tab.Stations && !nowPlayingOpen) { editingStation = null }
+    BackHandler(enabled = editingStation != null && !nowPlayingOpen) { editingStation = null }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
     LaunchedEffect(nowPlayingOpen) { if (!nowPlayingOpen) infoVm.close() }
 
@@ -495,9 +486,9 @@ fun AppRoot(
 @Composable
 private fun HomeScreen(
     ui: PlayerUi,
-    /** What the radio plays, in a line for its card. */
-    radioLine: String,
     onPlay: () -> Unit,
+    /** Opens the radio's editor (Tune This Station, on its card). */
+    onTune: () -> Unit,
     onSearch: () -> Unit,
     /** Opens the Favorites screen: its place now that it is off the bottom bar. */
     onFavorites: () -> Unit,
@@ -540,7 +531,7 @@ private fun HomeScreen(
         // The stations' place on Home (Reed, 2026-12-20): the radio is the one station until stations are built.
         Text("Pinned Stations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        RadioCard(ui, radioLine, onPlay)
+        RadioCard(ui, onPlay, onTune)
         ui.message?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
@@ -557,32 +548,18 @@ private fun HomeScreen(
 @Composable
 private fun StationsScreen(
     ui: PlayerUi,
-    radioLine: String,
     onPlay: () -> Unit,
-    onEdit: () -> Unit,
+    onTune: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
         Text("Stations", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
-        RadioCard(ui, radioLine, onPlay)
+        RadioCard(ui, onPlay, onTune)
         ui.message?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onEdit).padding(vertical = 12.dp, horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Tune This Station", style = MaterialTheme.typography.bodyLarge)
-                Text("What it plays, how much of each and how often", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
         Text(
@@ -597,7 +574,7 @@ private fun StationsScreen(
  * rings spread from the play button like a broadcast, and drift outward while the radio plays.
  */
 @Composable
-private fun RadioCard(ui: PlayerUi, line: String, onPlay: () -> Unit) {
+private fun RadioCard(ui: PlayerUi, onPlay: () -> Unit, onTune: () -> Unit) {
     val radioOn = ui.radioOn
     Box(
         Modifier.fillMaxWidth().heightIn(min = 148.dp).clip(RoundedCornerShape(24.dp))
@@ -609,8 +586,16 @@ private fun RadioCard(ui: PlayerUi, line: String, onPlay: () -> Unit) {
         Row(Modifier.fillMaxWidth().align(Alignment.CenterStart).padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("OnlyBoosts Radio", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(2.dp))
-                Text(line, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.92f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // Its own button in the card, as play is (Reed, 2026-12-21), in place of a line summing up the mix:
+                // the editor says far more.
+                Spacer(Modifier.height(10.dp))
+                Surface(onClick = onTune, shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.18f)) {
+                    Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Tune, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Tune This Station", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    }
+                }
                 ui.nowPlaying?.takeIf { radioOn }?.let { np ->
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
