@@ -110,7 +110,7 @@ fun StationCard(
     onDelete: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(16.dp)
     val actionsWidth = 210.dp
     val openPx = with(LocalDensity.current) { actionsWidth.toPx() }
     val offset = remember { Animatable(0f) }
@@ -137,7 +137,8 @@ fun StationCard(
         }
         // The OnlyBoosts Radio's card, in the station's own color (Reed, 2026-12-21).
         StationFace(
-            name = station.name, line = if (station.sources.isEmpty()) "Nothing in it yet" else null,
+            name = station.name,
+            line = if (station.sources.isEmpty()) "Nothing in it yet" else station.sources.joinToString(", ") { sourceName(it) },
             color = CardColor.of(station.color), stationId = station.id, ui = ui,
             playLabel = "Play ${station.name}", onPlay = onPlay, onTune = onTune,
             modifier = Modifier
@@ -202,14 +203,15 @@ enum class CardColor(val label: String, val light: Color, val dark: Color) {
 }
 
 /**
- * The face of a station's card, the OnlyBoosts Radio's and every other: its name on its color, the rings around a
- * white play button that move while it plays, Tune This Station, and what is playing on it. [modifier] carries the
+ * The face of a station's card: its name on its color, what it is made of or what is playing on it, Tune, and a white
+ * play button inside rings that move while it plays. As tall as the Favorites rows, so a few stations leave room on
+ * Home for the rest; the color and the rings are what set a station apart (Reed, 2026-12-21). [modifier] carries the
  * card's shape and taps.
  */
 @Composable
 internal fun StationFace(
     name: String,
-    /** A line under the name; none for most. */
+    /** The line under the name while the station isn't playing: what it is made of. */
     line: String?,
     color: CardColor,
     stationId: String,
@@ -220,43 +222,42 @@ internal fun StationFace(
     modifier: Modifier,
 ) {
     val on = ui.stationOn(stationId)
-    Box(modifier.fillMaxWidth().heightIn(min = 148.dp).background(Brush.linearGradient(listOf(color.light, color.dark)))) {
-        RadioWaves(moving = on && ui.isPlaying, buttonInset = 50.dp, modifier = Modifier.matchParentSize())
-        // Centered in the card, so the button sits where the rings start.
-        Row(Modifier.fillMaxWidth().align(Alignment.CenterStart).padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+    Box(modifier.fillMaxWidth().heightIn(min = 76.dp).background(Brush.linearGradient(listOf(color.light, color.dark)))) {
+        // Centered on the play button: the card's padding and half the button.
+        RadioWaves(moving = on && ui.isPlaying, buttonInset = 36.dp, first = 28.dp, step = 17.dp, modifier = Modifier.matchParentSize())
+        Row(
+            Modifier.fillMaxWidth().align(Alignment.CenterStart).padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                line?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                Spacer(Modifier.height(10.dp))
-                Surface(onClick = onTune, shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.18f)) {
-                    Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Tune, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Tune This Station", style = MaterialTheme.typography.labelLarge, color = Color.White)
-                    }
-                }
-                ui.nowPlaying?.takeIf { on }?.let { np ->
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PlayingBars(ui.isPlaying, Color.White, Modifier.size(14.dp))
+                Text(name, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val np = ui.nowPlaying?.takeIf { on }
+                if (np != null) {
+                    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PlayingBars(ui.isPlaying, Color.White, Modifier.size(12.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            "${np.title} · ${np.artist}", style = MaterialTheme.typography.labelLarge, color = Color.White,
+                            "${np.title} · ${np.artist}", style = MaterialTheme.typography.bodySmall, color = Color.White,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
+                } else line?.let {
+                    Text(it, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Spacer(Modifier.width(16.dp))
+            IconButton(onClick = onTune, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Outlined.Tune, contentDescription = "Tune $name", tint = Color.White)
+            }
+            Spacer(Modifier.width(6.dp))
             Box(
-                Modifier.size(60.dp).clip(CircleShape).background(Color.White)
+                Modifier.size(44.dp).clip(CircleShape).background(Color.White)
                     .clickable(enabled = ui.connected && !ui.starting, onClick = onPlay),
                 contentAlignment = Alignment.Center,
             ) {
                 when {
-                    ui.startingStation == stationId -> CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp, color = color.dark)
-                    on -> PlayingBars(ui.isPlaying, color.dark, Modifier.size(24.dp))
-                    else -> Icon(Icons.Filled.PlayArrow, contentDescription = playLabel, tint = color.dark, modifier = Modifier.size(38.dp))
+                    ui.startingStation == stationId -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.5.dp, color = color.dark)
+                    on -> PlayingBars(ui.isPlaying, color.dark, Modifier.size(18.dp))
+                    else -> Icon(Icons.Filled.PlayArrow, contentDescription = playLabel, tint = color.dark, modifier = Modifier.size(28.dp))
                 }
             }
         }

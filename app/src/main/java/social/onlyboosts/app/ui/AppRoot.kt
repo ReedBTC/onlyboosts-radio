@@ -694,7 +694,14 @@ private fun StationsScreen(
 
 /** Rings around the play button, fading as they spread; they drift outward only while [moving]. */
 @Composable
-internal fun RadioWaves(moving: Boolean, buttonInset: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+internal fun RadioWaves(
+    moving: Boolean,
+    buttonInset: androidx.compose.ui.unit.Dp,
+    modifier: Modifier,
+    /** The first ring's radius and the space between rings. */
+    first: androidx.compose.ui.unit.Dp = 34.dp,
+    step: androidx.compose.ui.unit.Dp = 26.dp,
+) {
     val phase = if (moving) {
         rememberInfiniteTransition(label = "waves").animateFloat(
             0f, 1f, infiniteRepeatable(tween(2800, easing = LinearEasing)), label = "wave",
@@ -706,13 +713,13 @@ internal fun RadioWaves(moving: Boolean, buttonInset: androidx.compose.ui.unit.D
         // A soft light in the far corner, for depth.
         drawCircle(Color.White.copy(alpha = 0.07f), radius = size.height * 0.95f, center = Offset(size.width * 0.08f, -size.height * 0.25f))
         val p = phase?.value ?: 0f
-        val step = 26.dp.toPx()
-        val first = 34.dp.toPx()
+        val stepPx = step.toPx()
+        val firstPx = first.toPx()
         for (k in 0 until 8) {
             val t = k + p
             val alpha = (0.30f - t * 0.036f).coerceAtLeast(0f)
             if (alpha <= 0f) continue
-            drawCircle(Color.White.copy(alpha = alpha), radius = first + t * step, center = center, style = Stroke(width = 1.5.dp.toPx()))
+            drawCircle(Color.White.copy(alpha = alpha), radius = firstPx + t * stepPx, center = center, style = Stroke(width = 1.5.dp.toPx()))
         }
     }
 }
