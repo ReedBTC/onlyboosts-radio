@@ -104,7 +104,12 @@ object Stations {
      * for [KEEP_DELETED_MS], to be brought back.
      */
     @Serializable
-    data class Deleted(val station: Station, val at: Long)
+    data class Deleted(
+        val station: Station,
+        val at: Long,
+        /** Made on this phone before a login to an account that already had stations, and set aside then. */
+        val beforeLogin: Boolean = false,
+    )
 
     private val _deleted = MutableStateFlow<List<Deleted>>(emptyList())
     val deleted: StateFlow<List<Deleted>> = _deleted
@@ -133,6 +138,18 @@ object Stations {
             val back = d.station.copy(addedAt = maxOf(now, (_gone.value[id] ?: 0) + 1), editedAt = maxOf(now, d.station.editedAt + 1))
             edit(context) { it + back }
             return true
+        }
+    }
+
+    /**
+     * Logging in to an account that already has stations (Reed, 2026-12-21): the account's replace the phone's, and
+     * the stations made here before the login wait in Recently Deleted, to be brought into the account if wanted.
+     */
+    fun setAside(context: Context, stations: List<Station>) {
+        synchronized(this) {
+            load(context)
+            val now = System.currentTimeMillis()
+            keepDeleted(context, stations.map { Deleted(it, now, beforeLogin = true) })
         }
     }
 
@@ -192,27 +209,6 @@ object Stations {
             }
             _gone.value = gone
             _stations.value = list
-        }
-    }
-
-    /**
-     * A login (2026-12-21): a starting station changed here becomes a station of its own under a new id, and a deletion
-     * of one is not carried to the account ([social.onlyboosts.app.backup.BackupMerge.adopt]), so neither overwrites
-     * the account's. Nothing is lost: the changed station is still here, and the account's comes too.
-     */
-    fun adoptStarting(context: Context) {
-        synchronized(this) {
-            load(context)
-            val before = social.onlyboosts.app.backup.BackupMerge.Side(_stations.value, _gone.value, emptyList(), emptyMap())
-            val after = social.onlyboosts.app.backup.BackupMerge.adopt(before, defaults().map { it.id }.toSet(), ::newId)
-            if (after == before) return
-            prefs(context).edit {
-                putString(KEY_STATIONS, json.encodeToString(serializer, after.stations))
-                putString(KEY_GONE, json.encodeToString(goneSerializer, after.gone))
-            }
-            _gone.value = after.gone
-            _stations.value = after.stations
-            _edits.value++
         }
     }
 

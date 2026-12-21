@@ -89,9 +89,9 @@ object Backup {
             AccountStore.account.collect { acct ->
                 generation++
                 scheduled?.cancel()
-                // A login just made: what this phone did to its starting stations logged out becomes its own
-                // (BackupMerge.adopt) before anything is merged with the account.
-                if (acct != null && !first && canWrite(acct)) Stations.adoptStarting(app)
+                // A login just made: its first backup lets an account that already has one replace the phone's
+                // (StationSync.Deps.freshLogin), remembered until a backup has read the account, even across a restart.
+                if (acct != null && !first && canWrite(acct)) prefs().edit().putBoolean("fresh:${acct.pubkey}", true).apply()
                 when {
                     acct == null -> _status.value = Status(State.LOGGED_OUT)
                     !canWrite(acct) -> _status.value = Status(State.VIEW_ONLY)
@@ -158,7 +158,13 @@ object Backup {
         if (gen != generation || AccountStore.account.value != acct) return@withLock
 
         result.merged?.let { merged ->
-            if (edits == Stations.edits.value to Pins.edits.value) apply(merged.side)
+            if (result.replaced) {
+                // The account's stations and pins replace the phone's; what the listener made here waits in Recently
+                // Deleted. A change made in these few seconds is saved on top, next.
+                Stations.setAside(app, result.setAside)
+                apply(merged.side)
+                if (edits != Stations.edits.value to Pins.edits.value) schedule(EDIT_DELAY_MS, prompt)
+            } else if (edits == Stations.edits.value to Pins.edits.value) apply(merged.side)
             else {
                 // The listener changed something while this ran: theirs goes on top, and it is saved next.
                 val asRemote = BackupMerge.Remote(merged.list, merged.side.stations.associate { it.id to StationDoc(station = it) })
@@ -168,6 +174,7 @@ object Backup {
         }
         val done = result.status == StationSync.Status.SAVED || result.status == StationSync.Status.UNCHANGED
         if (done && result.merged != null) saved(acct.pubkey, BackupMerge.fingerprint(result.merged.side))
+        if (result.merged != null) prefs().edit().remove("fresh:${acct.pubkey}").apply()
         _status.value = statusOf(result)
         refreshPending()
         // A relay problem is tried once more a minute later; a signer that said no waits for the listener.
@@ -239,6 +246,7 @@ object Backup {
         publish = { ev -> RelayPublisher.publish(ev, RelayReader.relaySet(FavoritesWriter.PUBLISH_RELAYS, relaysOf(acct.pubkey))) },
         opened = OpenedFile,
         prompt = prompt,
+        freshLogin = prefs().getBoolean("fresh:${acct.pubkey}", false),
     )
 
     private suspend fun relaysOf(pubkey: String): List<String> =

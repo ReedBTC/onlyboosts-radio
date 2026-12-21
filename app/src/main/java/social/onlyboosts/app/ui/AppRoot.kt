@@ -673,7 +673,10 @@ private fun RecentlyDeletedDialog(deleted: List<Stations.Deleted>, onRestore: (S
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(d.station.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("Deleted " + fmt.format(java.util.Date(d.at)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (d.beforeLogin) "Made before you logged in" else "Deleted " + fmt.format(java.util.Date(d.at)),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         TextButton(onClick = { onRestore(d.station.id) }) { Text("Restore") }
                     }
@@ -857,8 +860,8 @@ private fun TabBar(tab: Tab, playerOpen: Boolean, loggedIn: Boolean, picture: St
                             Icon(t.icon, contentDescription = null)
                         }
                     },
-                    // "Account" logged out too: the settings are there, the wallet among them, which needs no login.
-                    label = { Text(t.label) },
+                    // "Log In" until the listener is logged in, then "Account" (Reed, 2026-12-21).
+                    label = { Text(if (t == Tab.Account && !loggedIn) "Log In" else t.label) },
                     colors = colors,
                 )
             }

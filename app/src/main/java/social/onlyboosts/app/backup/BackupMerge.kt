@@ -91,17 +91,6 @@ object BackupMerge {
         )
     }
 
-    /**
-     * The first backup after a login onto an account that already has one. A starting station (its id the same on
-     * every phone) changed or deleted here before the login is this phone's, not the account's: a changed one is kept
-     * as a station of its own under a new id, and a deletion of one is not carried to the account. Without this, a
-     * new phone's tweak to the OnlyBoosts Radio, made logged out, would overwrite the account's radio everywhere.
-     */
-    fun adopt(local: Side, startingIds: Set<String>, newId: () -> String): Side = local.copy(
-        stations = local.stations.map { if (it.id in startingIds && !it.untouched) it.copy(id = newId()) else it },
-        gone = local.gone.filterKeys { it !in startingIds },
-    )
-
     /** Whether two lists say the same thing: the same stations, deletions, pins and unpins, a pin's names aside. */
     fun sameList(a: ListDoc, b: ListDoc): Boolean =
         a.stations == b.stations && a.gone == b.gone && a.unpinned == b.unpinned &&

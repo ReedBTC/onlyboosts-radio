@@ -115,23 +115,6 @@ class BackupTest {
         assertTrue(BackupMerge.sameList(m.list, again.list))
     }
 
-    @Test fun aStartingStationChangedLoggedOutBecomesItsOwnAtLogin() {
-        // On a new phone, logged out, the listener tuned the radio and deleted it... then logs in.
-        var n = 0
-        val tuned = Stations.stock().copy(name = "My Tweak", editedAt = 500)
-        val adopted = BackupMerge.adopt(side(listOf(tuned, st("s9")), gone = mapOf(Station.RADIO_ID to 400, "s8" to 300)), setOf(Station.RADIO_ID)) { "n${++n}" }
-        assertEquals(listOf("n1", "s9"), adopted.stations.map { it.id })
-        assertEquals("My Tweak", adopted.stations[0].name)
-        assertEquals(mapOf("s8" to 300L), adopted.gone)
-        // The account's own radio survives, and the tweak comes along beside it.
-        val accountRadio = Stations.stock().copy(name = "Account Radio", addedAt = 0, editedAt = 50)
-        val m = BackupMerge.merge(adopted, remote(listOf(accountRadio)), now)
-        assertEquals(listOf(Station.RADIO_ID, "n1", "s9"), m.side.stations.map { it.id })
-        assertEquals("Account Radio", m.side.stations[0].name)
-        // An untouched radio is left alone.
-        assertEquals(side(listOf(Stations.stock())), BackupMerge.adopt(side(listOf(Stations.stock())), setOf(Station.RADIO_ID)) { "x" })
-    }
-
     @Test fun aRestoredStationComesBackEverywhere() {
         // Deleted at 100 on another phone; restored here, added again later than the delete.
         val restored = st("a", added = 101, edited = 101)
@@ -269,6 +252,44 @@ class BackupTest {
         assertEquals(StationSync.Status.SAVED, sync(gone).status)
         assertTrue(BackupDocs.decodeStation(plain(BackupDocs.stationD("s1")), "s1").let { it is BackupDocs.Opened.Doc && it.doc.station == null })
         assertEquals(listOf(Station.RADIO_ID), sync(b1.merged!!.side).merged!!.side.stations.map { it.id })
+    }
+
+    private fun syncFresh(local: Side) = runBlocking {
+        clockS += 5
+        StationSync(
+            StationSync.Deps(
+                pubkey = me.pk, signer = Signer(),
+                read = { ds -> RelayReader.Each(trusted, relay.filterKeys { it in ds }) },
+                publish = { ev -> published += ev; relay[ev.tags.first { it[0] == "d" }[1]] = ev; FavoritesWriter.PublishResult(true, emptyList()) },
+                opened = Mem(), nowMs = { clockS * 1000 }, freshLogin = true,
+            ),
+        ).run(local)
+    }
+
+    @Test fun loggingInToAnAccountWithABackupReplacesWhatWasMadeLoggedOut() {
+        // Reed, 2026-12-21: logged in, logged out, looked around (tuned the radio, made a station, pinned), logged in.
+        sync(side(listOf(Stations.stock().copy(addedAt = 5, editedAt = 5), st("s1", "Late Night")), pins = listOf(pin("p1", 5))))
+        published.clear()
+        val tweaked = Stations.stock().copy(name = "Tweaked", editedAt = clockS * 1000 + 999)
+        val r = syncFresh(side(listOf(tweaked, st("mine", "Made Logged Out", added = clockS * 1000)), pins = listOf(pin("p9", clockS * 1000))))
+        assertTrue(r.replaced)
+        // One radio, the account's; no second copy of anything.
+        assertEquals(listOf(Station.RADIO_ID, "s1"), r.merged!!.side.stations.map { it.id })
+        assertEquals(Station.RADIO_NAME, r.merged!!.side.stations[0].name)
+        assertEquals(listOf("p1"), r.merged!!.side.pins.map { it.guid })
+        // What was made here waits to be brought back; a tweak to the radio is not a station of its own.
+        assertEquals(listOf("mine"), r.setAside.map { it.id })
+        // And the account is not written to.
+        assertTrue(published.isEmpty())
+    }
+
+    @Test fun loggingInToAnAccountWithNoBackupKeepsWhatWasMadeLoggedOut() {
+        val r = syncFresh(side(listOf(Stations.stock(), st("mine")), pins = listOf(pin("p9", 7))))
+        assertFalse(r.replaced)
+        assertEquals(StationSync.Status.SAVED, r.status)
+        assertEquals(listOf(Station.RADIO_ID, "mine"), r.merged!!.side.stations.map { it.id })
+        assertTrue(r.setAside.isEmpty())
+        assertTrue(relay.containsKey(BackupDocs.stationD("mine")))
     }
 
     @Test fun nothingChangedWritesNothing() {

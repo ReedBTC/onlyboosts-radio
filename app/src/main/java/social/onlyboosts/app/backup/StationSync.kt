@@ -33,6 +33,12 @@ class StationSync(private val deps: Deps) {
         /** Whether the signer may be put on screen to open a note (the listener just logged in or changed something). */
         val prompt: Boolean = false,
         val signerTimeoutMs: Long = FavoritesWriter.SIGNER_TIMEOUT_MS,
+        /**
+         * The first backup since a login. If the account already has a backup, it replaces what the phone holds
+         * (Reed, 2026-12-21: a returning listener who looked around logged out first must not get a second copy of
+         * everything); what the listener made here comes back in [Result.setAside].
+         */
+        val freshLogin: Boolean = false,
     )
 
     /** The plaintext of the note last opened under each `d`, by its event id. */
@@ -69,6 +75,10 @@ class StationSync(private val deps: Deps) {
         val tooBig: List<String> = emptyList(),
         /** Notes that reached no relay. */
         val unsent: Int = 0,
+        /** The account's backup replaced the phone's stations and pins ([Deps.freshLogin]). */
+        val replaced: Boolean = false,
+        /** Then: the stations the listener made on this phone before logging in, which the account does not hold. */
+        val setAside: List<social.onlyboosts.app.radio.Station> = emptyList(),
     )
 
     suspend fun run(local: BackupMerge.Side): Result = try {
@@ -95,6 +105,10 @@ class StationSync(private val deps: Deps) {
             }
         }
 
+        val replacing = deps.freshLogin && list != null
+        val phone = local
+        @Suppress("NAME_SHADOWING")
+        val local = if (replacing) BackupMerge.Side(emptyList(), emptyMap(), emptyList(), emptyMap()) else local
         val ids = (list?.stations.orEmpty().map { it.id } + local.stations.map { it.id } + local.gone.keys).distinct()
         val docEvents = HashMap<String, NostrEvent>()
         val docs = HashMap<String, StationDoc>()
@@ -110,9 +124,19 @@ class StationSync(private val deps: Deps) {
             }
         }
 
-        val merged = BackupMerge.merge(local, BackupMerge.Remote(list, docs), deps.nowMs())
-        if (!BackupMerge.dropsNothing(list, merged.list)) return Result(Status.GUARD)
+        val merged0 = BackupMerge.merge(local, BackupMerge.Remote(list, docs), deps.nowMs())
+        if (!BackupMerge.dropsNothing(list, merged0.list)) return Result(Status.GUARD)
+        val setAside = if (!replacing) emptyList() else phone.stations.filter { s -> !s.untouched && merged0.side.stations.none { it.id == s.id } }
+        return writeBack(merged0, list, listEvent, docs, docEvents).copy(replaced = replacing, setAside = setAside)
+    }
 
+    private suspend fun writeBack(
+        merged: BackupMerge.Merged,
+        list: ListDoc?,
+        listEvent: NostrEvent?,
+        docs: Map<String, StationDoc>,
+        docEvents: Map<String, NostrEvent>,
+    ): Result {
         // What the account lacks: each station as merged, where its note says otherwise; a deleted station's note,
         // where it still holds the station or the account's list still named it; then the list.
         val writes = mutableListOf<Triple<String, String, String>>() // d, alt, plaintext
