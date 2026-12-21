@@ -310,6 +310,7 @@ fun StationEditorScreen(
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
+            PhoneOnlyNote(onLogIn = null, modifier = Modifier.padding(horizontal = 4.dp))
         }
         // Every change is saved as it is made; Done says so and closes (Reed, 2026-12-21: "a nice big blue done").
         Button(

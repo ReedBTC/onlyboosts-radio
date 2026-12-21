@@ -89,6 +89,9 @@ object Backup {
             AccountStore.account.collect { acct ->
                 generation++
                 scheduled?.cancel()
+                // A login just made: what this phone did to its starting stations logged out becomes its own
+                // (BackupMerge.adopt) before anything is merged with the account.
+                if (acct != null && !first && canWrite(acct)) Stations.adoptStarting(app)
                 when {
                     acct == null -> _status.value = Status(State.LOGGED_OUT)
                     !canWrite(acct) -> _status.value = Status(State.VIEW_ONLY)

@@ -252,6 +252,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         settingsChanged(station.id)
     }
 
+    /** Recently Deleted's Restore: the station comes back, on every phone the backup reaches. */
+    fun restoreStation(id: String) {
+        Stations.restore(getApplication(), id)
+        settingsChanged(id)
+    }
+
     /** Deletes a station; if it is playing, the OnlyBoosts Radio takes over from the next song. */
     fun deleteStation(id: String) {
         Stations.delete(getApplication(), id)

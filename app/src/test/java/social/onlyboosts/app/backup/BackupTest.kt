@@ -115,6 +115,33 @@ class BackupTest {
         assertTrue(BackupMerge.sameList(m.list, again.list))
     }
 
+    @Test fun aStartingStationChangedLoggedOutBecomesItsOwnAtLogin() {
+        // On a new phone, logged out, the listener tuned the radio and deleted it... then logs in.
+        var n = 0
+        val tuned = Stations.stock().copy(name = "My Tweak", editedAt = 500)
+        val adopted = BackupMerge.adopt(side(listOf(tuned, st("s9")), gone = mapOf(Station.RADIO_ID to 400, "s8" to 300)), setOf(Station.RADIO_ID)) { "n${++n}" }
+        assertEquals(listOf("n1", "s9"), adopted.stations.map { it.id })
+        assertEquals("My Tweak", adopted.stations[0].name)
+        assertEquals(mapOf("s8" to 300L), adopted.gone)
+        // The account's own radio survives, and the tweak comes along beside it.
+        val accountRadio = Stations.stock().copy(name = "Account Radio", addedAt = 0, editedAt = 50)
+        val m = BackupMerge.merge(adopted, remote(listOf(accountRadio)), now)
+        assertEquals(listOf(Station.RADIO_ID, "n1", "s9"), m.side.stations.map { it.id })
+        assertEquals("Account Radio", m.side.stations[0].name)
+        // An untouched radio is left alone.
+        assertEquals(side(listOf(Stations.stock())), BackupMerge.adopt(side(listOf(Stations.stock())), setOf(Station.RADIO_ID)) { "x" })
+    }
+
+    @Test fun aRestoredStationComesBackEverywhere() {
+        // Deleted at 100 on another phone; restored here, added again later than the delete.
+        val restored = st("a", added = 101, edited = 101)
+        val m = BackupMerge.merge(side(listOf(restored), gone = mapOf("a" to 100)), remote(emptyList(), gone = mapOf("a" to 100), docs = mapOf("a" to StationDoc(goneAt = 100))), now)
+        assertEquals(listOf("a"), m.side.stations.map { it.id })
+        // The other phone, which still has the deletion, takes it back.
+        val other = BackupMerge.merge(side(gone = mapOf("a" to 100)), Remote(m.list, mapOf("a" to StationDoc(station = m.side.stations[0]))), now)
+        assertEquals(listOf("a"), other.side.stations.map { it.id })
+    }
+
     @Test fun oldDeletionsAreForgotten() {
         val m = BackupMerge.merge(side(gone = mapOf("old" to 1L, "new" to now)), Remote(null, emptyMap()), now + BackupMerge.FORGET_AFTER_MS - 5)
         assertEquals(setOf("new"), m.side.gone.keys)
@@ -142,11 +169,12 @@ class BackupTest {
     @Test fun aStationHoldsAbout200SongsAddedOneAtATime() {
         val rnd = Random(7)
         fun word() = (1..rnd.nextInt(3, 9)).map { ('a'..'z').random(rnd) }.joinToString("")
+        fun uuid() = UUID(rnd.nextLong(), rnd.nextLong())
         fun song(): Song {
-            val album = UUID.randomUUID().toString()
+            val album = uuid().toString()
             val host = listOf("https://media.rssblue.com/", "https://op3.dev/e/https://www.wavlake.com/track/", "https://d12wklypp119aj.cloudfront.net/").random(rnd)
-            return Song(UUID.randomUUID().toString(), album, "${word()} ${word()}", word(), "${word()} ${word()}",
-                host + "art/" + UUID.randomUUID() + ".jpg", host + "audio/" + UUID.randomUUID() + ".mp3", feedUrl = "https://feeds.example.com/$album")
+            return Song(uuid().toString(), album, "${word()} ${word()}", word(), "${word()} ${word()}",
+                host + "art/" + uuid() + ".jpg", host + "audio/" + uuid() + ".mp3", feedUrl = "https://feeds.example.com/$album")
         }
         val big = st("s1").copy(sources = listOf(StationSource(StationSource.Kind.SONGS, songs = List(200) { song() })))
         val bytes = BackupDocs.bytes(BackupDocs.encodeStation(StationDoc(station = big)))

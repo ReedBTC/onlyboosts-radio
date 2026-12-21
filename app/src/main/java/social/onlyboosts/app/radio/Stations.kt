@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -43,6 +44,7 @@ object Stations {
                     p.edit { putString(KEY_STATIONS, json.encodeToString(serializer, list)); putInt(KEY_VERSION, VERSION) }
                 }
                 _gone.value = readGone(p.getString(KEY_GONE, null))
+                _deleted.value = readDeleted(p.getString(KEY_DELETED, null), System.currentTimeMillis())
                 _stations.value = list
                 loaded = true
             }
@@ -88,12 +90,57 @@ object Stations {
     fun delete(context: Context, id: String) {
         synchronized(this) {
             load(context)
-            val at = maxOf(System.currentTimeMillis(), (_stations.value.firstOrNull { it.id == id }?.addedAt ?: 0) + 1)
+            val station = _stations.value.firstOrNull { it.id == id } ?: return
+            val at = maxOf(System.currentTimeMillis(), station.addedAt + 1)
             _gone.value = _gone.value + (id to maxOf(at, _gone.value[id] ?: 0))
+            keepDeleted(context, listOf(Deleted(station, at)))
             prefs(context).edit { putString(KEY_GONE, json.encodeToString(goneSerializer, _gone.value)) }
             edit(context) { list -> list.filterNot { it.id == id } }
         }
     }
+
+    /**
+     * Recently Deleted (Reed, 2026-12-21): a station deleted on this phone or another stays here, on this phone,
+     * for [KEEP_DELETED_MS], to be brought back.
+     */
+    @Serializable
+    data class Deleted(val station: Station, val at: Long)
+
+    private val _deleted = MutableStateFlow<List<Deleted>>(emptyList())
+    val deleted: StateFlow<List<Deleted>> = _deleted
+    const val KEEP_DELETED_MS = 30L * 24 * 60 * 60 * 1000
+
+    private fun keepDeleted(context: Context, gone: List<Deleted>) {
+        if (gone.isEmpty()) return
+        val ids = gone.map { it.station.id }.toSet()
+        val now = System.currentTimeMillis()
+        _deleted.value = (gone + _deleted.value.filterNot { it.station.id in ids }).filter { now - it.at < KEEP_DELETED_MS }
+        prefs(context).edit { putString(KEY_DELETED, json.encodeToString(deletedSerializer, _deleted.value)) }
+    }
+
+    /**
+     * Brings a deleted station back, added again now: later than its deletion, so every phone takes it back. False
+     * when it is not on the list, or a station with its id is here already.
+     */
+    fun restore(context: Context, id: String): Boolean {
+        synchronized(this) {
+            load(context)
+            val d = _deleted.value.firstOrNull { it.station.id == id } ?: return false
+            _deleted.value = _deleted.value - d
+            prefs(context).edit { putString(KEY_DELETED, json.encodeToString(deletedSerializer, _deleted.value)) }
+            if (_stations.value.any { it.id == id }) return false
+            val now = System.currentTimeMillis()
+            val back = d.station.copy(addedAt = maxOf(now, (_gone.value[id] ?: 0) + 1), editedAt = maxOf(now, d.station.editedAt + 1))
+            edit(context) { it + back }
+            return true
+        }
+    }
+
+    private val deletedSerializer = ListSerializer(Deleted.serializer())
+
+    private fun readDeleted(raw: String?, nowMs: Long): List<Deleted> =
+        (raw?.let { runCatching { json.decodeFromString(deletedSerializer, it) }.getOrNull() } ?: emptyList())
+            .filter { nowMs - it.at < KEEP_DELETED_MS }
 
     /** A name no station has yet. */
     fun newId(): String = "s" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
@@ -136,6 +183,9 @@ object Stations {
     fun applyBackup(context: Context, list: List<Station>, gone: Map<String, Long>) {
         synchronized(this) {
             load(context)
+            // A station another phone deleted goes to Recently Deleted here too.
+            val kept = list.map { it.id }.toSet()
+            keepDeleted(context, _stations.value.filter { it.id !in kept }.mapNotNull { s -> gone[s.id]?.let { Deleted(s, it) } })
             prefs(context).edit {
                 putString(KEY_STATIONS, json.encodeToString(serializer, list))
                 putString(KEY_GONE, json.encodeToString(goneSerializer, gone))
@@ -145,8 +195,37 @@ object Stations {
         }
     }
 
-    /** Logging out (Reed, 2026-12-21): the stations a phone starts with, and nothing else. */
-    fun reset(context: Context) = applyBackup(context, defaults(), emptyMap())
+    /**
+     * A login (2026-12-21): a starting station changed here becomes a station of its own under a new id, and a deletion
+     * of one is not carried to the account ([social.onlyboosts.app.backup.BackupMerge.adopt]), so neither overwrites
+     * the account's. Nothing is lost: the changed station is still here, and the account's comes too.
+     */
+    fun adoptStarting(context: Context) {
+        synchronized(this) {
+            load(context)
+            val before = social.onlyboosts.app.backup.BackupMerge.Side(_stations.value, _gone.value, emptyList(), emptyMap())
+            val after = social.onlyboosts.app.backup.BackupMerge.adopt(before, defaults().map { it.id }.toSet(), ::newId)
+            if (after == before) return
+            prefs(context).edit {
+                putString(KEY_STATIONS, json.encodeToString(serializer, after.stations))
+                putString(KEY_GONE, json.encodeToString(goneSerializer, after.gone))
+            }
+            _gone.value = after.gone
+            _stations.value = after.stations
+            _edits.value++
+        }
+    }
+
+    /** Logging out (Reed, 2026-12-21): the stations a phone starts with, and nothing else, Recently Deleted included. */
+    fun reset(context: Context) {
+        synchronized(this) {
+            load(context)
+            _deleted.value = emptyList()
+            prefs(context).edit { remove(KEY_DELETED) }
+            _stations.value = emptyList() // nothing the reset drops counts as deleted
+            applyBackup(context, defaults(), emptyMap())
+        }
+    }
 
     /** The stations a phone starts with: the OnlyBoosts Radio as it comes. */
     fun defaults(): List<Station> = listOf(stock())
@@ -190,6 +269,7 @@ object Stations {
     private const val KEY_UNREADABLE = "unreadable"
     private const val KEY_VERSION = "version"
     private const val KEY_GONE = "gone"
+    private const val KEY_DELETED = "deleted"
     /** 2: the favorites split into Your Favorite Songs and Your Favorite Albums. 3: stations dated, for the backup. */
     private const val VERSION = 3
 }

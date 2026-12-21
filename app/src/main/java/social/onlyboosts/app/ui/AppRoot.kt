@@ -74,6 +74,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.RestoreFromTrash
+import social.onlyboosts.app.radio.Stations
 import androidx.compose.material.icons.filled.Favorite
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -214,6 +216,7 @@ fun AppRoot(
     /** The Don't Recommend list, open over a station's editor. */
     var showingDontRecommend by rememberSaveable { mutableStateOf(false) }
     val stations by vm.stations.collectAsStateWithLifecycle()
+    val deletedStations by Stations.deleted.collectAsStateWithLifecycle()
     // A card's play. A station with nothing in it yet opens its editor instead, where a source is added. While a
     // playlist, an album, the favorites or another station plays, it switches to this one.
     val playStation = { id: String ->
@@ -401,6 +404,8 @@ fun AppRoot(
                         onPin = { st -> vm.updateStation(st.copy(pinned = !st.pinned)) },
                         onDelete = vm::deleteStation,
                         onLogIn = { tab = Tab.Account },
+                        deleted = deletedStations,
+                        onRestore = vm::restoreStation,
                     )
                     Tab.Playlists -> PlaylistsTab(
                         playlistsVm, accountVm, ui,
@@ -650,6 +655,36 @@ private fun HomeScreen(
 }
 
 /**
+ * Recently Deleted (Reed, 2026-12-21): stations deleted on this phone or another in the last 30 days, each to be
+ * brought back. One brought back comes back on every phone.
+ */
+@Composable
+private fun RecentlyDeletedDialog(deleted: List<Stations.Deleted>, onRestore: (String) -> Unit, onDismiss: () -> Unit) {
+    val fmt = remember { java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Recently Deleted") },
+        text = {
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                Text("Kept here for 30 days after they are deleted.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                if (deleted.isEmpty()) Text("Nothing here.", style = MaterialTheme.typography.bodyMedium)
+                deleted.forEach { d ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(d.station.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Deleted " + fmt.format(java.util.Date(d.at)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { onRestore(d.station.id) }) { Text("Restore") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+    )
+}
+
+/**
  * The Stations tab (PLAN.md Stations): every station, the OnlyBoosts Radio first unless it was deleted, and a way to
  * make another.
  */
@@ -666,7 +701,11 @@ private fun StationsScreen(
     onDelete: (String) -> Unit,
     /** Opens the Account tab, where the listener logs in to back their stations up. */
     onLogIn: () -> Unit,
+    /** Recently Deleted, newest first. */
+    deleted: List<Stations.Deleted>,
+    onRestore: (String) -> Unit,
 ) {
+    var showDeleted by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
@@ -683,6 +722,14 @@ private fun StationsScreen(
         Spacer(Modifier.height(8.dp))
         NewStationRow(onNewStation)
         PhoneOnlyNote(onLogIn)
+        if (deleted.isNotEmpty()) {
+            TextButton(onClick = { showDeleted = true }, modifier = Modifier.padding(top = 4.dp)) {
+                Icon(Icons.Outlined.RestoreFromTrash, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Recently Deleted (${deleted.size})")
+            }
+        }
+        if (showDeleted) RecentlyDeletedDialog(deleted, onRestore, onDismiss = { showDeleted = false })
         if (own.isEmpty()) {
             Spacer(Modifier.height(8.dp))
             Text(

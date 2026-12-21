@@ -362,6 +362,7 @@ fun StationNameDialog(
                         }
                     }
                 }
+                PhoneOnlyNote(onLogIn = null, modifier = Modifier.padding(top = 8.dp))
             }
         },
         confirmButton = { TextButton(enabled = ok, onClick = { onConfirm(name.text.trim(), color) }) { Text(confirm) } },
