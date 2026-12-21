@@ -705,7 +705,7 @@ Each phase goes on the Pixel 6a before the testers.
   any more. The radio still starts from its own card, from Play with nothing loaded, and from Recently Played while
   the radio itself is playing.
 
-## Stations (Reed, 2026-12-21; Awaiting His Approval)
+## Stations (Approved By Reed, 2026-12-21)
 
 Reed's brief, 2026-12-21: a station is where the listener blends everything together, "a little dash of this, a
 little dash of that, go heavy on the this, go light on the that." Create a station, choose its sources, tune how much
