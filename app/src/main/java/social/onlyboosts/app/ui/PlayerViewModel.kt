@@ -195,10 +195,26 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      * Plays a favorited album the way a playlist plays (Reed, 2026-12-20): its songs once, in the album's order or
      * shuffled, and then it stops. [songIds] are its songs in order, as the member's favorites list them.
      */
-    fun playAlbum(guid: String, title: String, songIds: List<String>, shuffle: Boolean, startPosition: Int? = null) =
-        startList(Pins.ALBUM, guid, title, shuffle, startPosition, songIds)
+    fun playAlbum(guid: String, title: String, songIds: List<String>, shuffle: Boolean, startPosition: Int? = null, startSongId: String? = null) =
+        startList(Pins.ALBUM, guid, title, shuffle, startPosition, songIds, startSongId)
 
-    private fun startList(kind: String, guid: String, title: String, shuffle: Boolean, startPosition: Int?, songIds: List<String>) {
+    /**
+     * A song tapped among the favorite songs: Your Favorite Songs from that song on, in order (Reed, 2026-12-21: "jump
+     * into that specific list at the song you clicked on"). It stops at its end; shuffle and repeat are on the player.
+     */
+    fun playFavoriteSongsFrom(songId: String) =
+        startList(PlaylistQueue.FAVORITES, PlaylistQueue.FAVORITE_SONGS_GUID, FAVORITE_SONGS_TITLE, false, null, emptyList(), songId)
+
+    /** A song tapped in a list of songs that is no playlist or album (a search's songs): that list from that song on. */
+    fun playSongList(title: String, songs: List<Song>, start: Song) {
+        if (songs.isEmpty()) return
+        startList(PlaylistQueue.SONGS, PlaylistQueue.SONGS_GUID, title, false, null, emptyList(), start.id, songs)
+    }
+
+    private fun startList(
+        kind: String, guid: String, title: String, shuffle: Boolean, startPosition: Int?, songIds: List<String>,
+        startSongId: String? = null, songs: List<Song> = emptyList(),
+    ) {
         val c = controller ?: return
         if (_ui.value.startingPlaylist != null) return
         _ui.update { it.copy(startingPlaylist = guid) }
@@ -210,6 +226,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 startPosition?.let { putInt(RadioService.EXTRA_PLAYLIST_POSITION, it) }
                 putString(RadioService.EXTRA_PLAYLIST_KIND, kind)
                 if (songIds.isNotEmpty()) putStringArrayList(RadioService.EXTRA_SONG_IDS, ArrayList(songIds))
+                startSongId?.let { putString(RadioService.EXTRA_START_SONG_ID, it) }
+                if (songs.isNotEmpty()) putString(RadioService.EXTRA_SONGS_JSON, foundJson.encodeToString(ListSerializer(Song.serializer()), songs))
             }
             val session = runCatching { c.sendCustomCommand(SessionCommand(RadioService.COMMAND_START_PLAYLIST, Bundle.EMPTY), args).await() }.getOrNull()
             val failure = if (session == null || session.resultCode != SessionResult.RESULT_SUCCESS) "Something went wrong starting that. Try again."
@@ -266,29 +284,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** A favorite song, tapped: it plays now, then the radio or the shuffle carries on. */
-    fun playSong(id: String) = playSongs(listOf(id))
-
-    /** Songs in order (Play Album): they play now, then the radio or the shuffle carries on. */
-    fun playSongs(ids: List<String>) = send(Bundle().apply { putStringArrayList(RadioService.EXTRA_SONG_IDS, ArrayList(ids)) })
-
-    /** Songs the radio doesn't know (search), handed over whole; they play now, then the radio carries on. */
-    fun playFound(songs: List<Song>) {
-        if (songs.isEmpty()) return
-        send(Bundle().apply { putString(RadioService.EXTRA_SONGS_JSON, foundJson.encodeToString(ListSerializer(Song.serializer()), songs)) })
-    }
-
     private val foundJson = kotlinx.serialization.json.Json { encodeDefaults = false }
-
-    private fun send(args: Bundle) {
-        val c = controller ?: return
-        viewModelScope.launch {
-            val session = runCatching { c.sendCustomCommand(SessionCommand(RadioService.COMMAND_PLAY_SONG, Bundle.EMPTY), args).await() }.getOrNull()
-            val failure = if (session == null || session.resultCode != SessionResult.RESULT_SUCCESS) "That song can't be played right now."
-            else session.extras.getString(RadioService.EXTRA_FAILURE)
-            if (failure != null) android.widget.Toast.makeText(getApplication(), failure, android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
 
     fun togglePlay() {
         val c = controller ?: return

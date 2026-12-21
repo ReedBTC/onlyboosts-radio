@@ -393,6 +393,11 @@ class RadioService : MediaLibraryService() {
             favoriteEntries(guid).ifEmpty {
                 return null to if (guid == PlaylistQueue.FAVORITE_ALBUMS_GUID) "No favorite albums to play yet." else "No favorite songs to play yet."
             }
+        } else if (kind == PlaylistQueue.SONGS) {
+            // A list of songs handed over whole (a search's songs, Recently Played), as the phone kept it.
+            savedSongList().filter { it.audioUrl.startsWith("https://") || it.audioUrl.startsWith("http://") }
+                .mapIndexed { i, s -> PlaylistQueue.Entry(i + 1, s) }
+                .ifEmpty { return null to "Those songs can't be played right now." }
         } else if (album) {
             // An album (PLAN.md Albums): its songs as the phone kept them, from the favorites or from its own feed.
             PlaylistQueue.albumEntries(songIds, Albums.lookup(this, guid))
@@ -422,6 +427,20 @@ class RadioService : MediaLibraryService() {
         }
     }
 
+    /** Keeps a list of songs handed over whole ([PlaylistQueue.SONGS]), so it plays and resumes from the phone's copy. */
+    private fun keepSongList(songs: List<Song>) {
+        val file = java.io.File(filesDir, SONG_LIST_FILE)
+        val tmp = java.io.File(file.path + ".tmp")
+        tmp.writeText(songsJson.encodeToString(ListSerializer(Song.serializer()), songs.distinctBy { it.id }))
+        tmp.renameTo(file)
+    }
+
+    private fun savedSongList(): List<Song> = try {
+        songsJson.decodeFromString(ListSerializer(Song.serializer()), java.io.File(filesDir, SONG_LIST_FILE).readText())
+    } catch (e: Exception) {
+        emptyList()
+    }
+
     /** The member's favorites as a list, by the favorites' own Don't Recommend rule ([PlaylistQueue.favoriteEntries]). */
     private fun favoriteEntries(scope: String): List<PlaylistQueue.Entry> {
         val lists = ListsCache.load(this)
@@ -444,12 +463,16 @@ class RadioService : MediaLibraryService() {
     private suspend fun startPlaylist(
         guid: String, title: String, shuffle: Boolean, startPosition: Int?,
         kind: String = Pins.PLAYLIST, songIds: List<String> = emptyList(),
+        /** The song tapped, by id, where the list's own numbering is not known to the screen (favorites, an album, a search). */
+        startSongId: String? = null,
     ): String? {
         if (guid.isEmpty()) return CANT_PLAY
         val (base, failure) = playlistBase(guid, keep = startPosition, kind = kind, songIds = songIds)
         if (base == null) return failure
+        // A tapped song the list cannot play says so, rather than the list starting somewhere else.
+        val at = startPosition ?: startSongId?.let { id -> base.firstOrNull { it.song.id == id }?.position ?: return CANT_PLAY }
         val order = PlaylistQueue.arrange(base, shuffle)
-        var start = if (shuffle) 0 else PlaylistQueue.startIndex(order, startPosition)
+        var start = if (shuffle) 0 else PlaylistQueue.startIndex(order, at)
         // With no connection the favorites begin at the first one kept on the phone, when any is.
         if (kind == PlaylistQueue.FAVORITES && !isOnline()) downloadedFrom(order, start).takeIf { it >= 0 }?.let { start = it }
         val (items, index) = enterPlaylist(PlayingPlaylist(guid, title, shuffle, base, order, kind = kind, songIds = songIds), start)
@@ -539,7 +562,12 @@ class RadioService : MediaLibraryService() {
     /** A playlist's song says which playlist it came from; a favorite album's song, or a favorite, is a favorite. */
     private fun PlaylistQueue.Entry.toMediaItem(p: PlayingPlaylist) =
         song.toMediaItem(
-            when (p.kind) { Pins.PLAYLIST -> PickReason.PLAYLIST; Pins.ALBUM -> PickReason.ALBUM; else -> PickReason.FAVORITE },
+            when (p.kind) {
+                Pins.PLAYLIST -> PickReason.PLAYLIST
+                Pins.ALBUM -> PickReason.ALBUM
+                PlaylistQueue.SONGS -> PickReason.LIST
+                else -> PickReason.FAVORITE
+            },
             FromPlaylist(p.guid, p.title, position, p.kind),
         )
 
@@ -952,10 +980,12 @@ class RadioService : MediaLibraryService() {
     private suspend fun playFromHistory(id: String): String? {
         if (id.isEmpty() || player.mediaItemCount == 0) return CANT_REPLAY
         if (playlistEnded()) {
-            // The playlist is over: the song and the ones that followed it play, and then the radio.
+            // The list is over: the song and the ones that followed it play as a list of their own, and stop at its
+            // end (Reed, 2026-12-21: a list never falls into the radio).
             val again = PlayHistory.replayFrom(PlayHistory.songs.value, id) ?: return CANT_REPLAY
             val first = songFor(again.first()) ?: return CANT_REPLAY
-            return playSongs(listOf(first) + again.drop(1).mapNotNull { songFor(it) })
+            keepSongList(listOf(first) + again.drop(1).mapNotNull { songFor(it) })
+            return startPlaylist(PlaylistQueue.SONGS_GUID, "Recently Played", shuffle = false, startPosition = null, kind = PlaylistQueue.SONGS)
         }
         val current = player.currentMediaItemIndex
         // This session's playlist keeps the songs behind the one playing (trimHistory). Backwards, so a favorite that
@@ -1183,15 +1213,23 @@ class RadioService : MediaLibraryService() {
                 // Only the playlist's guid crosses here; its songs come from the app's own copy of OnlyBoosts' answer.
                 val failure = try {
                     val kind = PlaylistQueue.kindOf(args.getString(EXTRA_PLAYLIST_KIND))
+                    if (kind == PlaylistQueue.SONGS) {
+                        val given = args.getString(EXTRA_SONGS_JSON)?.let { songsJson.decodeFromString(ListSerializer(Song.serializer()), it) }
+                        keepSongList(given.orEmpty())
+                    }
                     startPlaylist(
                         // The favorites have no guid of their own; the word that stands for one is never a feed's.
-                        guid = if (kind == PlaylistQueue.FAVORITES) args.getString(EXTRA_PLAYLIST_GUID)?.takeIf(PlaylistQueue::isFavorites) ?: PlaylistQueue.FAVORITES_GUID
-                        else args.getString(EXTRA_PLAYLIST_GUID).orEmpty(),
+                        guid = when (kind) {
+                            PlaylistQueue.FAVORITES -> args.getString(EXTRA_PLAYLIST_GUID)?.takeIf(PlaylistQueue::isFavorites) ?: PlaylistQueue.FAVORITES_GUID
+                            PlaylistQueue.SONGS -> PlaylistQueue.SONGS_GUID
+                            else -> args.getString(EXTRA_PLAYLIST_GUID).orEmpty()
+                        },
                         title = args.getString(EXTRA_PLAYLIST_TITLE).orEmpty(),
                         shuffle = args.getBoolean(EXTRA_PLAYLIST_SHUFFLE),
                         startPosition = args.takeIf { it.containsKey(EXTRA_PLAYLIST_POSITION) }?.getInt(EXTRA_PLAYLIST_POSITION),
                         kind = kind,
                         songIds = args.getStringArrayList(EXTRA_SONG_IDS).orEmpty(),
+                        startSongId = args.getString(EXTRA_START_SONG_ID),
                     )
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -1316,6 +1354,8 @@ class RadioService : MediaLibraryService() {
         const val EXTRA_PLAYLIST_KIND = "playlist_kind"
         /** With [COMMAND_PLAY_SONG]: several songs, played in this order (Play Album). */
         const val EXTRA_SONG_IDS = "song_ids"
+        /** The song a list starts at, by id (a favorite, an album's song, a search's song). */
+        const val EXTRA_START_SONG_ID = "start_song_id"
         /** With [COMMAND_PLAY_SONG]: whole songs as JSON, for songs the radio doesn't know (search). */
         const val EXTRA_SONGS_JSON = "songs_json"
         private val songsJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
@@ -1337,6 +1377,7 @@ class RadioService : MediaLibraryService() {
         private const val RADIO_ID = "radio"
         private const val KEEP_BEHIND = 20
         private const val CANT_REPLAY = "That song can't be played again right now."
+        private const val SONG_LIST_FILE = "song-list.json"
         private const val CANT_PLAY = "That song can't be played right now: its audio couldn't be found in the artist's feed."
         private const val CANT_REACH = "Couldn't reach OnlyBoosts. Check your connection and try again."
         private const val TOP_UP_WHEN_REMAINING = 3

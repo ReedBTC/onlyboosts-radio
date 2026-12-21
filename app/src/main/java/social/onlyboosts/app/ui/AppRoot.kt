@@ -246,7 +246,8 @@ fun AppRoot(
                     Tab.Home -> if (searchOpen) {
                         SearchScreen(
                             searchVm, accountVm, playingId = ui.nowPlaying?.id, isPlaying = ui.isPlaying,
-                            onPlay = vm::playFound,
+                            onPlayList = vm::playSongList,
+                            onPlayAlbum = { guid, title, ids, start -> vm.playAlbum(guid, title, ids, shuffle = false, startSongId = start) },
                             onBoost = { song -> boostVm.open(song.toNowPlaying()) },
                             onAccount = { searchOpen = false; tab = Tab.Settings },
                             onClose = { searchOpen = false },
@@ -259,8 +260,8 @@ fun AppRoot(
                             onGoToAccount = { favoritesOpen = false; tab = Tab.Settings },
                             playingId = ui.nowPlaying?.id,
                             isPlaying = ui.isPlaying,
-                            onPlaySong = vm::playSong,
-                            onPlaySongs = vm::playSongs,
+                            onPlaySong = { id -> vm.playFavoriteSongsFrom(id) },
+                            onPlayAlbum = { guid, title, ids, start -> vm.playAlbum(guid, title, ids, shuffle = false, startSongId = start) },
                             pinnedAlbums = remember(pins) { pins.filter { it.kind == Pins.ALBUM }.mapTo(HashSet()) { it.guid } },
                             onPin = playlistsVm::setPinned,
                             onBack = { favoritesOpen = false },
@@ -605,6 +606,7 @@ private fun RadioSettingsSheet(
                     null -> "A change is heard from the next song."
                     PlaylistQueue.FAVORITES -> "Your favorites are playing; these apply the next time the radio plays."
                     Pins.ALBUM -> "An album is playing; these apply the next time the radio plays."
+                    PlaylistQueue.SONGS -> "A list of songs is playing; these apply the next time the radio plays."
                     else -> "A playlist is playing; these apply the next time the radio plays."
                 },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -913,7 +915,7 @@ private fun NowPlayingScreen(
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
                 }
                 // What is playing: the radio, or a list (a playlist's name is on the line under the song's figures).
-                Text(when (ui.playlist?.kind) { null -> "OnlyBoosts Radio"; Pins.ALBUM -> "Album"; PlaylistQueue.FAVORITES -> "Favorites"; else -> "Playlist" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
+                Text(when (ui.playlist?.kind) { null -> "OnlyBoosts Radio"; Pins.ALBUM -> "Album"; PlaylistQueue.FAVORITES -> "Favorites"; PlaylistQueue.SONGS -> "Songs"; else -> "Playlist" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
                 Row(Modifier.align(Alignment.CenterEnd)) {
                     IconButton(onClick = { historyOpen = true }) {
                         Icon(Icons.Outlined.History, contentDescription = "Recently Played")

@@ -112,7 +112,7 @@ internal fun QueuePanel(
             else -> songCount(queue.entries.size)
         }
         // The favorites' own name follows, so the label does not say it twice.
-        val from = when (playlist.kind) { Pins.ALBUM -> "Playing From Album"; PlaylistQueue.FAVORITES -> "Playing From"; else -> "Playing From Playlist" }
+        val from = when (playlist.kind) { Pins.ALBUM -> "Playing From Album"; PlaylistQueue.FAVORITES, PlaylistQueue.SONGS -> "Playing From"; else -> "Playing From Playlist" }
 
         Surface(
             Modifier.fillMaxWidth()

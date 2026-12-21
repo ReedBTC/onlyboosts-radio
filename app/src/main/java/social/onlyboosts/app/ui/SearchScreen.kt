@@ -63,7 +63,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import social.onlyboosts.app.boost.OkHttpGet
-import social.onlyboosts.app.data.FeedReader
+import social.onlyboosts.app.data.AlbumRef
+import social.onlyboosts.app.data.Albums
 import social.onlyboosts.app.data.MusicSearch
 import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.favorites.FavoritesRepository
@@ -87,7 +88,6 @@ sealed interface MoreState {
  * at once on the keyboard's Search key; Podcast Index only when the listener asks for more albums (OB-web's ask).
  */
 class SearchViewModel(app: Application) : AndroidViewModel(app) {
-    private val feeds = FeedReader(app)
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query
     private val _state = MutableStateFlow<SearchState>(SearchState.Idle)
@@ -162,13 +162,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun load(guid: String): List<Song> {
         val album = albumOf(guid) ?: return emptyList()
         _albumSongs.value = _albumSongs.value + (guid to null)
-        val feed = album.feedUrl?.let { url -> try { feeds.read(url) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } }
-        val songs = feed?.items.orEmpty().map { i ->
-            Song(
-                itemGuid = i.guid, albumGuid = album.guid, title = i.title,
-                artist = feed?.author?.ifBlank { null } ?: album.artist, album = feed?.title?.ifBlank { null } ?: album.title,
-                artUrl = i.image ?: feed?.image ?: album.artUrl, audioUrl = i.audioUrl, feedUrl = album.feedUrl,
-            )
+        // Read through Albums, which keeps the phone's copy an album plays from (and honors the site's exclusions).
+        val songs = try {
+            Albums.songs(getApplication(), AlbumRef(album.guid, album.title, album.artist.ifBlank { null }, album.artUrl, album.feedUrl)).orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
         }
         _albumSongs.value = _albumSongs.value + (guid to songs)
         return songs
@@ -185,7 +185,10 @@ internal fun SearchScreen(
     accountVm: AccountViewModel,
     playingId: String?,
     isPlaying: Boolean,
-    onPlay: (List<Song>) -> Unit,
+    /** A found song, tapped: the songs found, as a list from that song (Reed, 2026-12-21). */
+    onPlayList: (title: String, songs: List<Song>, start: Song) -> Unit,
+    /** Play Album, or a tap on one of its songs: the album as a list, from the top or from that song. */
+    onPlayAlbum: (guid: String, title: String, songIds: List<String>, startSongId: String?) -> Unit,
     onBoost: (Song) -> Unit,
     onAccount: () -> Unit,
     onClose: () -> Unit,
@@ -234,6 +237,13 @@ internal fun SearchScreen(
         // A few songs first, so the albums show under them without a long scroll (Reed, 2026-12-20: "here's your song
         // search results, and here's your album search results"); the rest of the songs on a tap.
         var allSongsFor by rememberSaveable { mutableStateOf<String?>(null) }
+        // An album found plays as an album: from the top, or from the song tapped, and stops at its end.
+        val playAlbumSong: (Song) -> Unit = { song ->
+            albumSongs[song.albumGuid]?.let { songs -> onPlayAlbum(song.albumGuid, song.album, songs.map { it.id }, song.id) }
+        }
+        val playWholeAlbum: (String) -> Unit = { guid ->
+            vm.playAlbum(guid) { songs -> onPlayAlbum(guid, songs.first().album, songs.map { it.id }, null) }
+        }
         LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), modifier = Modifier.fillMaxSize()) {
             when (val s = state) {
                 SearchState.Idle -> item { Hint("Find songs and albums that have been boosted on OnlyBoosts. Podcast Index can find more albums.") }
@@ -258,7 +268,7 @@ internal fun SearchScreen(
                         items(if (allSongs) s.songs else s.songs.take(FIRST_SONGS), key = { "Song" + it.id }) { song ->
                             SongResultRow(
                                 song, now = song.id == playingId, isPlaying = isPlaying, fav = accountVm.isFavorite(song.id),
-                                onPlay = { keyboard?.hide(); onPlay(listOf(song)) },
+                                onPlay = { keyboard?.hide(); onPlayList("Songs Matching \u201c${s.query}\u201d", s.songs, song) },
                                 onFavorite = { accountVm.toggleFavorite(song.id) },
                                 onBoost = { keyboard?.hide(); onBoost(song) },
                             )
@@ -281,8 +291,8 @@ internal fun SearchScreen(
                         "Albums", "D1", s.albums.map { it.toRow() },
                         songsOf = { albumSongs[it] }, open = open, onToggle = vm::toggleAlbum,
                         playingId = playingId, isPlaying = isPlaying,
-                        onPlaySong = { onPlay(listOf(it)) },
-                        onPlayAlbum = { vm.playAlbum(it, onPlay) },
+                        onPlaySong = playAlbumSong,
+                        onPlayAlbum = playWholeAlbum,
                     )
                     when (val m = more) {
                         MoreState.NotAsked -> item(key = "More") {
@@ -303,8 +313,8 @@ internal fun SearchScreen(
                                 "From Podcast Index", "PI", m.albums.map { it.toRow() },
                                 songsOf = { albumSongs[it] }, open = open, onToggle = vm::toggleAlbum,
                                 playingId = playingId, isPlaying = isPlaying,
-                                onPlaySong = { onPlay(listOf(it)) },
-                                onPlayAlbum = { vm.playAlbum(it, onPlay) },
+                                onPlaySong = playAlbumSong,
+                                onPlayAlbum = playWholeAlbum,
                             )
                         }
                     }

@@ -425,10 +425,10 @@ fun FavoritesScreen(
     vm: AccountViewModel, onPlay: () -> Unit, onGoToAccount: () -> Unit,
     /** The song playing now, marked in the list. */
     playingId: String?, isPlaying: Boolean,
-    /** A tap on a favorite song plays it (Reed, 2026-12-18). */
+    /** A tap on a favorite song: Your Favorite Songs from that song on (Reed, 2026-12-21). */
     onPlaySong: (String) -> Unit,
-    /** Play Album: its songs in order. */
-    onPlaySongs: (List<String>) -> Unit,
+    /** Play Album, or a tap on one of its songs: the album as a list, from the top or from that song. */
+    onPlayAlbum: (guid: String, title: String, songIds: List<String>, startSongId: String?) -> Unit,
     /** The albums pinned to Home, and Pin To Home or Unpin From Home for one (Reed, 2026-12-20). */
     pinnedAlbums: Set<String>,
     onPin: (Pin, Boolean) -> Unit,
@@ -474,7 +474,7 @@ fun FavoritesScreen(
                 playingId = playingId,
                 isPlaying = isPlaying,
                 onPlaySong = onPlaySong,
-                onPlaySongs = onPlaySongs,
+                onPlayAlbum = onPlayAlbum,
                 pinnedAlbums = pinnedAlbums,
                 onPin = onPin,
                 onRefresh = { vm.refreshFavorites() },
@@ -496,7 +496,7 @@ private fun FavoritesList(
     playingId: String?,
     isPlaying: Boolean,
     onPlaySong: (String) -> Unit,
-    onPlaySongs: (List<String>) -> Unit,
+    onPlayAlbum: (guid: String, title: String, songIds: List<String>, startSongId: String?) -> Unit,
     pinnedAlbums: Set<String>,
     onPin: (Pin, Boolean) -> Unit,
     onRefresh: () -> Unit,
@@ -551,8 +551,17 @@ private fun FavoritesList(
             songsOf = { key -> snap.albumSongs[key].orEmpty().mapNotNull { byId[it] } },
             open = openAlbums, onToggle = { key -> openAlbums = if (key in openAlbums) openAlbums - key else openAlbums + key },
             playingId = playingId, isPlaying = isPlaying,
-            onPlaySong = { onPlaySong(it.id) },
-            onPlayAlbum = { key -> snap.albumSongs[key]?.takeIf { it.isNotEmpty() }?.let(onPlaySongs) },
+            // An album's song starts the album there; the album then plays on, and stops at its end.
+            onPlaySong = { song ->
+                snap.albumSongs[song.albumGuid]?.takeIf { it.isNotEmpty() }?.let { ids ->
+                    onPlayAlbum(song.albumGuid, snap.albums.firstOrNull { it.key == song.albumGuid }?.title ?: song.album, ids, song.id)
+                }
+            },
+            onPlayAlbum = { key ->
+                snap.albumSongs[key]?.takeIf { it.isNotEmpty() }?.let { ids ->
+                    onPlayAlbum(key, snap.albums.firstOrNull { it.key == key }?.title.orEmpty(), ids, null)
+                }
+            },
             // A favorite album can be pinned to Home; singles are listed among Songs and are never pinned.
             pinOf = { row, songs -> PinChoice(row.key in pinnedAlbums) { on -> onPin(albumPin(row, songs), on) } },
         )

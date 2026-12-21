@@ -31,6 +31,15 @@ object PlaylistQueue {
     const val FAVORITE_SONGS_GUID = "favorites:songs"
     const val FAVORITE_ALBUMS_GUID = "favorites:albums"
 
+    /**
+     * A list of songs handed over whole (Reed, 2026-12-21: "if you click on a song to play in any list the player
+     * should assume that you want to jump into that specific list at the song you clicked on"): a search's songs, or
+     * Recently Played replayed after a list ended. It plays once from the song tapped and stops, as a playlist does;
+     * it never falls into the radio. The phone keeps its songs so it resumes after a restart.
+     */
+    const val SONGS = "songs"
+    const val SONGS_GUID = "songs"
+
     /** Whether [guid] names one of the favorites lists. */
     fun isFavorites(guid: String?): Boolean = guid == FAVORITES_GUID || guid == FAVORITE_SONGS_GUID || guid == FAVORITE_ALBUMS_GUID
 
@@ -50,6 +59,7 @@ object PlaylistQueue {
     fun kindOf(name: String?): String = when (name) {
         Pins.ALBUM -> Pins.ALBUM
         FAVORITES -> FAVORITES
+        SONGS -> SONGS
         else -> Pins.PLAYLIST
     }
 

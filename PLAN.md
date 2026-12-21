@@ -696,6 +696,14 @@ Each phase goes on the Pixel 6a before the testers.
   in order"; Shuffle is there for those who want it), the albums row shown only when there are favorite albums and
   leading to the Albums tab. Radio Settings left Home's menu, since stations are the next phase; it stays on the
   Stations tab. Home's search shows five songs, Show All for the rest, then the albums, so both are in view.
+- **A song tapped in a list plays that list (Reed, 2026-12-21):** "if you click on a song to play in any list the
+  player should assume that you want to jump into that specific list at the song you clicked on." A favorite song
+  plays Your Favorite Songs from it; a song of an album (on the Favorites screen or among search results) plays the
+  album from it, and Play Album the album from the top; a song found by search plays the search's songs from it, as
+  a list of its own ("Songs Matching"). Replaying from Recently Played after a list has ended plays those songs as a
+  list ("Recently Played"). Each stops at its end, with the player's shuffle and repeat, and none falls into the radio
+  any more. The radio still starts from its own card, from Play with nothing loaded, and from Recently Played while
+  the radio itself is playing.
 
 ## Launch, Google Play and Android Developer Verification (Reed, 2026-12-19)
 
