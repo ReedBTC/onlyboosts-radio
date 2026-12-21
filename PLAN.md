@@ -332,9 +332,9 @@ there, I approve. Why don't you start building with that feedback?").
   is." With nothing pinned, Home shows one hint, that playlists can be pinned here, with a link to the Playlists tab.
   The hint goes once something is pinned.
 - **Every playlist can be pinned**, favorited or not (Reed).
-- Pins are kept on the phone only in this round (Reed: "We'll do that when we build stations"). They work logged
-  out and survive a logout; a reinstall or a second phone starts empty. Following the account belongs to the
-  stations project, which needs the same storage (app-specific data on Nostr, the Don't Recommend list's mechanism).
+- Pins were kept on the phone only in this round (Reed: "We'll do that when we build stations"). **Since
+  2026-12-21 they are backed up with the stations and a logout clears them** (Where Stations Are Kept, under
+  Stations).
 - **Albums on Home (Reed):** in this round, after playlists, and limited to favorited albums, since the app has no
   way to browse albums yet: Pin To Home sits in a favorite album's ⋮ menu on the Favorites tab. A single is never
   offered as an album. A pinned album opens on the playlist screen and plays the same way. Pinned albums sit under
@@ -805,11 +805,30 @@ menu and Option B of removing a song are the approved ones).
 - **Stations always honor Don't Recommend**; there is no per-station switch. **Playlists are unchanged**: the Skip
   Don't Recommend In Playlists setting stays (Reed considered removing it and decided to keep it).
 
-### Where Stations Are Kept
+### Where Stations Are Kept (Reed, 2026-12-21)
 
-- On the phone. They stay after logging out; the favorites and For You sources are simply empty until the listener
-  logs in again. (My recommendation.) Backing stations up to the Nostr account comes later; it would need OB-web's
-  agreement on the event's shape and Reed's go before anything is published.
+Reed: "People are going to spend a long time curating these things. They need to be backed up somewhere, and
+they're going to expect that they'd show up when they log in on a new device." Approved the same day.
+
+- **On the phone, and backed up to the Nostr account** of a listener who is logged in: every station (sources,
+  tuning, color, pinned, songs removed from it) and Home's pinned playlists and albums. Private (NIP-44 to the
+  listener's own key), kind 30078, shape agreed with OB-web: `onlyboosts:stations` (the list, deletions, pins) and
+  `onlyboosts:station:<id>` (one per station; a tombstone once deleted). Plaintext capped at 40,960 bytes (the
+  OnlyBoosts relay takes 65,536-byte events), which holds about 200 songs added one at a time per station; a
+  station past that stays on the phone and the Account tab says so.
+- **Two phones**: the newest change to a station wins; nothing is removed by being absent, only by a delete or an
+  unpin; a station deleted on one phone is deleted on the other. A phone's starting station, untouched, never
+  overwrites the account's; one changed while logged out becomes a station of its own at login.
+- **When**: after a login, a few seconds after a change, and when the app comes back to the screen (at most once a
+  minute, never putting the signer on screen). No timer.
+- **Logged out**: everything works on the phone, and each save says it is on this phone only, with a way to log in.
+- **Log Out** puts the phone back to the starting stations with nothing pinned (Reed: "when you log out, it should
+  clear all your pinned stuff"); it asks first if anything has not reached Nostr. Logging in again brings it back.
+- **Recently Deleted** (Reed agreed): a station deleted on either phone stays on the Stations tab for 30 days, to be
+  restored on every phone.
+- Still on the phone only: Default Boost Message, Skip Don't Recommend In Playlists and Play Less Often (its own
+  question to Reed). The first two go to `onlyboosts:settings` under `app` in a later round, with OB-web.
+- Reed will make the default stations before the build goes to the first testers.
 
 ### Data And Cost
 
