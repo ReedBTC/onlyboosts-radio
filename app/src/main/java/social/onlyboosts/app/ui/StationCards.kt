@@ -1,5 +1,25 @@
 package social.onlyboosts.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -71,49 +91,133 @@ import social.onlyboosts.app.radio.StationSource
 
 /**
  * A station of the listener's own, as a card (PLAN.md Stations): its name, what it is made of, what plays on it now,
- * a Tune button and a Play button, the way the OnlyBoosts Radio's card has them.
+ * a Tune button and a Play button, the way the OnlyBoosts Radio's card has them. Swiped to the left it shows Pin,
+ * Tune and Delete; a long press offers the same (Reed, 2026-12-21).
  */
 @Composable
-fun StationCard(ui: PlayerUi, station: Station, onPlay: () -> Unit, onTune: () -> Unit) {
+fun StationCard(
+    ui: PlayerUi,
+    station: Station,
+    onPlay: () -> Unit,
+    onTune: () -> Unit,
+    /** Pins it to Home, or takes it off. */
+    onPin: () -> Unit,
+    /** Deletes it, once the listener has said yes. */
+    onDelete: () -> Unit,
+) {
     val on = ui.stationOn(station.id)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(onClick = onPlay, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(station.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    station.sources.joinToString(", ") { sourceName(it) }.ifEmpty { "Nothing in it yet" },
-                    style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    val scope = rememberCoroutineScope()
+    val shape = RoundedCornerShape(20.dp)
+    val actionsWidth = 210.dp
+    val openPx = with(LocalDensity.current) { actionsWidth.toPx() }
+    val offset = remember { Animatable(0f) }
+    var menu by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    fun close() { scope.launch { offset.animateTo(0f) } }
+    val pinLabel = if (station.pinned) "Unpin" else "Pin"
+
+    if (deleting) {
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text("Delete ${station.name}?") },
+            text = { Text("This can't be undone.") },
+            confirmButton = { TextButton(onClick = { deleting = false; onDelete() }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+        )
+    }
+    Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(shape)) {
+        // Behind the card, uncovered as it slides to the left.
+        Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(actionsWidth)) {
+            SwipeAction(if (station.pinned) Icons.Outlined.PushPin else Icons.Filled.PushPin, pinLabel, MaterialTheme.colorScheme.secondary) { close(); onPin() }
+            SwipeAction(Icons.Outlined.Tune, "Tune", MaterialTheme.colorScheme.primary) { close(); onTune() }
+            SwipeAction(Icons.Outlined.Delete, "Delete", MaterialTheme.colorScheme.error) { close(); deleting = true }
+        }
+        Surface(
+            shape = shape, color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { d -> scope.launch { offset.snapTo((offset.value + d).coerceIn(-openPx, 0f)) } },
+                    onDragStopped = { v -> offset.animateTo(if (offset.value < -openPx / 2 || v < -1500f) -openPx else 0f) },
                 )
-                if (on) ui.nowPlaying?.let { np ->
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PlayingBars(ui.isPlaying, MaterialTheme.colorScheme.primary, Modifier.size(12.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("${np.title} · ${np.artist}", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                .clip(shape)
+                .combinedClickable(
+                    // A tap on a card swiped open closes it.
+                    onClick = { if (offset.value < 0f) close() else onPlay() },
+                    onLongClick = { menu = true },
+                    onLongClickLabel = "More for ${station.name}",
+                ),
+        ) {
+            Row(Modifier.padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(station.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        station.sources.joinToString(", ") { sourceName(it) }.ifEmpty { "Nothing in it yet" },
+                        style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (on) ui.nowPlaying?.let { np ->
+                        Spacer(Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PlayingBars(ui.isPlaying, MaterialTheme.colorScheme.primary, Modifier.size(12.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("${np.title} · ${np.artist}", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Surface(onClick = onTune, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surface) {
+                        Row(Modifier.padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Tune This Station", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Surface(onClick = onTune, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surface) {
-                    Row(Modifier.padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Tune This Station", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.width(12.dp))
+                Box(
+                    Modifier.size(52.dp).clip(CircleShape).background(Brand).clickable(enabled = ui.connected && !ui.starting, onClick = onPlay),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        ui.startingStation == station.id -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 3.dp, color = Color.White)
+                        on -> PlayingBars(ui.isPlaying, Color.White, Modifier.size(20.dp))
+                        else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play ${station.name}", tint = Color.White, modifier = Modifier.size(32.dp))
                     }
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Box(
-                Modifier.size(52.dp).clip(CircleShape).background(Brand).clickable(enabled = ui.connected && !ui.starting, onClick = onPlay),
-                contentAlignment = Alignment.Center,
-            ) {
-                when {
-                    ui.startingStation == station.id -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 3.dp, color = Color.White)
-                    on -> PlayingBars(ui.isPlaying, Color.White, Modifier.size(20.dp))
-                    else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play ${station.name}", tint = Color.White, modifier = Modifier.size(32.dp))
                 }
             }
         }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text("Tune This Station") },
+                leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
+                onClick = { menu = false; onTune() },
+            )
+            DropdownMenuItem(
+                text = { Text(if (station.pinned) "Unpin From Home" else "Pin to Home") },
+                leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
+                onClick = { menu = false; onPin() },
+            )
+            DropdownMenuItem(
+                text = { Text("Delete Station") },
+                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                onClick = { menu = false; deleting = true },
+            )
+        }
+    }
+}
+
+/** One of the buttons a swiped station card uncovers: an icon over a word, on its own color. */
+@Composable
+private fun RowScope.SwipeAction(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
+    Column(
+        Modifier.weight(1f).fillMaxHeight().background(color).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White)
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White)
     }
 }
 

@@ -326,6 +326,8 @@ fun AppRoot(
                             onPlay = playStation,
                             onTune = { id -> editingStation = id },
                             onNewStation = { namingStation = true },
+                            onPin = { st -> vm.updateStation(st.copy(pinned = !st.pinned)) },
+                            onDelete = vm::deleteStation,
                             onSearch = { searchOpen = true },
                             onFavorites = { favoritesOpen = true },
                         ) {
@@ -379,6 +381,8 @@ fun AppRoot(
                         onPlay = playStation,
                         onTune = { id -> editingStation = id },
                         onNewStation = { namingStation = true },
+                        onPin = { st -> vm.updateStation(st.copy(pinned = !st.pinned)) },
+                        onDelete = vm::deleteStation,
                     )
                     Tab.Playlists -> PlaylistsTab(
                         playlistsVm, accountVm, ui,
@@ -514,6 +518,9 @@ private fun HomeScreen(
     /** Opens a station's editor (Tune This Station, on its card). */
     onTune: (String) -> Unit,
     onNewStation: () -> Unit,
+    /** Pins a station to Home or takes it off. */
+    onPin: (Station) -> Unit,
+    onDelete: (String) -> Unit,
     onSearch: () -> Unit,
     /** Opens the Favorites screen: its place now that it is off the bottom bar. */
     onFavorites: () -> Unit,
@@ -560,7 +567,7 @@ private fun HomeScreen(
         RadioCard(ui, { onPlay(Station.RADIO_ID) }, { onTune(Station.RADIO_ID) })
         pinned.forEach { station ->
             Spacer(Modifier.height(10.dp))
-            StationCard(ui, station, onPlay = { onPlay(station.id) }, onTune = { onTune(station.id) })
+            StationCard(ui, station, onPlay = { onPlay(station.id) }, onTune = { onTune(station.id) }, onPin = { onPin(station) }, onDelete = { onDelete(station.id) })
         }
         ui.message?.let {
             Spacer(Modifier.height(12.dp))
@@ -585,6 +592,9 @@ private fun StationsScreen(
     onPlay: (String) -> Unit,
     onTune: (String) -> Unit,
     onNewStation: () -> Unit,
+    /** Pins a station to Home or takes it off. */
+    onPin: (Station) -> Unit,
+    onDelete: (String) -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
@@ -598,7 +608,7 @@ private fun StationsScreen(
         }
         own.forEach { station ->
             Spacer(Modifier.height(10.dp))
-            StationCard(ui, station, onPlay = { onPlay(station.id) }, onTune = { onTune(station.id) })
+            StationCard(ui, station, onPlay = { onPlay(station.id) }, onTune = { onTune(station.id) }, onPin = { onPin(station) }, onDelete = { onDelete(station.id) })
         }
         Spacer(Modifier.height(8.dp))
         NewStationRow(onNewStation)
