@@ -705,6 +705,133 @@ Each phase goes on the Pixel 6a before the testers.
   any more. The radio still starts from its own card, from Play with nothing loaded, and from Recently Played while
   the radio itself is playing.
 
+## Stations (Reed, 2026-12-21; Awaiting His Approval)
+
+Reed's brief, 2026-12-21: a station is where the listener blends everything together, "a little dash of this, a
+little dash of that, go heavy on the this, go light on the that." Create a station, choose its sources, tune how much
+of each, and keep adding to it afterwards (a Christmas station that grows as Christmas songs turn up). He reviewed
+mockups the same day and ruled on the points below; the mockups are a private canvas,
+https://claude.ai/artifact/FQwGFpJnWbXxCoGtVCYEtQ (the tuning screens, the Stations tab, Add a Source, a playlist's
+menu and Option B of removing a song are the approved ones).
+
+### What A Station Is
+
+- A station has a name, a list of **sources** and a **DeMu Only** switch. It plays forever, as the radio does today:
+  rounds of all its songs, reshuffled each time, never the same song twice in a row, Play Less Often thinning it.
+- **A source keeps up with itself.** A playlist that grows, favorites that change and a chart that moves are read
+  again on the same schedule as today, so the station has the new songs the next time it comes around.
+- **The OnlyBoosts Radio becomes a station** made of three sources: the chart's top 100 of the past year, Your
+  Favorite Songs at twice as often, and For You. Today's Radio Settings become its editor: the chart period becomes
+  the chart source's setting, "how often favorites play" becomes the favorites source's How Often, and Favorites
+  Only is the same station with the chart and For You taken out. It is always there and cannot be deleted. (My
+  recommendation, not a separate ruling.)
+
+### Sources
+
+| Source | How many songs | Which songs, when trimmed |
+|---|---|---|
+| OnlyBoosts Chart (past month, past year or all time) | A cutoff: the top 100, 500, 1,000 | Chart order |
+| For You | Up to 100 | Strongest recommendations first |
+| A playlist | A cutoff, or all | Most boosts first, sats breaking ties, then the curator's order (Reed) |
+| Your Favorite Songs | All of them | Never trimmed |
+| Your Favorite Albums | All their songs | Never trimmed |
+| An album | All its songs | |
+| Songs You Added | Each song added one at a time | |
+
+- **The chart is offered to everyone**, so a brand-new listener always has something to build from (Reed). For You
+  starts empty for a listener with no favorites or boosts, and says how to start it; the popular songs the website
+  uses to fill an empty For You are left out, since the chart is its own source. (My recommendation; Reed pointed
+  to the chart as the new listener's option.)
+- **A different set each time around**: a switch on a playlist source that takes, say, 300 of a 1,500-song
+  playlist at random, a new 300 each round, so a big playlist can be heard whole at a small share without ranking
+  anything. (My proposal; Reed: "the rest of these sound good.")
+- **Later sources**, not in this round: Trending, a list OnlyBoosts maintains (ideas #34); an artist, once the app
+  has artist pages; others as new data sets come along, which can be station sources without appearing anywhere else
+  in the app (Reed).
+
+### Tuning A Station
+
+- Each source has **How Many Songs**, a slider that counts songs in steps (10, 20, 50, 100 and on up), never a
+  percentage (Reed: the chart runs into the thousands), and **How Often Each Song Plays**: half as often, normal,
+  twice or three times as often.
+- **The pie is a readout, not a control.** A source's share is its songs times how often each plays, which is how
+  favorites at twice as often already work. One song added counts as one song. Under the pie: the station's song
+  count, about how long it plays before it starts over, and "Mostly Lightning Thrashes (95%)" when one source is
+  over 70%.
+- **The condensed layout** Reed approved: one row per source with its slider and share; a tap opens How Often, the
+  ranking rule, the random switch and how soon a song comes back.
+- **At most 10,000 songs a station.** Not shown anywhere; a change that would go past it says so plainly and stops
+  at 10,000 (Reed: "hopefully people realize they shouldn't put 10,000 songs on a station"). The number is a guess
+  to be checked on the phone while building. The 500-song pool limit of 2026-12-12 no longer applies to stations;
+  the OnlyBoosts Radio keeps its present size unless the listener raises its sources.
+
+### DeMu Only
+
+- **The DeMu list, as Boost Me Bitch keeps it** (Reed: "let him curate that for us"; its curator pointed Reed to
+  it). Its rule leaves out anything made or hosted by Wavlake, Fountain, Podhome or Epoch Radio, then removes
+  feeds by hand; it changed twice in December, which is why the app follows his list rather than copying the rule.
+- With the switch on, a song plays only if its album is on the list; the pie and counts show what is left.
+- **The phones never read Boost Me Bitch.** OnlyBoosts copies the list into its own index a few times a day and the app
+  reads it from OnlyBoosts, so his rate limit is never hit and the list arrives with data the app already fetches.
+  That copy is OB-back's and OB-web's work. Not yet checked: whether his list names albums the way the index does.
+
+### Making And Growing Stations
+
+- **The Stations tab**: every station with its Play button and a bar showing its mix, the OnlyBoosts Radio first,
+  then a New Station card. Any station can be pinned to Home, where Pinned Stations already is.
+- **New Station** opens the editor with Add a Source. **New Station From This** on a playlist, an album or a song
+  starts one with that source already in it.
+- **Add to Station**, in the ⋮ menu of a playlist, an album, a song row and the player, lists the stations and marks
+  the ones it is already in. A song goes into that station's Songs You Added.
+- Rename and delete from the editor's menu; deleting asks first.
+
+### Removing A Song From A Station (Option B, Reed 2026-12-21)
+
+- On a station's player, **Don't Recommend asks which**: Remove From This Station ("it still plays on your other
+  stations") or Don't Recommend Anywhere ("never on any of your stations, and left out of For You"), or Cancel. The
+  song skips once a choice is made. On a favorite, Don't Recommend Anywhere still asks about Favorites, as today.
+- **Remove From This Station** is kept with the station. Its editor lists the removed songs with Put Back. A removed
+  song in a ranked source is replaced by the next one down, as Don't Recommend does on the radio today.
+- **Don't Recommend Anywhere** is today's private list, unchanged, still shared with the website.
+- **Stations always honor Don't Recommend**; there is no per-station switch. **Playlists are unchanged**: the Skip
+  Don't Recommend In Playlists setting stays (Reed considered removing it and decided to keep it).
+
+### Where Stations Are Kept
+
+- On the phone. They stay after logging out; the favorites and For You sources are simply empty until the listener
+  logs in again. (My recommendation.) Backing stations up to the Nostr account comes later; it would need OB-web's
+  agreement on the event's shape and Reed's go before anything is published.
+
+### Data And Cost
+
+What goes to OB-web as needs (OB-web maps them onto the API and measures the cost):
+
+- **The chart, deeper.** Today the app reads the top 200 songs of a period in one request, kept six hours. A chart
+  source of 1,000 or more needs more; OB-web says how deep and how often the D1 budget allows, and the slider's top
+  step follows that.
+- **DeMu.** A flag for each album from the copy of the DeMu list, delivered with data the app already reads, or one
+  small list fetched once a day.
+- **Playlist ranking.** Each playlist song already carries boosts and sats; OB-web confirms which period they cover.
+- No change for For You (up to 100 songs already), playlists (500 songs a request, kept a day) or albums (read from
+  the artist's own feed).
+
+### How It Plays
+
+- Each source's songs are gathered when the station starts and as each is refreshed; the station is shuffled from
+  all of them. A big station is fed to the player a batch at a time, as playlists already are, not a whole round at
+  once.
+
+### Build Order
+
+1. **The radio as a station.** The station model, the OnlyBoosts Radio rebuilt from its three sources with today's
+   settings carried over, and its editor in the condensed layout. Nothing new for the listener to learn yet.
+2. **New stations.** The Stations tab, New Station, Add a Source with every source above, Add to Station and New
+   Station From This in the menus, Pin to Home, the 10,000-song limit.
+3. **Removing a song from a station**, Option B, with the removed list and Put Back.
+4. **DeMu Only**, once OB-web's data is on production. The chart's deeper cutoffs follow OB-web's answer.
+
+Each step goes on the Pixel 6a before the testers.
+
 ## Launch, Google Play and Android Developer Verification (Reed, 2026-12-19)
 
 - **The rule.** On certified Android phones (nearly every phone sold with Google Play), an app installed from any
