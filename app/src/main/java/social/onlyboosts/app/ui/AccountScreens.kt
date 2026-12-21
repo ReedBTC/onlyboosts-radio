@@ -32,6 +32,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.ui.graphics.vector.ImageVector
 import social.onlyboosts.app.boost.BoostRules
 import social.onlyboosts.app.radio.RadioSettings
+import social.onlyboosts.app.radio.StationItem
 import social.onlyboosts.app.wallet.WalletConnection
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -658,6 +659,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
                             onClick = { menu = false; onPlayAlbum(row.key) },
                         )
                         if (!songs.isNullOrEmpty()) pinOf?.invoke(row, songs)?.let { PinMenuItem(it) { menu = false } }
+                        AddToStationMenuItem(StationItem.album(albumRef(row, songs))) { menu = false }
                     }
                 }
             }

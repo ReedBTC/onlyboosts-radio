@@ -103,7 +103,7 @@ class RadioService : MediaLibraryService() {
     private var stationId = Station.RADIO_ID
     /** The name of the station playing, as it was last seen. */
     private var stationName = Station.RADIO_NAME
-    /** The station playing was deleted and no other is left: nothing comes after the song playing. */
+    /** The station playing was deleted and nothing takes its place: nothing comes after the song playing. */
     private var noStations = false
     /** The rest of the station's round, handed to the player a batch at a time. */
     private val feed = RadioFeed()
@@ -358,7 +358,7 @@ class RadioService : MediaLibraryService() {
         val sourceTitles: Map<String, String>,
         /** Why there is nothing to play; null exactly when [pool] has songs. */
         val failure: String?,
-        /** There is no station at all to play. */
+        /** The station asked for is gone and no other can take its place. */
         val noStations: Boolean = false,
     )
 
@@ -381,8 +381,10 @@ class RadioService : MediaLibraryService() {
 
     /** Gathers the songs of the station [id], changing nothing. */
     private suspend fun gather(id: String): Gathered {
-        // A station deleted while it played: the first one left carries on in its place. With none left, nothing does.
-        val station = Stations.get(this, id) ?: Stations.load(this).firstOrNull()
+        // A station deleted while it played: the first one left carries on in its place. With none left, or one with
+        // nothing to play, nothing does, and the song playing is the last.
+        val asked = Stations.get(this, id)
+        val station = asked ?: Stations.load(this).firstOrNull()
             ?: return Gathered(id, emptyList(), emptyMap(), emptyMap(), emptyMap(), emptyMap(), NO_STATIONS, noStations = true)
         val built = StationInputs.build(this, station)
         // The OnlyBoosts Radio has something to play when its sources bring nothing (Favorites Only and no favorites
@@ -413,6 +415,8 @@ class RadioService : MediaLibraryService() {
             station.sources.isEmpty() -> "${station.name} has nothing in it yet. Tune it to add a source."
             else -> "There's nothing to play on ${station.name} right now. Try again later."
         }
+        // The stand-in has nothing: the deleted station's songs must not play on under its name.
+        if (asked == null && pool.isEmpty()) return Gathered(id, emptyList(), emptyMap(), emptyMap(), emptyMap(), emptyMap(), why, noStations = true)
         return Gathered(station.id, pool, oftenOf, result.repeats, reasons, sourceTitles, why)
     }
 
@@ -750,7 +754,7 @@ class RadioService : MediaLibraryService() {
         buildPool()
         // Its name may have changed, or another station took over from a deleted one.
         announce()
-        // The last station deleted: the song playing is the last.
+        // The station playing deleted, and nothing to take its place: the song playing is the last.
         if (noStations) {
             val current = player.currentMediaItemIndex
             if (player.mediaItemCount > current + 1) player.removeMediaItems(current + 1, player.mediaItemCount)

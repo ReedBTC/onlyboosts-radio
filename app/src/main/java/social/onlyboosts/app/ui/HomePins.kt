@@ -299,6 +299,7 @@ private fun PinRow(
                     leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
                     onClick = { menu = false; onUnpin() },
                 )
+                stationItemOf(pin)?.let { AddToStationMenuItem(it) { menu = false } }
             }
         }
     }

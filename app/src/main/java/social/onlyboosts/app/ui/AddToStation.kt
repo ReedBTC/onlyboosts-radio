@@ -38,7 +38,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import social.onlyboosts.app.data.Pin
+import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.radio.Station
+import social.onlyboosts.app.radio.StationSource
 import social.onlyboosts.app.radio.StationItem
 import social.onlyboosts.app.radio.holds
 
@@ -54,6 +57,15 @@ internal fun AddToStationMenuItem(item: StationItem, onDone: () -> Unit) {
         leadingIcon = { Icon(Icons.Outlined.Radio, contentDescription = null) },
         onClick = { onDone(); open(item) },
     )
+}
+
+/** What Add to Station puts in for a pin on Home: its playlist or its album, as the editor's Add a Source makes it. */
+internal fun stationItemOf(pin: Pin): StationItem? = when (pin.kind) {
+    Pins.PLAYLIST -> StationItem.Source(
+        StationSource(StationSource.Kind.PLAYLIST, count = StationSource.ALL, ref = pin.guid, title = pin.title, subtitle = pin.subtitle, artUrl = pin.artUrl),
+    )
+    Pins.ALBUM -> StationItem.album(pin.albumRef())
+    else -> null
 }
 
 /** Add to Station as a button, beside a playlist's or an album's heart and pin. */
@@ -92,8 +104,12 @@ internal fun AddToStationDialog(
                     stations.forEach { st ->
                         val inIt = st.holds(item)
                         val color = CardColor.of(st.color)
+                        // A playlist or an album already in a station is only marked: taking it out would lose how it
+                        // was tuned, so that is done in the station's editor. A song can be taken out again here.
+                        val tappable = !inIt || item is StationItem.Track
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = if (inIt) "Take out of ${st.name}" else "Add to ${st.name}") { onToggle(st) }
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .clickable(enabled = tappable, onClickLabel = if (inIt) "Take out of ${st.name}" else "Add to ${st.name}") { onToggle(st) }
                                 .padding(vertical = 10.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

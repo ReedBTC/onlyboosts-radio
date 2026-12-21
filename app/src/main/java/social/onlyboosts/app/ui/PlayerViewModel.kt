@@ -69,11 +69,14 @@ data class NowPlaying(
     /** The song's own audio address (not a test file standing in for it). */
     val audioUrl: String? = null,
 ) {
-    /** The song itself, for Add to Station; null when its audio address isn't known. */
+    /**
+     * The song itself, for Add to Station; null when its audio address isn't known. Kept without its sats and boosts:
+     * a song added to a station is kept as it was, so figures kept with it would only grow out of date.
+     */
     fun toSong(): Song? = audioUrl?.let { url ->
         Song(
             itemGuid = id.substringAfter('\n'), albumGuid = id.substringBefore('\n'), title = title, artist = artist, album = album,
-            artUrl = artUrl, audioUrl = url, sats = sats, boosts = boosts, boosters = boosters, feedUrl = feedUrl,
+            artUrl = artUrl, audioUrl = url, feedUrl = feedUrl,
         )
     }
 }
