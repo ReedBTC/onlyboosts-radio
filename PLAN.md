@@ -818,7 +818,11 @@ they're going to expect that they'd show up when they log in on a new device." A
   station past that stays on the phone and the Account tab says so.
 - **Two phones**: the newest change to a station wins; nothing is removed by being absent, only by a delete or an
   unpin; a station deleted on one phone is deleted on the other. A phone's starting station, untouched, never
-  overwrites the account's; one changed while logged out becomes a station of its own at login.
+  overwrites the account's.
+- **Logging in** (Reed, 2026-12-21, after two OnlyBoosts Radios appeared on his test account): to an account with no
+  backup yet, what the phone holds becomes its first backup. To an account that has one, the account's stations and
+  pins replace the phone's, and the stations made on the phone before the login wait in Recently Deleted ("Made
+  before you logged in") to be brought in if wanted. No question is asked.
 - **When**: after a login, a few seconds after a change, and when the app comes back to the screen (at most once a
   minute, never putting the signer on screen). No timer.
 - **Logged out**: everything works on the phone, and each save says it is on this phone only, with a way to log in.
