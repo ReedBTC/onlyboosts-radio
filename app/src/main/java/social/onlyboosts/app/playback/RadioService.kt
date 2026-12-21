@@ -385,6 +385,8 @@ class RadioService : MediaLibraryService() {
     private suspend fun playlistBase(
         guid: String, keep: Int?,
         kind: String = Pins.PLAYLIST, songIds: List<String> = emptyList(),
+        /** The song tapped, by id: like [keep], it is tried whatever happened to it earlier today. */
+        keepSongId: String? = null,
     ): Pair<List<PlaylistQueue.Entry>?, String?> {
         val album = kind == Pins.ALBUM
         val favorites = kind == PlaylistQueue.FAVORITES
@@ -417,7 +419,8 @@ class RadioService : MediaLibraryService() {
         // The favorites keep their own rule ([favoriteEntries]) whatever that setting says.
         val lists = if (!favorites && RadioSettings.load(this).skipDontRecommendInPlaylists) ListsCache.load(this) else null
         val order = PlaylistQueue.arrange(all, shuffle = false, skip = { e ->
-            e.song.id in notSong || (e.song.id in dead && e.position != keep) || lists?.excludes(e.song) == true
+            e.song.id in notSong ||
+                (e.song.id != keepSongId && ((e.song.id in dead && e.position != keep) || lists?.excludes(e.song) == true))
         })
         if (order.isNotEmpty()) return order to null
         return null to when {
@@ -467,7 +470,7 @@ class RadioService : MediaLibraryService() {
         startSongId: String? = null,
     ): String? {
         if (guid.isEmpty()) return CANT_PLAY
-        val (base, failure) = playlistBase(guid, keep = startPosition, kind = kind, songIds = songIds)
+        val (base, failure) = playlistBase(guid, keep = startPosition, kind = kind, songIds = songIds, keepSongId = startSongId)
         if (base == null) return failure
         // A tapped song the list cannot play says so, rather than the list starting somewhere else.
         val at = startPosition ?: startSongId?.let { id -> base.firstOrNull { it.song.id == id }?.position ?: return CANT_PLAY }
@@ -1008,48 +1011,6 @@ class RadioService : MediaLibraryService() {
         return null
     }
 
-    /**
-     * Songs the member picked (a favorite song, or Play Album; Reed 2026-12-18): they play now, in order, and then
-     * whatever was playing carries on: the radio, a playlist or the favorites. With nothing playing yet, or a
-     * playlist that already ran to its end, the radio starts with them.
-     */
-    private suspend fun playSongIds(ids: List<String>): String? {
-        val saved by lazy { FavoritesRepository.savedSongs(this) }
-        return playSongs(ids.distinct().mapNotNull { id -> pool.firstOrNull { it.id == id } ?: saved.firstOrNull { it.id == id } })
-    }
-
-    /** As above, for songs the app found elsewhere (search): the radio needn't know them. */
-    private suspend fun playSongs(given: List<Song>): String? {
-        val songs = given.distinctBy { it.id }
-        if (songs.isEmpty()) return CANT_PLAY
-        val ended = playlistEnded()
-        if (!ended && songs.size == 1 && player.currentMediaItem?.mediaId == songs[0].id) {
-            if (player.playbackState == Player.STATE_IDLE) player.prepare()
-            player.play()
-            return null
-        }
-        val wanted = songs.mapTo(HashSet()) { it.id }
-        val items = songs.map { it.toMediaItem(reasons[it.id]) }
-        if (player.mediaItemCount == 0 || ended) {
-            // The radio's first pass, with these songs in front (and not again later in the pass).
-            val rest = freshStart(resume = false).first?.mediaItems.orEmpty().filter { it.mediaId !in wanted }
-            player.setMediaItems(items + rest, 0, 0)
-            player.prepare()
-            player.play()
-            return null
-        }
-        val current = player.currentMediaItemIndex
-        // Copies still to come go, so a song isn't heard again a few songs later.
-        for (i in player.mediaItemCount - 1 downTo current + 1) {
-            if (player.getMediaItemAt(i).mediaId in wanted) player.removeMediaItem(i)
-        }
-        player.addMediaItems(current + 1, items)
-        player.seekTo(current + 1, 0)
-        if (player.playbackState == Player.STATE_IDLE) player.prepare()
-        player.play()
-        return null
-    }
-
     /** A song from the history, as the radio has it now or as it was recorded; null when neither can play it. */
     private fun songFor(p: Played): Song? {
         pool.firstOrNull { it.id == p.id }?.let { return it }
@@ -1157,7 +1118,6 @@ class RadioService : MediaLibraryService() {
                     .add(SessionCommand(COMMAND_LISTS_CHANGED, Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_SETTINGS_CHANGED, Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_PLAY_FROM_HISTORY, Bundle.EMPTY))
-                    .add(SessionCommand(COMMAND_PLAY_SONG, Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_START_PLAYLIST, Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_END_PLAYLIST, Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_PLAYLIST_SHUFFLE, Bundle.EMPTY))
@@ -1195,17 +1155,6 @@ class RadioService : MediaLibraryService() {
             }
             if (customCommand.customAction == COMMAND_PLAY_FROM_HISTORY) {
                 val failure = playFromHistory(args.getString(EXTRA_SONG_ID).orEmpty())
-                return@future if (failure == null) SessionResult(SessionResult.RESULT_SUCCESS)
-                else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
-            }
-            if (customCommand.customAction == COMMAND_PLAY_SONG) {
-                val failure = try {
-                    val given = args.getString(EXTRA_SONGS_JSON)?.let { songsJson.decodeFromString(ListSerializer(Song.serializer()), it) }
-                    if (given != null) playSongs(given.filter { it.audioUrl.startsWith("https://") || it.audioUrl.startsWith("http://") })
-                    else playSongIds(args.getStringArrayList(EXTRA_SONG_IDS) ?: listOfNotNull(args.getString(EXTRA_SONG_ID)))
-                } catch (e: Exception) {
-                    "Something went wrong playing that. Try again."
-                }
                 return@future if (failure == null) SessionResult(SessionResult.RESULT_SUCCESS)
                 else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
             }
@@ -1326,8 +1275,6 @@ class RadioService : MediaLibraryService() {
         const val COMMAND_SETTINGS_CHANGED = "social.onlyboosts.app.SETTINGS_CHANGED"
         /** Recently Played: back to the song in [EXTRA_SONG_ID] and on from there. */
         const val COMMAND_PLAY_FROM_HISTORY = "social.onlyboosts.app.PLAY_FROM_HISTORY"
-        /** Favorites: play the song in [EXTRA_SONG_ID] now, then carry on. */
-        const val COMMAND_PLAY_SONG = "social.onlyboosts.app.PLAY_SONG"
         /**
          * Play a playlist: [EXTRA_PLAYLIST_GUID] and [EXTRA_PLAYLIST_TITLE], [EXTRA_PLAYLIST_SHUFFLE], and for a song the
          * listener tapped, its [EXTRA_PLAYLIST_POSITION]. The same keys say what is playing, on the session and on
@@ -1352,11 +1299,11 @@ class RadioService : MediaLibraryService() {
          * [PlaylistQueue.FAVORITES] for the member's favorites, which need neither a guid nor song ids.
          */
         const val EXTRA_PLAYLIST_KIND = "playlist_kind"
-        /** With [COMMAND_PLAY_SONG]: several songs, played in this order (Play Album). */
+        /** With [COMMAND_START_PLAYLIST]: an album's songs, in its order. */
         const val EXTRA_SONG_IDS = "song_ids"
         /** The song a list starts at, by id (a favorite, an album's song, a search's song). */
         const val EXTRA_START_SONG_ID = "start_song_id"
-        /** With [COMMAND_PLAY_SONG]: whole songs as JSON, for songs the radio doesn't know (search). */
+        /** With [COMMAND_START_PLAYLIST] for [PlaylistQueue.SONGS]: the list's songs, whole, as JSON. */
         const val EXTRA_SONGS_JSON = "songs_json"
         private val songsJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         const val EXTRA_SONG_ID = "song_id"
