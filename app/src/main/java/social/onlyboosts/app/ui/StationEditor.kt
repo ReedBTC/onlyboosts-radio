@@ -170,7 +170,7 @@ fun StationEditorScreen(
                         onToggle = { open = if (open == i) -1 else i },
                         onCount = { n, done -> change(i, done) { it.copy(count = n) } },
                         onDone = { save(draft) },
-                        onOften = { o -> change(i, true) { it.copy(often = o) } },
+                        onOften = { o -> change(i, false) { it.copy(often = o) } },
                         onPeriod = { r -> change(i, true) { it.copy(range = r) } },
                         onRemove = {
                             open = -1
@@ -255,6 +255,7 @@ private fun SourceRow(
     onToggle: () -> Unit,
     onCount: (Int, Boolean) -> Unit,
     onDone: () -> Unit,
+    /** Moves How Often on the screen; [onDone] saves it when the slider is let go. */
     onOften: (Often) -> Unit,
     onPeriod: (String) -> Unit,
     onRemove: () -> Unit,
@@ -306,6 +307,7 @@ private fun SourceRow(
                     Slider(
                         value = source.often.ordinal.toFloat(),
                         onValueChange = { v -> Often.entries[v.roundToInt().coerceIn(0, Often.entries.lastIndex)].let { if (it != source.often) onOften(it) } },
+                        onValueChangeFinished = onDone,
                         valueRange = 0f..Often.entries.lastIndex.toFloat(),
                         steps = Often.entries.size - 2,
                         colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color),
