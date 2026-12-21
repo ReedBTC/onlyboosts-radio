@@ -116,6 +116,7 @@ import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -174,8 +175,9 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Stations("Stations", Icons.Outlined.Radio),
     Playlists("Playlists", Icons.AutoMirrored.Outlined.PlaylistPlay),
     Albums("Albums", Icons.Outlined.Album),
-    // Settings, with a gear (Reed, 2026-12-20): it was Account. The login is its first row.
-    Settings("Settings", Icons.Outlined.Settings),
+    // Account (Reed, 2026-12-21): who is logged in, or Log In; Settings moved to a gear on Home. The tab shows the
+    // listener's picture once logged in (see TabBar).
+    Account("Account", Icons.Outlined.AccountCircle),
 }
 
 @OptIn(UnstableApi::class)
@@ -191,6 +193,10 @@ fun AppRoot(
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    // Settings, opened from the gear at the top of Home (Reed, 2026-12-21).
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    // Your Favorites opened from the Account tab: Back goes back there.
+    var favoritesFromAccount by rememberSaveable { mutableStateOf(false) }
     // Where the listener is inside the Playlists tab, newest last; empty is its front page.
     var playlistStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
     // Where the listener is inside the Albums tab, newest last; empty is its front page.
@@ -254,7 +260,7 @@ fun AppRoot(
                         "You can listen without logging in.",
                 )
             },
-            confirmButton = { TextButton(onClick = { loginPrompt = false; nowPlayingOpen = false; tab = Tab.Settings }) { Text("Log In") } },
+            confirmButton = { TextButton(onClick = { loginPrompt = false; nowPlayingOpen = false; tab = Tab.Account }) { Text("Log In") } },
             dismissButton = { TextButton(onClick = { loginPrompt = false }) { Text("Not Now") } },
         )
     }
@@ -277,13 +283,22 @@ fun AppRoot(
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when (tab) {
                     // Play Radio opens the full player straight away (Reed, 2026-12-12).
-                    Tab.Home -> if (searchOpen) {
+                    Tab.Home -> if (settingsOpen) {
+                        val w by boostVm.wallet.collectAsStateWithLifecycle()
+                        val balance by boostVm.walletBalance.collectAsStateWithLifecycle()
+                        SettingsScreen(
+                            accountVm, w, balance,
+                            onWallet = { boostVm.walletSheet.value = true },
+                            onRefreshWallet = boostVm::refreshWallet,
+                            onBack = { settingsOpen = false },
+                        )
+                    } else if (searchOpen) {
                         SearchScreen(
                             searchVm, accountVm, playingId = ui.nowPlaying?.id, isPlaying = ui.isPlaying,
                             onPlayList = vm::playSongList,
                             onPlayAlbum = { guid, title, ids, start -> vm.playAlbum(guid, title, ids, shuffle = false, startSongId = start) },
                             onBoost = { song -> boostVm.open(song.toNowPlaying()) },
-                            onAccount = { searchOpen = false; tab = Tab.Settings },
+                            onAccount = { searchOpen = false; tab = Tab.Account },
                             onClose = { searchOpen = false },
                         )
                     } else if (favoritesOpen) {
@@ -292,14 +307,14 @@ fun AppRoot(
                             // The favorites play as a list, with the player's shuffle, repeat and queue panel (Reed, 2026-12-20).
                             // Your Favorite Songs, shuffled: only the songs favorited one by one (Reed, 2026-12-21).
                             onPlay = { vm.playFavoriteSongs(shuffle = true); nowPlayingOpen = true },
-                            onGoToAccount = { favoritesOpen = false; tab = Tab.Settings },
+                            onGoToAccount = { favoritesOpen = false; tab = Tab.Account },
                             playingId = ui.nowPlaying?.id,
                             isPlaying = ui.isPlaying,
                             onPlaySong = { id -> vm.playFavoriteSongsFrom(id) },
                             onPlayAlbum = { guid, title, ids, start -> vm.playAlbum(guid, title, ids, shuffle = false, startSongId = start) },
                             pinnedAlbums = remember(pins) { pins.filter { it.kind == Pins.ALBUM }.mapTo(HashSet()) { it.guid } },
                             onPin = playlistsVm::setPinned,
-                            onBack = { favoritesOpen = false },
+                            onBack = { favoritesOpen = false; if (favoritesFromAccount) { favoritesFromAccount = false; tab = Tab.Account } },
                         )
                     } else if (pins.firstOrNull { it.key == homePin }?.kind == Pins.ALBUM) {
                         val pin = pins.first { it.key == homePin }
@@ -342,7 +357,7 @@ fun AppRoot(
                             onDelete = vm::deleteStation,
                             onGoToStations = { tab = Tab.Stations },
                             onSearch = { searchOpen = true },
-                            onFavorites = { favoritesOpen = true },
+                            onSettings = { settingsOpen = true },
                         ) {
                             val directory by playlistsVm.directory.collectAsStateWithLifecycle()
                             // The phone's copy only, so a pin OnlyBoosts no longer lists can say so. Home asks no one.
@@ -401,7 +416,7 @@ fun AppRoot(
                         playlistsVm, accountVm, ui,
                         stack = playlistStack, onNavigate = { playlistStack = it },
                         onPlay = vm::playPlaylist, onToggle = vm::togglePlay,
-                        onAccount = { tab = Tab.Settings },
+                        onAccount = { tab = Tab.Account },
                         onBoost = boostVm::open,
                     )
                     Tab.Albums -> AlbumsTab(
@@ -410,18 +425,14 @@ fun AppRoot(
                         onPlay = { ref, ids, shuffle, position -> vm.playAlbum(ref.guid, ref.title, ids, shuffle, position) },
                         onToggle = vm::togglePlay,
                         onPin = playlistsVm::setPinned,
-                        onAccount = { tab = Tab.Settings },
+                        onAccount = { tab = Tab.Account },
                         onBoost = boostVm::open,
                     )
-                    Tab.Settings -> {
-                        val w by boostVm.wallet.collectAsStateWithLifecycle()
-                        val balance by boostVm.walletBalance.collectAsStateWithLifecycle()
-                        AccountScreen(
-                            accountVm, w, balance,
-                            onWallet = { boostVm.walletSheet.value = true },
-                            onRefreshWallet = boostVm::refreshWallet,
-                        )
-                    }
+                    Tab.Account -> AccountScreen(
+                        accountVm,
+                        // Your Favorites is Home's screen; Back from it comes here.
+                        onFavorites = { favoritesFromAccount = true; favoritesOpen = true; searchOpen = false; settingsOpen = false; homePin = null; tab = Tab.Home },
+                    )
                 }
             }
         }
@@ -493,14 +504,14 @@ fun AppRoot(
                             // The song playing now keeps what it is playing from (a playlist is named on its boost).
                             onBoost = { p -> close(); boostVm.open(if (p.id == np.id) np else p.toNowPlaying()) },
                             onPlay = { p -> close(); vm.playFromHistory(p.id) },
-                            onAccount = { close(); nowPlayingOpen = false; tab = Tab.Settings },
+                            onAccount = { close(); nowPlayingOpen = false; tab = Tab.Account },
                             onDismiss = close,
                         )
                     },
                     onSongInfo = { infoVm.open(np) },
                     info = { SongInfoSheet(infoVm, onDismiss = infoVm::close) },
                     onClose = { nowPlayingOpen = false },
-                    onAccount = { nowPlayingOpen = false; tab = Tab.Settings },
+                    onAccount = { nowPlayingOpen = false; tab = Tab.Account },
                     onToggle = vm::togglePlay,
                     onSkip = vm::skip,
                     onPrevious = vm::previous,
@@ -517,8 +528,11 @@ fun AppRoot(
       if (!(nowPlayingOpen && ui.nowPlaying != null &&
               LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE)) TabBar(
           tab, playerOpen = nowPlayingOpen && ui.nowPlaying != null,
+          loggedIn = accountVm.account.collectAsStateWithLifecycle().value != null,
+          picture = accountVm.profile.collectAsStateWithLifecycle().value?.picture,
           onSelect = { t ->
-              if (t == Tab.Home && tab == Tab.Home) { searchOpen = false; homePin = null; favoritesOpen = false }
+              if (t == Tab.Home && tab == Tab.Home) { searchOpen = false; homePin = null; favoritesOpen = false; settingsOpen = false }
+              favoritesFromAccount = false
               // The tab's own button, pressed while on it, goes back to its front page.
               if (t == Tab.Playlists && tab == Tab.Playlists) playlistStack = emptyList()
               if (t == Tab.Albums && tab == Tab.Albums) albumStack = emptyList()
@@ -531,11 +545,15 @@ fun AppRoot(
     // a tab's deeper pages (an album, a playlist) still take Back for themselves.
     BackHandler(enabled = tab != Tab.Home && !nowPlayingOpen) { tab = Tab.Home }
     BackHandler(enabled = homePin != null && !searchOpen && tab == Tab.Home && !nowPlayingOpen) { homePin = null }
-    BackHandler(enabled = favoritesOpen && homePin == null && !searchOpen && tab == Tab.Home && !nowPlayingOpen) { favoritesOpen = false }
+    BackHandler(enabled = favoritesOpen && homePin == null && !searchOpen && tab == Tab.Home && !nowPlayingOpen) {
+        favoritesOpen = false
+        if (favoritesFromAccount) { favoritesFromAccount = false; tab = Tab.Account }
+    }
     BackHandler(enabled = albumStack.isNotEmpty() && tab == Tab.Albums && !nowPlayingOpen) { albumStack = albumStack.dropLast(1) }
     BackHandler(enabled = searchOpen && tab == Tab.Home && !nowPlayingOpen) { searchOpen = false }
     BackHandler(enabled = playlistStack.isNotEmpty() && tab == Tab.Playlists && !nowPlayingOpen) { playlistStack = playlistStack.dropLast(1) }
     BackHandler(enabled = editingStation != null && !nowPlayingOpen && !showingDontRecommend) { editingStation = null }
+    BackHandler(enabled = settingsOpen && tab == Tab.Home && !nowPlayingOpen) { settingsOpen = false }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
     LaunchedEffect(nowPlayingOpen) { if (!nowPlayingOpen) infoVm.close() }
 
@@ -543,7 +561,7 @@ fun AppRoot(
     val profile by accountVm.profile.collectAsStateWithLifecycle()
     BoostDialog(
         boostVm, signedIn = acct != null, profileName = profile?.name,
-        onLogIn = { boostVm.close(); nowPlayingOpen = false; tab = Tab.Settings },
+        onLogIn = { boostVm.close(); nowPlayingOpen = false; tab = Tab.Account },
     )
     // The wallet sheet opened from the Account tab, with no boost window behind it.
     val walletOpen by boostVm.walletSheet.collectAsStateWithLifecycle()
@@ -589,12 +607,11 @@ private fun HomeScreen(
     /** The Stations tab, from the line shown when nothing is pinned. */
     onGoToStations: () -> Unit,
     onSearch: () -> Unit,
-    /** Opens the Favorites screen: its place now that it is off the bottom bar. */
-    onFavorites: () -> Unit,
+    /** Opens Settings, from the gear at the top. */
+    onSettings: () -> Unit,
     /** What follows the radio card: the listener's pins. */
     below: @Composable () -> Unit,
 ) {
-    var menu by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
@@ -602,18 +619,10 @@ private fun HomeScreen(
             Image(painterResource(R.drawable.ic_mark), contentDescription = null, modifier = Modifier.size(36.dp))
             Spacer(Modifier.width(10.dp))
             Text("OnlyBoosts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Your Favorites") },
-                        leadingIcon = { Icon(Icons.Outlined.FavoriteBorder, contentDescription = null) },
-                        onClick = { menu = false; onFavorites() },
-                    )
-                }
-            }
+            // Settings, where Home's menu was (Reed, 2026-12-21).
+            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
         }
-        // Search, under the menu and above the radio (Reed, 2026-12-18). It opens the search screen.
+        // Search, under the gear and above the stations (Reed, 2026-12-18). It opens the search screen.
         Spacer(Modifier.height(12.dp))
         Surface(
             onClick = onSearch, shape = RoundedCornerShape(28.dp),
@@ -778,7 +787,7 @@ private fun MiniPlayer(np: NowPlaying, ui: PlayerUi, onOpen: () -> Unit, onToggl
 
 /** The four tabs. Dark like the player while it is open, so the two read as one screen. */
 @Composable
-private fun TabBar(tab: Tab, playerOpen: Boolean, onSelect: (Tab) -> Unit) {
+private fun TabBar(tab: Tab, playerOpen: Boolean, loggedIn: Boolean, picture: String?, onSelect: (Tab) -> Unit) {
     val dark by animateFloatAsState(if (playerOpen) 1f else 0f, tween(300), label = "tabBar")
     val app = MaterialTheme.colorScheme
     val np = NowPlayingColors
@@ -798,8 +807,19 @@ private fun TabBar(tab: Tab, playerOpen: Boolean, onSelect: (Tab) -> Unit) {
                 NavigationBarItem(
                     selected = tab == t,
                     onClick = { onSelect(t) },
-                    icon = { Icon(t.icon, contentDescription = null) },
-                    label = { Text(t.label) },
+                    icon = {
+                        // Account shows who is logged in: their picture, once it has come (Reed, 2026-12-21).
+                        if (t == Tab.Account && loggedIn && picture != null) {
+                            Box(Modifier.size(24.dp).clip(androidx.compose.foundation.shape.CircleShape)) {
+                                Icon(t.icon, contentDescription = null, Modifier.fillMaxSize())
+                                coil3.compose.AsyncImage(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                            }
+                        } else {
+                            Icon(t.icon, contentDescription = null)
+                        }
+                    },
+                    // Logged out, the tab is where to log in, and says so (Reed, 2026-12-21).
+                    label = { Text(if (t == Tab.Account && !loggedIn) "Log In" else t.label) },
                     colors = colors,
                 )
             }
@@ -985,7 +1005,7 @@ private fun NowPlayingScreen(
                     favorite.message?.let {
                         val toAccount = when (it) {
                             AccountViewModel.NEEDS_LOGIN -> "Log In"
-                            AccountViewModel.NEEDS_WRITING -> "Open Settings"
+                            AccountViewModel.NEEDS_WRITING -> "Open Account"
                             else -> null
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1347,7 +1367,7 @@ private fun HistorySheet(
             message?.let {
                 val toAccount = when (it) {
                     AccountViewModel.NEEDS_LOGIN -> "Log In"
-                    AccountViewModel.NEEDS_WRITING -> "Open Settings"
+                    AccountViewModel.NEEDS_WRITING -> "Open Account"
                     else -> null
                 }
                 Row(Modifier.padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

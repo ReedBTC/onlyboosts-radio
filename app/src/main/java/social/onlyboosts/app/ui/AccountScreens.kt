@@ -74,6 +74,7 @@ import social.onlyboosts.app.downloads.Downloads
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -101,16 +102,15 @@ import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.nostr.AmberSigner
 
 /**
- * The Account tab (Reed, 2026-12-14): a plain settings list, top to bottom. Who is logged in, the wallet with its
- * balance, the radio's two lists and how Play Less Often behaves, saving favorites, and logging out.
+ * The Account tab (Reed, 2026-12-21): who is logged in with Nostr, or how to log in; then what belongs to the account:
+ * Your Favorites, the Don't Recommend list, whether the app may write those lists, and Log Out. Everything else is in
+ * Settings, behind the gear on Home.
  */
 @Composable
 fun AccountScreen(
     vm: AccountViewModel,
-    wallet: WalletConnection.Status,
-    balance: WalletConnection.Balance,
-    onWallet: () -> Unit,
-    onRefreshWallet: () -> Unit,
+    /** Opens Your Favorites. */
+    onFavorites: () -> Unit,
 ) {
     var managing by rememberSaveable { mutableStateOf<String?>(null) }
     managing?.let { d ->
@@ -121,24 +121,19 @@ fun AccountScreen(
     val account by vm.account.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
-    val settings by vm.radioSettings.collectAsStateWithLifecycle()
     val lists by vm.lists.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) vm.onLoginResult(r.data)
     }
-    var defaultMessage by remember { mutableStateOf(DefaultBoostMessage.load(context)) }
-    var editingMessage by rememberSaveable { mutableStateOf(false) }
-    // The balance is asked for when this tab opens and again after a boost (the boost marks it out of date); never on a timer.
-    LaunchedEffect(wallet.connected, balance.at) { if (wallet.connected) onRefreshWallet() }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(vertical = 20.dp)) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
+        Text("Account", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
         Spacer(Modifier.height(16.dp))
         val acct = account
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Person, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.secondary)
+            Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Person, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.secondary)
                 if (acct != null) profile?.picture?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             }
             Spacer(Modifier.width(16.dp))
@@ -146,14 +141,18 @@ fun AccountScreen(
                 if (acct == null) {
                     Text("Not Logged In", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Log in with Nostr to bring your favorites from OnlyBoosts and the other apps that share them.",
+                        "Log in with Nostr to bring your favorites from OnlyBoosts and the other apps that share them, get recommendations and boost under your own name.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    Text(profile?.name ?: "Logged In", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                    Text(profile?.name ?: "Logged In", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(acct.npub.take(16) + "…" + acct.npub.takeLast(8), fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (acct.signerPackage == AmberSigner.VIEW_ONLY) {
+                        Text("View only: the app can read your lists but not change them.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -174,6 +173,64 @@ fun AccountScreen(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
 
+        if (acct != null) {
+            SectionLabel("Your Lists")
+            SettingRow(Icons.Outlined.FavoriteBorder, "Your Favorites", "The songs, albums and playlists you have favorited", chevron = true, onClick = onFavorites)
+            val canList = acct.signerPackage != AmberSigner.VIEW_ONLY
+            if (canList) {
+                SettingRow(Icons.Outlined.Block, "Don't Recommend", "Left out of the stations and of recommendations",
+                    value = lists.dontRecommend?.entries?.size?.toString(), chevron = true) { managing = PrivateListWriter.DONT_RECOMMEND }
+
+                val writing by vm.writing.collectAsStateWithLifecycle()
+                Row(Modifier.fillMaxWidth().clickable { vm.setWriting(!writing) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Sync, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(20.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Save Favorites To Nostr", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Favorite and Don't Recommend save to your lists on Nostr, the same lists OnlyBoosts and other apps use. Turn this off to keep the app from changing them.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = writing, onCheckedChange = vm::setWriting)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(Modifier.padding(horizontal = 20.dp))
+            Spacer(Modifier.height(4.dp))
+            SettingRow(Icons.AutoMirrored.Outlined.Logout, "Log Out", null, danger = true, onClick = vm::logOut)
+        }
+    }
+}
+
+/**
+ * Settings (Reed, 2026-12-21), behind the gear at the top of Home: the wallet with its balance, the default boost
+ * message, how playlists treat Don't Recommend, and help. What belongs to the Nostr account is on the Account tab.
+ */
+@Composable
+fun SettingsScreen(
+    vm: AccountViewModel,
+    wallet: WalletConnection.Status,
+    balance: WalletConnection.Balance,
+    onWallet: () -> Unit,
+    onRefreshWallet: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val account by vm.account.collectAsStateWithLifecycle()
+    val settings by vm.radioSettings.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var defaultMessage by remember { mutableStateOf(DefaultBoostMessage.load(context)) }
+    var editingMessage by rememberSaveable { mutableStateOf(false) }
+    // The balance is asked for when Settings opens and again after a boost (the boost marks it out of date); never on a timer.
+    LaunchedEffect(wallet.connected, balance.at) { if (wallet.connected) onRefreshWallet() }
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+            Spacer(Modifier.width(4.dp))
+            Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        }
         // A wallet needs no Nostr login (Reed, 2026-12-12).
         SectionLabel("Wallet")
         WalletRow(wallet, balance, onWallet)
@@ -187,14 +244,8 @@ fun AccountScreen(
             chevron = true,
         ) { editingMessage = true }
 
-        SectionLabel("Your Radio")
-        val canList = acct != null && acct.signerPackage != AmberSigner.VIEW_ONLY
-        if (canList) {
-            SettingRow(Icons.Outlined.Block, "Don't Recommend", "Left out of the radio and of recommendations",
-                value = lists.dontRecommend?.entries?.size?.toString(), chevron = true) { managing = PrivateListWriter.DONT_RECOMMEND }
-        }
-
-        if (canList) {
+        val acct = account
+        if (acct != null && acct.signerPackage != AmberSigner.VIEW_ONLY) {
             SectionLabel("Playlists")
             // A playlist plays every song in it unless the listener turns this on (Reed, 2026-12-20).
             val skip = settings.skipDontRecommendInPlaylists
@@ -213,24 +264,6 @@ fun AccountScreen(
                 Switch(checked = skip, onCheckedChange = vm::setSkipDontRecommendInPlaylists)
             }
         }
-
-        if (canList) {
-            val writing by vm.writing.collectAsStateWithLifecycle()
-            SectionLabel("Favorites")
-            Row(Modifier.fillMaxWidth().clickable { vm.setWriting(!writing) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.FavoriteBorder, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(20.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Save Favorites To Nostr", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Favorite and Don't Recommend save to your lists on Nostr, the same lists OnlyBoosts and other apps use. Turn this off to keep the app from changing them.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Switch(checked = writing, onCheckedChange = vm::setWriting)
-            }
-        }
         // For a tester whose app stopped by itself (2026-12-20). The app sends nothing: this opens Android's
         // share sheet with the text, for the listener to read and send to whoever asked.
         SectionLabel("Help")
@@ -247,12 +280,6 @@ fun AccountScreen(
                 android.widget.Toast.makeText(context, "No app on this phone can share text.", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
-        if (acct != null) {
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(Modifier.padding(horizontal = 20.dp))
-            Spacer(Modifier.height(4.dp))
-            SettingRow(Icons.AutoMirrored.Outlined.Logout, "Log Out", null, danger = true, onClick = vm::logOut)
-        }
     }
 
     if (editingMessage) {
@@ -262,7 +289,6 @@ fun AccountScreen(
             onDismiss = { editingMessage = false },
         )
     }
-
 }
 
 /** Play Less Often entries still in force: no date, or a date still ahead. */
