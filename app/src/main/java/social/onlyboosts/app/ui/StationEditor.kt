@@ -3,6 +3,8 @@ package social.onlyboosts.app.ui
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import social.onlyboosts.app.radio.RemovedSong
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
@@ -68,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -296,6 +300,26 @@ fun StationEditorScreen(
                 Text("Add a Source")
             }
             LeftOut(draft, dontRecommendCount, onDontRecommend, onPutBack = { r -> save(draft.copy(removed = draft.removed - r)) })
+            // The card's color (Reed, 2026-12-21); the OnlyBoosts Radio keeps its blue.
+            if (!radio) {
+                Text(
+                    "Card Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 22.dp, bottom = 8.dp),
+                )
+                val current = CardColor.of(draft.color)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CardColor.entries.forEach { c ->
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape).background(Brush.linearGradient(listOf(c.light, c.dark)))
+                                .clickable { save(draft.copy(color = c.name)) }
+                                .semantics { contentDescription = c.label + if (c == current) ", chosen" else "" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (c == current) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White)
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(12.dp))
             Text(
                 "Changes save as you make them and play from the next song.",

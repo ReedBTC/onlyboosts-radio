@@ -20,6 +20,8 @@ data class Station(
      * brings them; listed in its editor to be put back. Don't Recommend is the listener's list for every station.
      */
     val removed: List<RemovedSong> = emptyList(),
+    /** Its card's color, by name (ui.CardColor); the OnlyBoosts Radio's blue when unset (Reed, 2026-12-21). */
+    val color: String? = null,
 ) {
     companion object {
         /** The OnlyBoosts Radio: always there, never deleted. */

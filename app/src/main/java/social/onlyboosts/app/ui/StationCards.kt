@@ -65,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -105,10 +106,8 @@ fun StationCard(
     /** Deletes it, once the listener has said yes. */
     onDelete: () -> Unit,
 ) {
-    val on = ui.stationOn(station.id)
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val scope = rememberCoroutineScope()
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(24.dp)
     val actionsWidth = 210.dp
     val openPx = with(LocalDensity.current) { actionsWidth.toPx() }
     val offset = remember { Animatable(0f) }
@@ -133,10 +132,12 @@ fun StationCard(
             SwipeAction(Icons.Outlined.Tune, "Tune", MaterialTheme.colorScheme.primary) { close(); onTune() }
             SwipeAction(Icons.Outlined.Delete, "Delete", MaterialTheme.colorScheme.error) { close(); deleting = true }
         }
-        Surface(
-            shape = shape, color = MaterialTheme.colorScheme.surfaceVariant,
+        // The OnlyBoosts Radio's card, in the station's own color (Reed, 2026-12-21).
+        StationFace(
+            name = station.name, line = if (station.sources.isEmpty()) "Nothing in it yet" else null,
+            color = CardColor.of(station.color), stationId = station.id, ui = ui,
+            playLabel = "Play ${station.name}", onPlay = onPlay, onTune = onTune,
             modifier = Modifier
-                .fillMaxWidth()
                 .offset { IntOffset(offset.value.roundToInt(), 0) }
                 .draggable(
                     orientation = Orientation.Horizontal,
@@ -150,44 +151,7 @@ fun StationCard(
                     onLongClick = { menu = true },
                     onLongClickLabel = "More for ${station.name}",
                 ),
-        ) {
-            Row(Modifier.padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(station.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        station.sources.joinToString(", ") { sourceName(it) }.ifEmpty { "Nothing in it yet" },
-                        style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    if (on) ui.nowPlaying?.let { np ->
-                        Spacer(Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            PlayingBars(ui.isPlaying, MaterialTheme.colorScheme.primary, Modifier.size(12.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("${np.title} · ${np.artist}", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Surface(onClick = onTune, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surface) {
-                        Row(Modifier.padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Tune This Station", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Box(
-                    Modifier.size(52.dp).clip(CircleShape).background(Brand).clickable(enabled = ui.connected && !ui.starting, onClick = onPlay),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        ui.startingStation == station.id -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 3.dp, color = Color.White)
-                        on -> PlayingBars(ui.isPlaying, Color.White, Modifier.size(20.dp))
-                        else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play ${station.name}", tint = Color.White, modifier = Modifier.size(32.dp))
-                    }
-                }
-            }
-        }
+        )
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
                 text = { Text("Tune This Station") },
@@ -204,6 +168,94 @@ fun StationCard(
                 leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
                 onClick = { menu = false; deleting = true },
             )
+        }
+    }
+}
+
+/**
+ * A station card's colors (Reed, 2026-12-21): a gradient from [light] to [dark] under white type and rings. The
+ * OnlyBoosts Radio is [BLUE].
+ */
+enum class CardColor(val label: String, val light: Color, val dark: Color) {
+    BLUE("Blue", Brand, BrandDd),
+    GREEN("Green", Color(0xFF22B573), Color(0xFF0B6E48)),
+    PURPLE("Purple", Color(0xFF8B5CF6), Color(0xFF5426B8)),
+    ORANGE("Orange", Color(0xFFF59E0B), Color(0xFFC2410C)),
+    RED("Red", Color(0xFFEF4444), Color(0xFFA51D1D)),
+    PINK("Pink", Color(0xFFEC4899), Color(0xFF9D1B5B)),
+    TEAL("Teal", Color(0xFF14B8A6), Color(0xFF0B6A61)),
+    SLATE("Slate", Color(0xFF64748B), Color(0xFF283445)),
+    ;
+
+    companion object {
+        fun of(name: String?): CardColor = entries.firstOrNull { it.name == name } ?: BLUE
+
+        /** A new station's color: the first after blue that no station has, then round again. */
+        fun next(used: List<String?>): CardColor {
+            val others = entries.drop(1)
+            return others.firstOrNull { c -> c.name !in used } ?: others[used.size % others.size]
+        }
+    }
+}
+
+/**
+ * The face of a station's card, the OnlyBoosts Radio's and every other: its name on its color, the rings around a
+ * white play button that move while it plays, Tune This Station, and what is playing on it. [modifier] carries the
+ * card's shape and taps.
+ */
+@Composable
+internal fun StationFace(
+    name: String,
+    /** A line under the name; none for most. */
+    line: String?,
+    color: CardColor,
+    stationId: String,
+    ui: PlayerUi,
+    playLabel: String,
+    onPlay: () -> Unit,
+    onTune: () -> Unit,
+    modifier: Modifier,
+) {
+    val on = ui.stationOn(stationId)
+    Box(modifier.fillMaxWidth().heightIn(min = 148.dp).background(Brush.linearGradient(listOf(color.light, color.dark)))) {
+        RadioWaves(moving = on && ui.isPlaying, buttonInset = 50.dp, modifier = Modifier.matchParentSize())
+        // Centered in the card, so the button sits where the rings start.
+        Row(Modifier.fillMaxWidth().align(Alignment.CenterStart).padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                line?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Spacer(Modifier.height(10.dp))
+                Surface(onClick = onTune, shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.18f)) {
+                    Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Tune, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Tune This Station", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    }
+                }
+                ui.nowPlaying?.takeIf { on }?.let { np ->
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PlayingBars(ui.isPlaying, Color.White, Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "${np.title} · ${np.artist}", style = MaterialTheme.typography.labelLarge, color = Color.White,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(16.dp))
+            Box(
+                Modifier.size(60.dp).clip(CircleShape).background(Color.White)
+                    .clickable(enabled = ui.connected && !ui.starting, onClick = onPlay),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    ui.startingStation == stationId -> CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp, color = color.dark)
+                    on -> PlayingBars(ui.isPlaying, color.dark, Modifier.size(24.dp))
+                    else -> Icon(Icons.Filled.PlayArrow, contentDescription = playLabel, tint = color.dark, modifier = Modifier.size(38.dp))
+                }
+            }
         }
     }
 }

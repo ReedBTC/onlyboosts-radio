@@ -659,58 +659,17 @@ private fun StationsScreen(
  */
 @Composable
 private fun RadioCard(ui: PlayerUi, onPlay: () -> Unit, onTune: () -> Unit) {
-    val radioOn = ui.stationOn(Station.RADIO_ID)
-    Box(
-        Modifier.fillMaxWidth().heightIn(min = 148.dp).clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(Brand, BrandDd)))
-            .clickable(onClick = onPlay),
-    ) {
-        RadioWaves(moving = radioOn && ui.isPlaying, buttonInset = 50.dp, modifier = Modifier.matchParentSize())
-        // Centered in the card, so the button sits where the rings start.
-        Row(Modifier.fillMaxWidth().align(Alignment.CenterStart).padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("OnlyBoosts Radio", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
-                // Its own button in the card, as play is (Reed, 2026-12-21), in place of a line summing up the mix:
-                // the editor says far more.
-                Spacer(Modifier.height(10.dp))
-                Surface(onClick = onTune, shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.18f)) {
-                    Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Tune, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Tune This Station", style = MaterialTheme.typography.labelLarge, color = Color.White)
-                    }
-                }
-                ui.nowPlaying?.takeIf { radioOn }?.let { np ->
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PlayingBars(ui.isPlaying, Color.White, Modifier.size(14.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            "${np.title} · ${np.artist}", style = MaterialTheme.typography.labelLarge, color = Color.White,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.width(16.dp))
-            Box(
-                Modifier.size(60.dp).clip(CircleShape).background(Color.White)
-                    .clickable(enabled = ui.connected && !ui.starting, onClick = onPlay),
-                contentAlignment = Alignment.Center,
-            ) {
-                when {
-                    ui.startingStation == Station.RADIO_ID -> CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp, color = BrandDd)
-                    radioOn -> PlayingBars(ui.isPlaying, BrandDd, Modifier.size(24.dp))
-                    else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play Radio", tint = BrandDd, modifier = Modifier.size(38.dp))
-                }
-            }
-        }
-    }
+    // Its Tune button is in the card, as play is (Reed, 2026-12-21), in place of a line summing up the mix.
+    StationFace(
+        name = Station.RADIO_NAME, line = null, color = CardColor.BLUE, stationId = Station.RADIO_ID, ui = ui,
+        playLabel = "Play Radio", onPlay = onPlay, onTune = onTune,
+        modifier = Modifier.clip(RoundedCornerShape(24.dp)).clickable(onClick = onPlay),
+    )
 }
 
 /** Rings around the play button, fading as they spread; they drift outward only while [moving]. */
 @Composable
-private fun RadioWaves(moving: Boolean, buttonInset: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+internal fun RadioWaves(moving: Boolean, buttonInset: androidx.compose.ui.unit.Dp, modifier: Modifier) {
     val phase = if (moving) {
         rememberInfiniteTransition(label = "waves").animateFloat(
             0f, 1f, infiniteRepeatable(tween(2800, easing = LinearEasing)), label = "wave",
