@@ -81,6 +81,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -880,14 +881,17 @@ private fun NowPlayingScreen(
                         Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
                     }
                     // What is playing: the radio, or a list (a playlist's name is on the line under the song's figures).
+                    // From the close button to the three on the right; a station named after a long playlist ends in "…".
                     Text(when (ui.playlist?.kind) { null -> ui.stationName; Pins.ALBUM -> "Album"; PlaylistQueue.FAVORITES -> "Favorites"; PlaylistQueue.SONGS -> "Songs"; else -> "Playlist" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        // Clear of the buttons on both sides: a station named after a long playlist ends in "…".
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 104.dp))
+                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 52.dp, end = 148.dp))
                     Row(Modifier.align(Alignment.CenterEnd)) {
                         IconButton(onClick = { historyOpen = true }) {
                             Icon(Icons.Outlined.History, contentDescription = "Recently Played")
                         }
+                        // Add to Station, between Recently Played and the menu (Reed, 2026-12-21); a song with no known
+                        // audio address can't be kept, so the button waits for one.
+                        AddToStationButton(np.toSong()?.let { StationItem.Track(it) }, tint = androidx.compose.material3.LocalContentColor.current)
                         // A place for more later; Song Info for now (Reed, 2026-12-16).
                         Box {
                             var menu by remember { mutableStateOf(false) }
@@ -903,8 +907,6 @@ private fun NowPlayingScreen(
                                     leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
                                     onClick = { menu = false; onSongInfo() },
                                 )
-                                // Into a station's Songs You Added, or a new station of its own (PLAN.md Stations).
-                                np.toSong()?.let { song -> AddToStationMenuItem(StationItem.Track(song)) { menu = false } }
                                 if (songPage != null) {
                                     DropdownMenuItem(
                                         text = { Text("Share") },
@@ -919,38 +921,42 @@ private fun NowPlayingScreen(
         }
         val art: @Composable (Modifier) -> Unit = { m ->
             Box(m, contentAlignment = Alignment.Center) {
-                Artwork(
-                    np.artUrl,
-                    Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(16.dp)),
-                )
+                Box(Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true)) {
+                    Artwork(np.artUrl, Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)))
+                    // On this phone: a mark on the art's corner, which takes no line of its own (Reed, 2026-12-21).
+                    if (downloaded) {
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).padding(10.dp).size(32.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.DownloadDone, contentDescription = "On this phone", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                        }
+                    }
+                }
             }
         }
         val details: @Composable () -> Unit = {
+                // Every line keeps its place whether a song has it or not, and a long name scrolls across instead of
+                // taking a second line: nothing on the player grows or shrinks from one song to the next (Reed,
+                // 2026-12-21). A blank line is a space, so it is as tall as the text it stands in for at any text size.
                 // A tap on the song's name opens Song Info, as the ⋮ menu does.
                 Column(
                     Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Song Info", onClick = onSongInfo).padding(horizontal = 8.dp, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(np.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(np.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
+                        modifier = Modifier.basicMarquee(initialDelayMillis = 2000))
                     Spacer(Modifier.height(4.dp))
-                    Text(np.artist, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(np.artist.ifBlank { " " }, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (np.album.isNotBlank() && np.album != np.title) {
-                    Text(np.album, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (downloaded) {
-                    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.DownloadDone, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(4.dp))
-                        Text("On this phone", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
+                Text(np.album.takeIf { it.isNotBlank() && it != np.title } ?: " ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(8.dp))
-                figuresLine(np)?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
-                }
+                Text(figuresLine(np) ?: " ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // Why this song: a favorite, For You, its place on the chart (Reed, 2026-12-14), or the playlist it is in.
-                PickReason.line(np.reason, np.rank, np.rankRange, np.because, np.playlistTitle)?.let { line ->
+                val reasonLine = PickReason.line(np.reason, np.rank, np.rankRange, np.because, np.playlistTitle)
+                if (reasonLine == null) Text(" ", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall)
+                reasonLine?.let { line ->
                     Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         val icon = when (np.reason) {
                             PickReason.PLAYLIST -> Icons.AutoMirrored.Outlined.PlaylistPlay
@@ -965,6 +971,24 @@ private fun NowPlayingScreen(
                 }
         }
         val controls: @Composable () -> Unit = {
+                // What to do with the song sits under its name; the timeline and the play buttons, pressed most, go
+                // to the foot of the screen, by the thumb (Reed, 2026-12-21).
+                // A fixed slot for messages, right above the buttons that make them, so one appearing never moves anything else.
+                Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.Center) {
+                    favorite.message?.let {
+                        val toAccount = when (it) {
+                            AccountViewModel.NEEDS_LOGIN -> "Log In"
+                            AccountViewModel.NEEDS_WRITING -> "Open Settings"
+                            else -> null
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (toAccount != null) TextButton(onClick = onAccount, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text(toAccount) }
+                        }
+                    }
+                }
+                actions()
+                Spacer(Modifier.height(12.dp))
                 SeekBar(ui, onSeek)
                 Spacer(Modifier.height(8.dp))
                 // Shuffle and repeat sit either side of the controls while a playlist or an album plays (Reed,
@@ -1010,22 +1034,6 @@ private fun NowPlayingScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                // A fixed slot for messages, right above the buttons that make them, so one appearing never moves anything else.
-                Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.Center) {
-                    favorite.message?.let {
-                        val toAccount = when (it) {
-                            AccountViewModel.NEEDS_LOGIN -> "Log In"
-                            AccountViewModel.NEEDS_WRITING -> "Open Settings"
-                            else -> null
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (toAccount != null) TextButton(onClick = onAccount, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text(toAccount) }
-                        }
-                    }
-                }
-                actions()
         }
         if (!landscape) {
             Column(
@@ -1093,28 +1101,26 @@ private fun shareSong(context: android.content.Context, np: NowPlaying, link: St
 
 @Composable
 private fun SeekBar(ui: PlayerUi, onSeek: (Long) -> Unit) {
+    // The length is unknown for a moment between songs: the bar stays, at its start, so nothing around it moves
+    // (Reed, 2026-12-21: the player jumped at every song when the bar went away).
     val duration = ui.durationMs
-    if (duration == null) {
-        Text("Live", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-        return
-    }
     // While dragging, the thumb follows the finger; the song only jumps on release.
     var dragging by remember { mutableStateOf<Float?>(null) }
-    val fraction = dragging ?: (ui.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+    val fraction = if (duration == null) 0f else dragging ?: (ui.positionMs.toFloat() / duration).coerceIn(0f, 1f)
     Column(Modifier.fillMaxWidth()) {
         Slider(
             value = fraction,
-            onValueChange = { dragging = it },
+            onValueChange = { if (duration != null) dragging = it },
             onValueChangeFinished = {
-                dragging?.let { onSeek((it * duration).toLong()) }
+                if (duration != null) dragging?.let { onSeek((it * duration).toLong()) }
                 dragging = null
             },
         )
         Row(Modifier.fillMaxWidth()) {
-            val shown = (fraction * duration).toLong()
+            val shown = if (duration == null) 0L else (fraction * duration).toLong()
             Text(formatTime(shown), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
-            Text("-" + formatTime(duration - shown), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (duration == null) "-:--" else "-" + formatTime(duration - shown), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

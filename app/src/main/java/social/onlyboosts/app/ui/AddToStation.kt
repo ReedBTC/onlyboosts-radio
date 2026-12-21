@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.AddCircleOutline
-import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -54,7 +53,7 @@ internal fun AddToStationMenuItem(item: StationItem, onDone: () -> Unit) {
     val open = LocalAddToStation.current ?: return
     DropdownMenuItem(
         text = { Text("Add to Station") },
-        leadingIcon = { Icon(Icons.Outlined.Radio, contentDescription = null) },
+        leadingIcon = { Icon(Icons.Outlined.AddCircleOutline, contentDescription = null) },
         onClick = { onDone(); open(item) },
     )
 }
@@ -70,10 +69,16 @@ internal fun stationItemOf(pin: Pin): StationItem? = when (pin.kind) {
 
 /** Add to Station as a button, beside a playlist's or an album's heart and pin. */
 @Composable
-internal fun AddToStationButton(item: StationItem, modifier: Modifier = Modifier) {
+internal fun AddToStationButton(
+    /** Null while there is nothing to add: the button stays in its place, dimmed, so nothing beside it moves. */
+    item: StationItem?,
+    modifier: Modifier = Modifier,
+    tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
     val open = LocalAddToStation.current ?: return
-    IconButton(onClick = { open(item) }, modifier = modifier) {
-        Icon(Icons.Outlined.Radio, contentDescription = "Add to Station", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    IconButton(onClick = { item?.let(open) }, enabled = item != null, modifier = modifier) {
+        // A circle with a plus: "add to", the same sign the picker uses for a station without it (Reed, 2026-12-21).
+        Icon(Icons.Outlined.AddCircleOutline, contentDescription = "Add to Station", tint = if (item != null) tint else tint.copy(alpha = 0.38f))
     }
 }
 
