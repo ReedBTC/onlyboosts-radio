@@ -200,9 +200,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Makes a new station and returns its id; it starts with [sources] (none, or the one it was made from). */
     fun newStation(name: String, sources: List<StationSource> = emptyList()): String {
         val id = Stations.newId()
-        // A new station starts on Home, where it was made or where it is found next (Reed, 2026-12-21: after Back, a
-        // station not on Home looked lost).
-        Stations.add(getApplication(), Station(id, name.trim().ifEmpty { "New Station" }, sources, pinned = true))
+        // Not pinned: the listener pins it from the Stations tab, where Done lands (Reed, 2026-12-21).
+        Stations.add(getApplication(), Station(id, name.trim().ifEmpty { "New Station" }, sources))
         return id
     }
 

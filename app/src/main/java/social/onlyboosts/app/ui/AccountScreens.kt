@@ -126,7 +126,6 @@ fun AccountScreen(
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) vm.onLoginResult(r.data)
     }
-    var choosing by remember { mutableStateOf<String?>(null) }
     var defaultMessage by remember { mutableStateOf(DefaultBoostMessage.load(context)) }
     var editingMessage by rememberSaveable { mutableStateOf(false) }
     // The balance is asked for when this tab opens and again after a boost (the boost marks it out of date); never on a timer.
@@ -193,12 +192,6 @@ fun AccountScreen(
             SettingRow(Icons.Outlined.Block, "Don't Recommend", "Left out of the radio and of recommendations",
                 value = lists.dontRecommend?.entries?.size?.toString(), chevron = true) { managing = PrivateListWriter.DONT_RECOMMEND }
         }
-        SettingRow(Icons.Outlined.Snooze, "Play Less Often", "Comes up less often on the radio",
-            value = activeLessOften(lists.lessOften).size.toString(), chevron = true) { managing = PrivateListWriter.PLAY_LESS_OFTEN }
-        // How Play Less Often behaves (Reed, 2026-12-14): how long a tap lasts, and how much less the song comes up.
-        SectionLabel("Play Less Often")
-        SettingRow(Icons.Outlined.Schedule, "How Long", "For each song you add from now on", value = settings.lessOftenFor.label) { choosing = "for" }
-        SettingRow(Icons.Outlined.Tune, "How Much Less", "Compared with any other song", value = RadioSettings.everyLabel(settings.lessOftenEvery)) { choosing = "every" }
 
         if (canList) {
             SectionLabel("Playlists")
@@ -269,20 +262,6 @@ fun AccountScreen(
         )
     }
 
-    when (choosing) {
-        "for" -> ChoiceDialog(
-            "How Long Play Less Often Lasts",
-            "For each song you add from now on. Songs already on the list keep their own date.",
-            RadioSettings.LessOftenFor.entries.map { it.label }, RadioSettings.LessOftenFor.entries.indexOf(settings.lessOftenFor),
-            onPick = { vm.setLessOftenLength(RadioSettings.LessOftenFor.entries[it]) }, onDismiss = { choosing = null },
-        )
-        "every" -> ChoiceDialog(
-            "How Much Less",
-            "How often a Play Less Often song comes up, compared with any other song on the radio.",
-            RadioSettings.EVERY.map { RadioSettings.everyLabel(it) }, RadioSettings.EVERY.indexOf(settings.lessOftenEvery),
-            onPick = { vm.setLessOftenEvery(RadioSettings.EVERY[it]) }, onDismiss = { choosing = null },
-        )
-    }
 }
 
 /** Play Less Often entries still in force: no date, or a date still ahead. */
@@ -392,31 +371,6 @@ private fun DefaultMessageDialog(current: String, onSave: (String) -> Unit, onDi
         },
         confirmButton = { TextButton(onClick = { onSave(draft) }, enabled = !tooLong) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun ChoiceDialog(title: String, note: String, options: List<String>, selected: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                options.forEachIndexed { i, label ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onPick(i); onDismiss() }.padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = i == selected, onClick = { onPick(i); onDismiss() })
-                        Spacer(Modifier.width(8.dp))
-                        Text(label, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
 }
 

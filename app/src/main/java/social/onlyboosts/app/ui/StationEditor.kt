@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -185,23 +186,26 @@ fun StationEditorScreen(
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-            Text(
-                draft.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-            )
-            // Every change is saved as it is made; Done says so and closes (Reed, 2026-12-21: "I don't see what to
-            // click to get out of here").
-            TextButton(onClick = onBack) { Text("Done", fontWeight = FontWeight.Bold) }
+            // The name is renamed where it is shown (Reed, 2026-12-21); the OnlyBoosts Radio keeps its own.
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(enabled = !radio) { renaming = true }
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    draft.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
+                if (!radio) {
+                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.Outlined.Edit, contentDescription = "Rename", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                }
+            }
             // The OnlyBoosts Radio is always there and always on Home; a station of one's own can be renamed,
             // pinned and deleted.
             if (!radio) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Rename") },
-                        leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
-                        onClick = { menu = false; renaming = true },
-                    )
                     DropdownMenuItem(
                         text = { Text(if (draft.pinned) "Unpin From Home" else "Pin to Home") },
                         leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
@@ -236,7 +240,7 @@ fun StationEditorScreen(
                 save(draft.copy(sources = draft.sources + source))
             }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
             MixHeader(draft, built)
             if (draft.sources.isEmpty()) {
                 Text(
@@ -290,6 +294,12 @@ fun StationEditorScreen(
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
         }
+        // Every change is saved as it is made; Done says so and closes (Reed, 2026-12-21: "a nice big blue done").
+        Button(
+            onClick = onBack, shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Brand, contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).height(52.dp),
+        ) { Text("Done", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
     }
 }
 

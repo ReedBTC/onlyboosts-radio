@@ -104,8 +104,6 @@ class RadioService : MediaLibraryService() {
     /** The rest of the station's round, handed to the player a batch at a time. */
     private val feed = RadioFeed()
     private fun Song.toRadioItem() = toMediaItem(reasons[id], sourceTitle = sourceTitles[id])
-    private var lessOften: (Song) -> Boolean = { false }
-    private fun lessOftenIds() = pool.filter(lessOften).mapTo(HashSet()) { it.id }
 
     /** What is playing: the radio (chart plus favorites), the member's favorites alone, or a playlist. */
     enum class Mode { RADIO, PLAYLIST }
@@ -352,7 +350,6 @@ class RadioService : MediaLibraryService() {
         val repeats: Map<String, Int>,
         val reasons: Map<String, PickReason>,
         val sourceTitles: Map<String, String>,
-        val lessOften: (Song) -> Boolean,
         /** Why there is nothing to play; null exactly when [pool] has songs. */
         val failure: String?,
     )
@@ -366,7 +363,6 @@ class RadioService : MediaLibraryService() {
             useStation(g.stationId)
             announce()
         }
-        lessOften = g.lessOften
         pool = g.pool
         oftenOf = g.oftenOf
         repeatsOf = g.repeats
@@ -376,9 +372,6 @@ class RadioService : MediaLibraryService() {
 
     /** Gathers the songs of the station [id], changing nothing. */
     private suspend fun gather(id: String): Gathered {
-        val lists = ListsCache.load(this)
-        val nowS = System.currentTimeMillis() / 1000
-        val lessOften = { song: Song -> lists.lessOften(song, nowS) }
         // A station deleted while it played: the OnlyBoosts Radio carries on in its place.
         val station = Stations.get(this, id) ?: Stations.radio(this)
         val built = StationInputs.build(this, station)
@@ -410,7 +403,7 @@ class RadioService : MediaLibraryService() {
             station.sources.isEmpty() -> "${station.name} has nothing in it yet. Tune it to add a source."
             else -> "There's nothing to play on ${station.name} right now. Try again later."
         }
-        return Gathered(station.id, pool, oftenOf, result.repeats, reasons, sourceTitles, lessOften, why)
+        return Gathered(station.id, pool, oftenOf, result.repeats, reasons, sourceTitles, why)
     }
 
     /** Makes [id] the station playing, here and in the record a resume returns to. */
@@ -754,7 +747,7 @@ class RadioService : MediaLibraryService() {
         player.addMediaItems(feed.start(pass).map { it.toRadioItem() })
     }
 
-    /** Don't Recommend or Play Less Often changed: rebuild the pool and drop upcoming songs that left it. */
+    /** Don't Recommend changed: rebuild the pool and drop upcoming songs that left it. */
     private suspend fun listsChanged() {
         if (player.mediaItemCount == 0) return
         if (mode == Mode.PLAYLIST) { playlistListsChanged(); return }
@@ -826,15 +819,15 @@ class RadioService : MediaLibraryService() {
      */
     private fun nextPass(lastPlayedId: String?): List<Song> {
         if (isOnline()) {
-            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, often = oftenOf, repeats = repeatsOf, lessOftenEvery = RadioSettings.settings.value.lessOftenEvery)
+            return shuffler.nextPass(pool, unavailable = unavailable.current(), lastPlayedId = lastPlayedId, often = oftenOf, repeats = repeatsOf)
         }
         val local = Downloads.songs()
         if (local.isEmpty()) {
-            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, often = oftenOf, repeats = repeatsOf, lessOftenEvery = RadioSettings.settings.value.lessOftenEvery)
+            return shuffler.nextPass(pool, unavailable = unavailable.current(), lastPlayedId = lastPlayedId, often = oftenOf, repeats = repeatsOf)
         }
         val ids = local.mapTo(HashSet()) { it.id }
         val offline = pool.filter { it.id in ids }.ifEmpty { local }
-        return shuffler.nextPass(offline, playLessOften = lessOftenIds(), lastPlayedId = lastPlayedId, lessOftenEvery = RadioSettings.settings.value.lessOftenEvery)
+        return shuffler.nextPass(offline, lastPlayedId = lastPlayedId)
     }
 
     /**

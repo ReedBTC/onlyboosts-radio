@@ -275,21 +275,18 @@ class PlaylistQueueTest {
         assertEquals(social.onlyboosts.app.data.Pins.PLAYLIST, PlaylistQueue.kindOf("station"))
     }
 
-    @Test fun `the player offers Don't Recommend and Play Less Often for the radio only`() {
+    @Test fun `the player offers Don't Recommend for the radio only`() {
         // The radio: no list is playing.
         assertTrue(PlaylistQueue.offersDontRecommend(null, skipInPlaylists = false))
-        assertTrue(PlaylistQueue.offersPlayLessOften(null))
         for (kind in listOf(Pins.PLAYLIST, Pins.ALBUM, PlaylistQueue.FAVORITES)) {
             assertFalse(kind, PlaylistQueue.offersDontRecommend(kind, skipInPlaylists = false))
-            assertFalse(kind, PlaylistQueue.offersPlayLessOften(kind))
         }
     }
 
     @Test fun `Don't Recommend returns to a playlist's player when the listener has it apply to playlists`() {
         assertTrue(PlaylistQueue.offersDontRecommend(Pins.PLAYLIST, skipInPlaylists = true))
         assertTrue(PlaylistQueue.offersDontRecommend(Pins.ALBUM, skipInPlaylists = true))
-        // The setting does not reach the favorites, and Play Less Often never changes a list.
+        // The setting does not reach the favorites.
         assertFalse(PlaylistQueue.offersDontRecommend(PlaylistQueue.FAVORITES, skipInPlaylists = true))
-        assertFalse(PlaylistQueue.offersPlayLessOften(Pins.PLAYLIST))
     }
 }

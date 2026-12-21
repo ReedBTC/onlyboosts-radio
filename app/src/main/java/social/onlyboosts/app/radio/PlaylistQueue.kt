@@ -52,8 +52,6 @@ object PlaylistQueue {
     fun offersDontRecommend(kind: String?, skipInPlaylists: Boolean): Boolean =
         kind == null || (skipInPlaylists && kind != FAVORITES)
 
-    /** Whether the player shows Play Less Often: for the radio only. It never changes what a list plays. */
-    fun offersPlayLessOften(kind: String?): Boolean = kind == null
 
     /** The kind a stored or passed name stands for. Anything unknown is a playlist, as it was before there were kinds. */
     fun kindOf(name: String?): String = when (name) {
