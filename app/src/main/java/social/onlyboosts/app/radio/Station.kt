@@ -13,7 +13,7 @@ data class Station(
     val id: String,
     val name: String,
     val sources: List<StationSource>,
-    /** Shown under Pinned Stations on Home. The OnlyBoosts Radio always is. */
+    /** Shown under Pinned Stations on Home. */
     val pinned: Boolean = false,
     /**
      * Songs taken out of this station only (Reed, 2026-12-21: Remove From Station, on the player), whatever source
@@ -24,7 +24,7 @@ data class Station(
     val color: String? = null,
 ) {
     companion object {
-        /** The OnlyBoosts Radio: always there, never deleted. */
+        /** The OnlyBoosts Radio, the station a phone starts with; it can be deleted like any other. */
         const val RADIO_ID = "radio"
         const val RADIO_NAME = "OnlyBoosts Radio"
     }

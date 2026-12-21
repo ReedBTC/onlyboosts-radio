@@ -223,7 +223,7 @@ private fun PinGroup(
 
 /** The line a section shows with nothing pinned: what can be pinned there, leading to its tab. */
 @Composable
-private fun PinHint(title: String, line: String, label: String, onClick: () -> Unit) {
+internal fun PinHint(title: String, line: String, label: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = label, onClick = onClick)
             .padding(vertical = 10.dp, horizontal = 4.dp),

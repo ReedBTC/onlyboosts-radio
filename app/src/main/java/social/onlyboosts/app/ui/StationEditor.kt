@@ -175,7 +175,6 @@ fun StationEditorScreen(
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    val radio = station.id == Station.RADIO_ID
     // What the sliders show while they move; saved when they are let go.
     var draft by remember(station.id) { mutableStateOf(station) }
     LaunchedEffect(station) { draft = station }
@@ -197,9 +196,9 @@ fun StationEditorScreen(
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-            // The name is renamed where it is shown (Reed, 2026-12-21); the OnlyBoosts Radio keeps its own.
+            // The name and color are changed where the name is shown (Reed, 2026-12-21).
             Row(
-                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(enabled = !radio) { renaming = true }
+                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { renaming = true }
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -207,14 +206,11 @@ fun StationEditorScreen(
                     draft.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                 )
-                if (!radio) {
-                    Spacer(Modifier.width(8.dp))
-                    Icon(Icons.Outlined.Edit, contentDescription = "Edit Name and Color", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                }
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Outlined.Edit, contentDescription = "Edit Name and Color", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
-            // The OnlyBoosts Radio is always there and always on Home; a station of one's own can be renamed,
-            // pinned and deleted.
-            if (!radio) Box {
+            // Every station, the OnlyBoosts Radio included, can be renamed, pinned and deleted (Reed, 2026-12-21).
+            Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
@@ -275,8 +271,8 @@ fun StationEditorScreen(
                         playsPerRound = built?.playsPerRound() ?: 0.0,
                         loggedIn = loggedIn,
                         open = open == i,
-                        // The radio keeps at least one source; a station of one's own can be emptied and refilled.
-                        canRemove = draft.sources.size > 1 || !radio,
+                        // Any station can be emptied and refilled, the OnlyBoosts Radio included.
+                        canRemove = true,
                         onToggle = { open = if (open == i) -1 else i },
                         onCount = { n, done -> change(i, done) { it.copy(count = n) } },
                         onDone = { save(draft) },

@@ -101,6 +101,10 @@ class RadioService : MediaLibraryService() {
     private var sourceTitles: Map<String, String> = emptyMap()
     /** The station playing, or the last one played (PLAN.md Stations). */
     private var stationId = Station.RADIO_ID
+    /** The name of the station playing, as it was last seen. */
+    private var stationName = Station.RADIO_NAME
+    /** The station playing was deleted and no other is left: nothing comes after the song playing. */
+    private var noStations = false
     /** The rest of the station's round, handed to the player a batch at a time. */
     private val feed = RadioFeed()
     private fun Song.toRadioItem() = toMediaItem(reasons[id], sourceTitle = sourceTitles[id])
@@ -194,7 +198,9 @@ class RadioService : MediaLibraryService() {
             } else {
                 // Which station is on: its card shows it playing, and the player shows its name.
                 putString(EXTRA_STATION_ID, stationId)
-                putString(EXTRA_STATION_NAME, Stations.get(this@RadioService, stationId)?.name ?: Station.RADIO_NAME)
+                // A station deleted while its last song plays keeps its name to the end of it.
+                Stations.get(this@RadioService, stationId)?.name?.let { stationName = it }
+                putString(EXTRA_STATION_NAME, stationName)
             }
         })
         publishQueue()
@@ -352,6 +358,8 @@ class RadioService : MediaLibraryService() {
         val sourceTitles: Map<String, String>,
         /** Why there is nothing to play; null exactly when [pool] has songs. */
         val failure: String?,
+        /** There is no station at all to play. */
+        val noStations: Boolean = false,
     )
 
     /** Rebuilds [pool] for the station playing. Returns a reason when there is nothing to build it from. */
@@ -363,6 +371,7 @@ class RadioService : MediaLibraryService() {
             useStation(g.stationId)
             announce()
         }
+        noStations = g.noStations
         pool = g.pool
         oftenOf = g.oftenOf
         repeatsOf = g.repeats
@@ -372,12 +381,13 @@ class RadioService : MediaLibraryService() {
 
     /** Gathers the songs of the station [id], changing nothing. */
     private suspend fun gather(id: String): Gathered {
-        // A station deleted while it played: the OnlyBoosts Radio carries on in its place.
-        val station = Stations.get(this, id) ?: Stations.radio(this)
+        // A station deleted while it played: the first one left carries on in its place. With none left, nothing does.
+        val station = Stations.get(this, id) ?: Stations.load(this).firstOrNull()
+            ?: return Gathered(id, emptyList(), emptyMap(), emptyMap(), emptyMap(), emptyMap(), NO_STATIONS, noStations = true)
         val built = StationInputs.build(this, station)
-        // The OnlyBoosts Radio always has something to play: with nothing from its own sources (Favorites Only and
-        // no favorites yet, or logged out), it plays as a new listener's radio does.
-        val fallback = built.first.songs.isEmpty() && station.id == Station.RADIO_ID
+        // The OnlyBoosts Radio has something to play when its sources bring nothing (Favorites Only and no favorites
+        // yet, or logged out): it plays as a new listener's radio does. Emptied by hand, it plays nothing.
+        val fallback = built.first.songs.isEmpty() && station.id == Station.RADIO_ID && station.sources.isNotEmpty()
         val used = if (fallback) Stations.fromRadioSettings(RadioSettings.Start.YEAR, RadioSettings.DEFAULT_TIMES) else station
         val (result, failure) = if (fallback) StationInputs.build(this, used) else built
         val pool = result.songs
@@ -738,8 +748,15 @@ class RadioService : MediaLibraryService() {
         val gone = Stations.get(this, stationId) == null
         if (changed != null && changed != stationId && !gone) return@withLock
         buildPool()
-        // Its name may have changed, or the radio took over from a deleted station.
+        // Its name may have changed, or another station took over from a deleted one.
         announce()
+        // The last station deleted: the song playing is the last.
+        if (noStations) {
+            val current = player.currentMediaItemIndex
+            if (player.mediaItemCount > current + 1) player.removeMediaItems(current + 1, player.mediaItemCount)
+            feed.retain { false }
+            return@withLock
+        }
         // Nothing to switch to (the chart unreachable with no copy on the phone): the queue stays as it is.
         val pass = nextPass(lastPlayedId = player.currentMediaItem?.mediaId).ifEmpty { return@withLock }
         val current = player.currentMediaItemIndex
@@ -818,6 +835,8 @@ class RadioService : MediaLibraryService() {
      * downloaded song when none of the pool is (they are all favorites, so none plays twice).
      */
     private fun nextPass(lastPlayedId: String?): List<Song> {
+        // No station left to play, not even the downloads offline.
+        if (noStations) return emptyList()
         if (isOnline()) {
             return shuffler.nextPass(pool, unavailable = unavailable.current(), lastPlayedId = lastPlayedId, often = oftenOf, repeats = repeatsOf)
         }
@@ -1399,6 +1418,7 @@ class RadioService : MediaLibraryService() {
         const val EXTRA_BECAUSE_TITLE = "because_title"
         private const val ROOT_ID = "root"
         private const val RADIO_ID = "radio"
+        private const val NO_STATIONS = "You don't have any stations. Make one on the Stations tab."
         private const val KEEP_BEHIND = 20
         private const val CANT_REPLAY = "That song can't be played again right now."
         private const val SONG_LIST_FILE = "song-list.json"

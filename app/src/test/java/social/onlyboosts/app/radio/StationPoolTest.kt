@@ -347,6 +347,20 @@ class StationPoolTest {
         assertTrue(song(3).id in StationPool.build(station.copy(removed = emptyList()), StationPool.Inputs(charts = mapOf("1y" to chart))).songs.map { it.id })
     }
 
+    // The OnlyBoosts Radio can be deleted (Reed, 2026-12-21).
+
+    @Test fun aPhoneNewToStationsStartsWithTheRadio() {
+        val radio = Stations.fromRadioSettings(RadioSettings.Start.YEAR, 1)
+        assertEquals(listOf(radio), Stations.startingList(null, 1) { radio })
+    }
+
+    @Test fun aDeletedRadioStaysDeleted() {
+        val radio = Stations.fromRadioSettings(RadioSettings.Start.YEAR, 1)
+        assertEquals(emptyList<Station>(), Stations.startingList(emptyList(), 2) { radio })
+        val own = Station("s1", "Late Night", emptyList())
+        assertEquals(listOf(own), Stations.startingList(listOf(own), 2) { radio })
+    }
+
     // How often, in the shuffle.
 
     private fun idsOf(n: IntRange) = n.map { song(it).id }.toSet()

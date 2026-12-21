@@ -153,8 +153,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Plays the station [id] (the OnlyBoosts Radio by default), or resumes it if it is the one paused. */
-    fun playRadio(id: String = Station.RADIO_ID) {
+    /** Plays the station [id] (the last one played by default), or resumes it if it is the one paused. */
+    fun playRadio(id: String = _ui.value.stationId) {
         startStation = id
         start(RadioService.COMMAND_START_RADIO)
     }
