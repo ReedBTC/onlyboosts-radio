@@ -317,13 +317,16 @@ class RadioService : MediaLibraryService() {
      * The opening of a fresh radio session: a new shuffled pass. When [resume] is set and the last
      * song played is still in the pool, it comes first, at the point where it stopped.
      */
-    private suspend fun freshStart(resume: Boolean): Pair<MediaSession.MediaItemsWithStartPosition?, String?> {
+    private suspend fun freshStart(
+        resume: Boolean,
+        /** The station's songs, when the caller has gathered them already. */
+        gathered: Gathered? = null,
+    ): Pair<MediaSession.MediaItemsWithStartPosition?, String?> {
         // A pass of the pool is the radio's, never a list's.
         if (mode == Mode.PLAYLIST) setMode(Mode.RADIO)
-        when (val built = buildPool()) {
-            null -> {}
-            else -> return null to built
-        }
+        val built = gathered ?: gather(stationId)
+        use(built)
+        built.failure?.let { return null to it }
         val pass = nextPass(lastPlayedId = null).toMutableList()
         if (pass.isEmpty()) return null to "There's nothing to play right now. Try again later."
         var startPosition = 0L
@@ -339,22 +342,50 @@ class RadioService : MediaLibraryService() {
         return MediaSession.MediaItemsWithStartPosition(feed.start(pass).map { it.toRadioItem() }, 0, startPosition) to null
     }
 
-    /** Rebuilds [pool] for the current [mode]. Returns a reason when there is nothing to build it from. */
-    private suspend fun buildPool(): String? {
+    /** A station's songs and how each plays, gathered before any of it is put to use. */
+    private class Gathered(
+        val stationId: String,
+        val pool: List<Song>,
+        val oftenOf: Map<String, Often>,
+        val reasons: Map<String, PickReason>,
+        val sourceTitles: Map<String, String>,
+        val lessOften: (Song) -> Boolean,
+        /** Why there is nothing to play; null exactly when [pool] has songs. */
+        val failure: String?,
+    )
+
+    /** Rebuilds [pool] for the station playing. Returns a reason when there is nothing to build it from. */
+    private suspend fun buildPool(): String? = gather(stationId).also { use(it) }.failure
+
+    /** Makes [g] the pool, and its station the one playing, and says so to the screens. */
+    private fun use(g: Gathered) {
+        if (g.stationId != stationId) {
+            useStation(g.stationId)
+            announce()
+        }
+        lessOften = g.lessOften
+        pool = g.pool
+        oftenOf = g.oftenOf
+        reasons = g.reasons
+        sourceTitles = g.sourceTitles
+    }
+
+    /** Gathers the songs of the station [id], changing nothing. */
+    private suspend fun gather(id: String): Gathered {
         val lists = ListsCache.load(this)
         val nowS = System.currentTimeMillis() / 1000
-        lessOften = { song: Song -> lists.lessOften(song, nowS) }
+        val lessOften = { song: Song -> lists.lessOften(song, nowS) }
         // A station deleted while it played: the OnlyBoosts Radio carries on in its place.
-        val station = Stations.get(this, stationId) ?: Stations.radio(this).also { useStation(it.id) }
+        val station = Stations.get(this, id) ?: Stations.radio(this)
         val built = StationInputs.build(this, station)
         // The OnlyBoosts Radio always has something to play: with nothing from its own sources (Favorites Only and
         // no favorites yet, or logged out), it plays as a new listener's radio does.
         val fallback = built.first.songs.isEmpty() && station.id == Station.RADIO_ID
         val used = if (fallback) Stations.fromRadioSettings(RadioSettings.Start.YEAR, RadioSettings.DEFAULT_TIMES) else station
         val (result, failure) = if (fallback) StationInputs.build(this, used) else built
-        pool = result.songs
-        oftenOf = pool.associate { it.id to result.often(it.id) }
-        reasons = pool.associate {
+        val pool = result.songs
+        val oftenOf = pool.associate { it.id to result.often(it.id) }
+        val reasons = pool.associate {
             it.id to when (result.kindOf(it.id)) {
                 StationSource.Kind.FAVORITES, StationSource.Kind.FAVORITE_ALBUMS -> PickReason.FAVORITE
                 StationSource.Kind.FOR_YOU -> PickReason.FOR_YOU
@@ -365,16 +396,17 @@ class RadioService : MediaLibraryService() {
                 StationSource.Kind.CHART, null -> PickReason.CHART
             }
         }
-        sourceTitles = pool.mapNotNull { song ->
+        val sourceTitles = pool.mapNotNull { song ->
             result.sourceOf[song.id]?.let { i -> used.sources.getOrNull(i) }
                 ?.takeIf { it.kind == StationSource.Kind.PLAYLIST }?.title?.let { song.id to it }
         }.toMap()
-        return when {
+        val why = when {
             pool.isNotEmpty() -> null
             failure != null -> failure
             station.sources.isEmpty() -> "${station.name} has nothing in it yet. Tune it to add a source."
             else -> "There's nothing to play on ${station.name} right now. Try again later."
         }
+        return Gathered(station.id, pool, oftenOf, reasons, sourceTitles, lessOften, why)
     }
 
     /** Makes [id] the station playing, here and in the record a resume returns to. */
@@ -394,9 +426,11 @@ class RadioService : MediaLibraryService() {
             player.play()
             return null
         }
-        if (newMode == Mode.RADIO) useStation(if (Stations.get(this, station) != null) station else Station.RADIO_ID)
+        // Another station's songs are gathered before anything changes: with nothing to play on it, whatever was
+        // playing plays on, under its own name, and the listener is told why.
+        val gathered = if (newMode == Mode.RADIO) gather(station).also { g -> g.failure?.let { return it } } else null
         setMode(newMode)
-        val (start, failure) = freshStart(resume = false)
+        val (start, failure) = freshStart(resume = false, gathered)
         if (start == null) return failure
         player.setMediaItems(start.mediaItems, start.startIndex, start.startPositionMs)
         player.prepare()

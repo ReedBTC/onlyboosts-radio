@@ -199,6 +199,18 @@ fun AppRoot(
     /** Asking a new station's name. */
     var namingStation by rememberSaveable { mutableStateOf(false) }
     val stations by vm.stations.collectAsStateWithLifecycle()
+    // A card's play. A station with nothing in it yet opens its editor instead, where a source is added. While a
+    // playlist, an album, the favorites or another station plays, it switches to this one.
+    val playStation = { id: String ->
+        if (stations.find { it.id == id }?.sources?.isEmpty() == true) {
+            editingStation = id
+        } else {
+            if (!ui.stationOn(id)) vm.playRadio(id)
+            nowPlayingOpen = true
+        }
+    }
+    // A station that couldn't start: the player closes, so the reason, on Home or Stations, can be read.
+    LaunchedEffect(ui.message) { if (ui.message != null && (tab == Tab.Home || tab == Tab.Stations)) nowPlayingOpen = false }
     val pins by Pins.pins.collectAsStateWithLifecycle()
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Pins.load(appContext) } }
@@ -311,8 +323,7 @@ fun AppRoot(
                         LaunchedEffect(acct) { vm.loadSavedFavorites() }
                         HomeScreen(
                             ui, stations.filter { it.pinned && it.id != Station.RADIO_ID },
-                            // While a playlist, an album, the favorites or another station plays, a card switches to its station.
-                            onPlay = { id -> if (!ui.stationOn(id)) vm.playRadio(id); nowPlayingOpen = true },
+                            onPlay = playStation,
                             onTune = { id -> editingStation = id },
                             onNewStation = { namingStation = true },
                             onSearch = { searchOpen = true },
@@ -365,7 +376,7 @@ fun AppRoot(
                     }
                     Tab.Stations -> StationsScreen(
                         ui, stations.filter { it.id != Station.RADIO_ID },
-                        onPlay = { id -> if (!ui.stationOn(id)) vm.playRadio(id); nowPlayingOpen = true },
+                        onPlay = playStation,
                         onTune = { id -> editingStation = id },
                         onNewStation = { namingStation = true },
                     )
