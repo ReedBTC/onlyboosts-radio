@@ -93,6 +93,8 @@ class RadioService : MediaLibraryService() {
     private var pool: List<Song> = emptyList()
     /** How often each song in [pool] plays, from the station source it came from (PLAN.md Stations). */
     private var oftenOf: Map<String, Often> = emptyMap()
+    /** The station's duplicates: how many times each plays a pass, before How Often. */
+    private var repeatsOf: Map<String, Int> = emptyMap()
     /** Why each song in [pool] is there, for the line on Now Playing. */
     private var reasons: Map<String, PickReason> = emptyMap()
     /** The playlist a song came from, for its line on Now Playing ("From the playlist ..."). */
@@ -347,6 +349,7 @@ class RadioService : MediaLibraryService() {
         val stationId: String,
         val pool: List<Song>,
         val oftenOf: Map<String, Often>,
+        val repeats: Map<String, Int>,
         val reasons: Map<String, PickReason>,
         val sourceTitles: Map<String, String>,
         val lessOften: (Song) -> Boolean,
@@ -366,6 +369,7 @@ class RadioService : MediaLibraryService() {
         lessOften = g.lessOften
         pool = g.pool
         oftenOf = g.oftenOf
+        repeatsOf = g.repeats
         reasons = g.reasons
         sourceTitles = g.sourceTitles
     }
@@ -406,7 +410,7 @@ class RadioService : MediaLibraryService() {
             station.sources.isEmpty() -> "${station.name} has nothing in it yet. Tune it to add a source."
             else -> "There's nothing to play on ${station.name} right now. Try again later."
         }
-        return Gathered(station.id, pool, oftenOf, reasons, sourceTitles, lessOften, why)
+        return Gathered(station.id, pool, oftenOf, result.repeats, reasons, sourceTitles, lessOften, why)
     }
 
     /** Makes [id] the station playing, here and in the record a resume returns to. */
@@ -822,11 +826,11 @@ class RadioService : MediaLibraryService() {
      */
     private fun nextPass(lastPlayedId: String?): List<Song> {
         if (isOnline()) {
-            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, often = oftenOf, lessOftenEvery = RadioSettings.settings.value.lessOftenEvery)
+            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, often = oftenOf, repeats = repeatsOf, lessOftenEvery = RadioSettings.settings.value.lessOftenEvery)
         }
         val local = Downloads.songs()
         if (local.isEmpty()) {
-            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, often = oftenOf, lessOftenEvery = RadioSettings.settings.value.lessOftenEvery)
+            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, often = oftenOf, repeats = repeatsOf, lessOftenEvery = RadioSettings.settings.value.lessOftenEvery)
         }
         val ids = local.mapTo(HashSet()) { it.id }
         val offline = pool.filter { it.id in ids }.ifEmpty { local }

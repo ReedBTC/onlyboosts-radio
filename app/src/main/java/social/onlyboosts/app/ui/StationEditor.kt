@@ -46,6 +46,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -275,6 +276,26 @@ fun StationEditorScreen(
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("Add a Source")
+            }
+            // Reed, 2026-12-21: off by default; only a station with a playlist in it has the choice.
+            if (draft.sources.any { it.kind == StationSource.Kind.PLAYLIST }) {
+                val on = draft.playlistDuplicates
+                Row(
+                    Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        .clickable { save(draft.copy(playlistDuplicates = !on)) }.padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Allow Duplicates From Playlists", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            if (on) "A song a playlist lists more than once plays that many times each time around."
+                            else "Each song plays once each time around, however many times a playlist lists it.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = on, onCheckedChange = { save(draft.copy(playlistDuplicates = it)) })
+                }
             }
             Spacer(Modifier.height(12.dp))
             Text(

@@ -43,20 +43,27 @@ object StationPool {
         private val sources: List<StationSource>,
         /** More than [MAX_SONGS] songs were asked for; the least personal were left out. */
         val overLimit: Boolean = false,
+        /** The songs a playlist lists more than once, with how many times, when the station allows duplicates. */
+        val repeats: Map<String, Int> = emptyMap(),
+        /** Each source's plays a round before How Often: its songs, each counted as many times as it plays. */
+        private val listed: List<Int> = counts,
     ) {
         fun often(songId: String): Often = sourceOf[songId]?.let { sources[it].often } ?: Often.NORMAL
+
+        /** How many times the song plays each time around, before How Often: more than once only for a duplicate. */
+        fun times(songId: String): Int = repeats[songId] ?: 1
 
         fun kindOf(songId: String): StationSource.Kind? = sourceOf[songId]?.let { sources[it].kind }
 
         /** Each source's share of what plays, from its songs and how often each plays; zeros when nothing plays. */
         fun shares(): List<Double> {
-            val weights = counts.mapIndexed { i, n -> n * sources[i].often.weight }
+            val weights = listed.mapIndexed { i, n -> n * sources[i].often.weight }
             val total = weights.sum()
             return if (total <= 0.0) weights.map { 0.0 } else weights.map { it / total }
         }
 
         /** Plays in one round of the station, on average. */
-        fun playsPerRound(): Double = counts.mapIndexed { i, n -> n * sources[i].often.weight }.sum()
+        fun playsPerRound(): Double = listed.mapIndexed { i, n -> n * sources[i].often.weight }.sum()
     }
 
     /**
@@ -74,6 +81,7 @@ object StationPool {
     ): Built {
         val sources = station.sources
         val taken = LinkedHashMap<String, Pair<Song, Int>>()
+        val repeats = HashMap<String, Int>()
         val order = sources.indices.sortedWith(compareBy({ sources[it].kind.priority }, { it }))
         for (i in order) {
             val source = sources[i]
@@ -84,9 +92,16 @@ object StationPool {
                     inputs.favoriteAlbumSongs.forEach { if (it.id !in taken) taken[it.id] = it to i }
                 StationSource.Kind.SONGS -> takeTop(source.songs, Int.MAX_VALUE, i, taken, excluded)
                 StationSource.Kind.ALBUM -> takeTop(inputs.albums[source.ref].orEmpty(), Int.MAX_VALUE, i, taken, excluded)
-                StationSource.Kind.PLAYLIST -> takeTop(
-                    rankPlaylist(inputs.playlists[source.ref].orEmpty()), source.count.coerceAtLeast(0), i, taken, excluded,
-                )
+                StationSource.Kind.PLAYLIST -> {
+                    val songs = inputs.playlists[source.ref].orEmpty()
+                    takeTop(rankPlaylist(songs), source.count.coerceAtLeast(0), i, taken, excluded)
+                    // Duplicates allowed: a song this playlist lists more than once, and that it brought, plays as
+                    // many times as it is listed. A song a more personal source took plays by that source's rule.
+                    if (station.playlistDuplicates) {
+                        val times = songs.groupingBy { it.id }.eachCount()
+                        taken.forEach { (id, t) -> if (t.second == i) times[id]?.takeIf { it > 1 }?.let { repeats[id] = it } }
+                    }
+                }
                 StationSource.Kind.FOR_YOU -> takeTop(
                     // The site fills a short For You with the most boosted songs; in a station the chart is its own
                     // source, so For You is only what was recommended from the listener's favorites and boosts.
@@ -102,13 +117,17 @@ object StationPool {
         val kept = taken.values.take(maxSongs.coerceAtLeast(0))
         val over = taken.size > kept.size
         val counts = MutableList(sources.size) { 0 }
-        kept.forEach { (_, i) -> counts[i]++ }
+        val listed = MutableList(sources.size) { 0 }
+        kept.forEach { (song, i) -> counts[i]++; listed[i] += repeats[song.id] ?: 1 }
+        val keptIds = kept.mapTo(HashSet()) { it.first.id }
         return Built(
             songs = kept.map { it.first },
             sourceOf = kept.associate { (song, i) -> song.id to i },
             counts = counts,
             sources = sources,
             overLimit = over,
+            repeats = repeats.filterKeys { it in keptIds },
+            listed = listed,
         )
     }
 

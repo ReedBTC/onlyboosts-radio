@@ -69,9 +69,12 @@ class Shuffler(private val random: Random = Random.Default) {
         lessOftenEvery: Int = 2,
         /** Each song's Often, from its station source (StationPool); a song not in it plays as [favorites] says. */
         often: Map<String, Often> = emptyMap(),
+        /** A duplicate a station allows (StationPool.Built.repeats): its plays a pass are multiplied by this. */
+        repeats: Map<String, Int> = emptyMap(),
     ): List<Song> {
         val thisPass = pass++
         fun oftenOf(id: String) = often[id] ?: if (id in favorites) Often.ofTimes(favoriteTimes) else Often.NORMAL
+        fun timesOf(id: String) = oftenOf(id).timesPerRound * (repeats[id] ?: 1)
         val songs = pool
             .filter { it.id !in unavailable }
             .filter {
@@ -84,15 +87,17 @@ class Shuffler(private val random: Random = Random.Default) {
             val swapWith = 1 + random.nextInt(songs.size - 1)
             songs[0] = songs[swapWith].also { songs[swapWith] = songs[0] }
         }
-        val parts = songs.maxOfOrNull { oftenOf(it.id).timesPerRound } ?: 1
-        if (parts <= 1 || songs.size < 2 * parts) return songs
+        // At most half as many parts as songs, so no part is a song alone; a song asked to play more times than
+        // that plays once in every part.
+        val parts = minOf(songs.maxOfOrNull { timesOf(it.id) } ?: 1, songs.size / 2)
+        if (parts <= 1) return songs
         // The pass in [parts] parts; a song's extra plays go one into each of that many parts it isn't already in.
         val n = songs.size
         fun partOf(i: Int) = i * parts / n
         val buckets = List(parts) { mutableListOf<Song>() }
         songs.forEachIndexed { i, s -> buckets[partOf(i)].add(s) }
         songs.forEachIndexed { i, s ->
-            val times = oftenOf(s.id).timesPerRound
+            val times = timesOf(s.id)
             if (times <= 1) return@forEachIndexed
             val own = partOf(i)
             val others = (0 until parts).filter { it != own }.let { if (times >= parts) it else it.shuffled(random).take(times - 1) }

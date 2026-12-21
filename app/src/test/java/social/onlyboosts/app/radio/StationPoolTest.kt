@@ -280,6 +280,52 @@ class StationPoolTest {
         assertFalse(build().overLimit)
     }
 
+    // Duplicates from playlists (Reed, 2026-12-21).
+
+    private val listedTwiceAndThrice = listOf(1, 2, 2, 3, 3, 3, 4).map { song(it) } + (5..40).map { song(it) }
+
+    private fun playlistStation(duplicates: Boolean, often: Often = Often.NORMAL) = Station("s", "s", listOf(
+        StationSource(StationSource.Kind.FAVORITES),
+        StationSource(StationSource.Kind.PLAYLIST, count = StationSource.ALL, ref = "pl", often = often),
+    ), playlistDuplicates = duplicates)
+
+    @Test fun duplicatesOffEachSongPlaysOnce() {
+        val built = StationPool.build(playlistStation(false), StationPool.Inputs(playlists = mapOf("pl" to listedTwiceAndThrice)))
+        assertEquals(40, built.songs.size)
+        assertTrue(built.repeats.isEmpty())
+        assertEquals(40.0, built.playsPerRound(), 1e-9)
+    }
+
+    @Test fun duplicatesOnASongPlaysAsOftenAsThePlaylistListsIt() {
+        val built = StationPool.build(playlistStation(true, Often.TWICE), StationPool.Inputs(
+            favoriteSongs = listOf(song(3)),
+            playlists = mapOf("pl" to listedTwiceAndThrice),
+        ))
+        // Still 40 songs; song 2 twice, song 3 is a favorite and plays by the favorites' rule.
+        assertEquals(40, built.songs.size)
+        assertEquals(mapOf(song(2).id to 2), built.repeats)
+        assertEquals(1, built.times(song(3).id))
+        assertEquals(StationSource.Kind.FAVORITES, built.kindOf(song(3).id))
+        // 1 favorite once, 39 playlist songs and one extra play of song 2, all twice as often.
+        assertEquals(1.0 + 40 * 2.0, built.playsPerRound(), 1e-9)
+        assertEquals(80.0 / 81.0, built.shares()[1], 1e-9)
+    }
+
+    @Test fun aDuplicatePlaysThatManyTimesAPassNeverBackToBack() {
+        val built = StationPool.build(playlistStation(true), StationPool.Inputs(playlists = mapOf("pl" to listedTwiceAndThrice)))
+        for (seed in 0 until 20) {
+            val pass = Shuffler(Random(seed)).nextPass(built.songs, often = built.songs.associate { it.id to built.often(it.id) }, repeats = built.repeats)
+            assertEquals(43, pass.size)
+            assertEquals(2, pass.count { it.id == song(2).id })
+            assertEquals(3, pass.count { it.id == song(3).id })
+            assertEquals(1, pass.count { it.id == song(4).id })
+            for (i in 1 until pass.size) assertTrue("seed $seed", pass[i].id != pass[i - 1].id)
+        }
+        // Three times as often and listed three times: nine plays.
+        val nine = Shuffler(Random(1)).nextPass(built.songs, often = mapOf(song(3).id to Often.THREE), repeats = built.repeats)
+        assertEquals(9, nine.count { it.id == song(3).id })
+    }
+
     // How often, in the shuffle.
 
     private fun idsOf(n: IntRange) = n.map { song(it).id }.toSet()
