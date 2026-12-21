@@ -47,6 +47,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -195,7 +196,10 @@ fun StationEditorScreen(
     }
 
     // It opens over Home or Stations, so it keeps clear of the status bar itself.
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+    // A Surface, not a background: it opens outside the app's Scaffold, and without one its text is black on the
+    // dark theme's near-black (Reed, 2026-12-21).
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
             // The name is renamed where it is shown (Reed, 2026-12-21); the OnlyBoosts Radio keeps its own.
@@ -253,6 +257,28 @@ fun StationEditorScreen(
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
+            // The station itself first, its name above and its color here; then what it plays; then what it leaves
+            // out (Reed, 2026-12-21). The OnlyBoosts Radio keeps its blue.
+            if (!radio) {
+                Text(
+                    "Card Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
+                )
+                val current = CardColor.of(draft.color)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CardColor.entries.forEach { c ->
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape).background(Brush.linearGradient(listOf(c.light, c.dark)))
+                                .clickable { save(draft.copy(color = c.name)) }
+                                .semantics { contentDescription = c.label + if (c == current) ", chosen" else "" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (c == current) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White)
+                        }
+                    }
+                }
+                HorizontalDivider(Modifier.padding(top = 18.dp, bottom = 6.dp))
+            }
             MixHeader(draft, built)
             if (draft.sources.isEmpty()) {
                 Text(
@@ -300,26 +326,6 @@ fun StationEditorScreen(
                 Text("Add a Source")
             }
             LeftOut(draft, dontRecommendCount, onDontRecommend, onPutBack = { r -> save(draft.copy(removed = draft.removed - r)) })
-            // The card's color (Reed, 2026-12-21); the OnlyBoosts Radio keeps its blue.
-            if (!radio) {
-                Text(
-                    "Card Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 22.dp, bottom = 8.dp),
-                )
-                val current = CardColor.of(draft.color)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CardColor.entries.forEach { c ->
-                        Box(
-                            Modifier.size(44.dp).clip(CircleShape).background(Brush.linearGradient(listOf(c.light, c.dark)))
-                                .clickable { save(draft.copy(color = c.name)) }
-                                .semantics { contentDescription = c.label + if (c == current) ", chosen" else "" },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (c == current) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White)
-                        }
-                    }
-                }
-            }
             Spacer(Modifier.height(12.dp))
             Text(
                 "Changes save as you make them and play from the next song.",
@@ -333,6 +339,7 @@ fun StationEditorScreen(
             colors = ButtonDefaults.buttonColors(containerColor = Brand, contentColor = Color.White),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).height(52.dp),
         ) { Text("Done", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+    }
     }
 }
 

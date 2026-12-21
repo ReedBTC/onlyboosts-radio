@@ -441,8 +441,11 @@ fun AppRoot(
             // The Don't Recommend list, opened from a station's Left Out section; Back returns to the station.
             if (showingDontRecommend) {
                 BackHandler { showingDontRecommend = false }
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-                    PrivateListScreen(accountVm, social.onlyboosts.app.dontrecommend.PrivateListWriter.DONT_RECOMMEND, onBack = { showingDontRecommend = false })
+                // A Surface, so its text takes the theme's colors outside the Scaffold.
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Box(Modifier.statusBarsPadding()) {
+                        PrivateListScreen(accountVm, social.onlyboosts.app.dontrecommend.PrivateListWriter.DONT_RECOMMEND, onBack = { showingDontRecommend = false })
+                    }
                 }
             }
         }
