@@ -19,8 +19,11 @@ object MusicSearch {
     @Volatile var origin = "https://onlyboosts.social"
     const val MIN_CHARS = 2
     private const val SONGS = 30
-    private const val ALBUMS = 10
-    private const val DISCOVER_ALBUMS = 30
+    /**
+     * Albums a search lists, on Home and in Discover alike: the same request, so the same albums (Reed, 2026-12-21).
+     * The site leaves singles out of it (medium=music); their songs are among the songs.
+     */
+    private const val ALBUMS = 30
     private const val CAP = 1_000_000
     private const val TIMEOUT_MS = 15_000L
     private val json = Json { ignoreUnknownKeys = true }
@@ -70,7 +73,7 @@ object MusicSearch {
         val q = normalize(query)
         if (q.length < MIN_CHARS) return emptyList()
         synchronized(albumResults) { albumResults[q.lowercase()] }?.let { return it }
-        val a = http.get(url("podcasts", q, DISCOVER_ALBUMS), CAP, TIMEOUT_MS)
+        val a = http.get(url("podcasts", q, ALBUMS), CAP, TIMEOUT_MS)
         if (a.status != 200 || a.body == null) return null
         val got = parseAlbums(a.body)
         synchronized(albumResults) { albumResults[q.lowercase()] = got }

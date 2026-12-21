@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import social.onlyboosts.app.ui.SearchViewModel
 
 class MusicSearchTest {
     private val songs = """
@@ -49,16 +48,6 @@ class MusicSearchTest {
         )
         assertTrue(more.ok)
         assertEquals(listOf("feed-9"), more.albums.map { it.guid })
-    }
-
-    @Test fun `a single already listed as a song is left out of Albums`() {
-        val found = MusicSearch.parseSongs(songs)
-        val albums = listOf(
-            MusicSearch.Album("feed-1", "the path ", "Zazawowow", null, null),
-            MusicSearch.Album("feed-1x", "The Path", "Someone Else", null, null),
-            MusicSearch.Album("feed-7", "Collected Works", "Zazawowow", null, null),
-        )
-        assertEquals(listOf("feed-1x", "feed-7"), SearchViewModel.foldSingles(albums, found).map { it.guid })
     }
 
     @Test fun `queries are trimmed and encoded`() {

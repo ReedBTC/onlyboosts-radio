@@ -125,7 +125,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         if ((_state.value as? SearchState.Ready)?.query != q) _state.value = SearchState.Loading
         val got = try { MusicSearch.search(OkHttpGet, q) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
         if (MusicSearch.normalize(_query.value) != q) return
-        _state.value = if (got == null) SearchState.Failed(q) else SearchState.Ready(q, got.songs, foldSingles(got.albums, got.songs))
+        _state.value = if (got == null) SearchState.Failed(q) else SearchState.Ready(q, got.songs, got.albums)
     }
 
     /** More albums, from Podcast Index; asked only when the listener taps for them. */
@@ -176,16 +176,6 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         const val DEBOUNCE_MS = 500L
-
-        /**
-         * Most "albums" are singles (OB-back and OB-web, 2026-12-18: about four in five boosted music feeds hold one
-         * boosted song), and a single shown again under Albums reads as a second thing. An album named the same as a
-         * song from it that is already listed is that song's single, so it is left out of Albums.
-         */
-        fun foldSingles(albums: List<MusicSearch.Album>, songs: List<Song>): List<MusicSearch.Album> {
-            val singles = songs.mapTo(HashSet()) { it.albumGuid + "\n" + it.title.trim().lowercase() }
-            return albums.filter { (it.guid + "\n" + it.title.trim().lowercase()) !in singles }
-        }
     }
 }
 
