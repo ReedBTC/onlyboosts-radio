@@ -125,7 +125,7 @@ fun StationCard(
         AlertDialog(
             onDismissRequest = { deleting = false },
             title = { Text("Delete ${station.name}?") },
-            text = { Text("This can't be undone.") },
+            text = { Text("It stays in Recently Deleted on the Stations tab for 30 days, in case you want it back.") },
             confirmButton = { TextButton(onClick = { deleting = false; onDelete() }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
         )

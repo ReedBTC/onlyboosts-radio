@@ -161,9 +161,10 @@ class PlaylistsViewModel(app: Application) : AndroidViewModel(app) {
                 else if (Pins.pin(app, pin)) "Pinned to Home"
                 else "Home is full. Unpin something first."
             }
-            val note = social.onlyboosts.app.backup.Backup.phoneOnlyNote()
-            if (note != null && said != "Home is full. Unpin something first.") {
-                android.widget.Toast.makeText(app, "$said. $note.", android.widget.Toast.LENGTH_LONG).show()
+            // Logged out, every pin says it is on this phone only (a toast shows two lines, so it is said short).
+            if (social.onlyboosts.app.backup.Backup.phoneOnlyNote() != null && said != "Home is full. Unpin something first.") {
+                val done = if (pinned) "Pinned" else "Unpinned"
+                android.widget.Toast.makeText(app, "$done on this phone only. Log in to back it up.", android.widget.Toast.LENGTH_LONG).show()
             } else {
                 android.widget.Toast.makeText(app, said, android.widget.Toast.LENGTH_SHORT).show()
             }

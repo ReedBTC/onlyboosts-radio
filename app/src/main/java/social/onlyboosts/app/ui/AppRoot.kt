@@ -723,7 +723,7 @@ private fun StationsScreen(
         NewStationRow(onNewStation)
         PhoneOnlyNote(onLogIn)
         if (deleted.isNotEmpty()) {
-            TextButton(onClick = { showDeleted = true }, modifier = Modifier.padding(top = 4.dp)) {
+            TextButton(onClick = { showDeleted = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
                 Icon(Icons.Outlined.RestoreFromTrash, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Recently Deleted (${deleted.size})")

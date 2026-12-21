@@ -239,7 +239,7 @@ fun StationEditorScreen(
             AlertDialog(
                 onDismissRequest = { deleting = false },
                 title = { Text("Delete ${draft.name}?") },
-                text = { Text("This can't be undone.") },
+                text = { Text("It stays in Recently Deleted on the Stations tab for 30 days, in case you want it back.") },
                 confirmButton = { TextButton(onClick = { deleting = false; vm.deleteStation(draft.id); onBack() }) { Text("Delete") } },
                 dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
             )
