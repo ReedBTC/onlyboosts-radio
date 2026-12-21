@@ -15,11 +15,6 @@ data class Station(
     val sources: List<StationSource>,
     /** Shown under Pinned Stations on Home. The OnlyBoosts Radio always is. */
     val pinned: Boolean = false,
-    /**
-     * A song a playlist source lists more than once plays that many times each time around (Reed, 2026-12-21:
-     * "sometimes people like duplicates, it's a way to increase the frequency of a specific song"). Off by default.
-     */
-    val playlistDuplicates: Boolean = false,
 ) {
     companion object {
         /** The OnlyBoosts Radio: always there, never deleted. */
@@ -49,6 +44,12 @@ data class StationSource(
     val feedUrl: String? = null,
     /** Songs You Added, one at a time. */
     val songs: List<Song> = emptyList(),
+    /**
+     * A playlist's repeats: a song it lists more than once plays that many times each time around (Reed, 2026-12-21:
+     * "sometimes people like duplicates, it's a way to increase the frequency of a specific song"; one switch per
+     * playlist, off by default).
+     */
+    val duplicates: Boolean = false,
 ) {
     /**
      * [priority] decides which source a song counts under when two bring it: the most personal one (Reed,

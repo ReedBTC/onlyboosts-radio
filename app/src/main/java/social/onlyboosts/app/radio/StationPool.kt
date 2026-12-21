@@ -43,8 +43,10 @@ object StationPool {
         private val sources: List<StationSource>,
         /** More than [MAX_SONGS] songs were asked for; the least personal were left out. */
         val overLimit: Boolean = false,
-        /** The songs a playlist lists more than once, with how many times, when the station allows duplicates. */
+        /** The songs a playlist lists more than once, with how many times, where its repeats are switched on. */
         val repeats: Map<String, Int> = emptyMap(),
+        /** For each source, how many of the songs it brought its playlist lists more than once, switched on or not. */
+        val listedTwice: List<Int> = List(counts.size) { 0 },
         /** Each source's plays a round before How Often: its songs, each counted as many times as it plays. */
         private val listed: List<Int> = counts,
     ) {
@@ -82,6 +84,7 @@ object StationPool {
         val sources = station.sources
         val taken = LinkedHashMap<String, Pair<Song, Int>>()
         val repeats = HashMap<String, Int>()
+        val listedTwice = MutableList(sources.size) { 0 }
         val order = sources.indices.sortedWith(compareBy({ sources[it].kind.priority }, { it }))
         for (i in order) {
             val source = sources[i]
@@ -95,11 +98,15 @@ object StationPool {
                 StationSource.Kind.PLAYLIST -> {
                     val songs = inputs.playlists[source.ref].orEmpty()
                     takeTop(rankPlaylist(songs), source.count.coerceAtLeast(0), i, taken, excluded)
-                    // Duplicates allowed: a song this playlist lists more than once, and that it brought, plays as
-                    // many times as it is listed. A song a more personal source took plays by that source's rule.
-                    if (station.playlistDuplicates) {
-                        val times = songs.groupingBy { it.id }.eachCount()
-                        taken.forEach { (id, t) -> if (t.second == i) times[id]?.takeIf { it > 1 }?.let { repeats[id] = it } }
+                    // A song this playlist lists more than once, and that it brought, plays as many times as it is
+                    // listed when its repeats are on. A song a more personal source took plays by that source's rule.
+                    val times = songs.groupingBy { it.id }.eachCount()
+                    taken.forEach { (id, t) ->
+                        val n = times[id] ?: 1
+                        if (t.second == i && n > 1) {
+                            listedTwice[i]++
+                            if (source.duplicates) repeats[id] = n
+                        }
                     }
                 }
                 StationSource.Kind.FOR_YOU -> takeTop(
@@ -127,6 +134,7 @@ object StationPool {
             sources = sources,
             overLimit = over,
             repeats = repeats.filterKeys { it in keptIds },
+            listedTwice = listedTwice,
             listed = listed,
         )
     }

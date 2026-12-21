@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -188,6 +189,9 @@ fun StationEditorScreen(
                 draft.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
+            // Every change is saved as it is made; Done says so and closes (Reed, 2026-12-21: "I don't see what to
+            // click to get out of here").
+            TextButton(onClick = onBack) { Text("Done", fontWeight = FontWeight.Bold) }
             // The OnlyBoosts Radio is always there and always on Home; a station of one's own can be renamed,
             // pinned and deleted.
             if (!radio) Box {
@@ -221,7 +225,7 @@ fun StationEditorScreen(
             AlertDialog(
                 onDismissRequest = { deleting = false },
                 title = { Text("Delete ${draft.name}?") },
-                text = { Text("The station and how it is tuned are gone for good. The songs in it stay wherever else they are.") },
+                text = { Text("This can't be undone.") },
                 confirmButton = { TextButton(onClick = { deleting = false; vm.deleteStation(draft.id); onBack() }) { Text("Delete") } },
                 dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
             )
@@ -236,7 +240,7 @@ fun StationEditorScreen(
             MixHeader(draft, built)
             if (draft.sources.isEmpty()) {
                 Text(
-                    "Add a source to start: the OnlyBoosts chart, your favorites, a playlist or an album. You can add more and tune each one afterwards.",
+                    "Add a source to start: the chart, your favorites, a playlist or an album.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                 )
@@ -251,6 +255,7 @@ fun StationEditorScreen(
                         source = source,
                         color = sourceColor(i),
                         songs = built?.counts?.getOrNull(i),
+                        listedTwice = built?.listedTwice?.getOrNull(i) ?: 0,
                         share = built?.shares()?.getOrNull(i),
                         playsPerRound = built?.playsPerRound() ?: 0.0,
                         loggedIn = loggedIn,
@@ -262,6 +267,7 @@ fun StationEditorScreen(
                         onDone = { save(draft) },
                         onOften = { o -> change(i, false) { it.copy(often = o) } },
                         onPeriod = { r -> change(i, true) { it.copy(range = r) } },
+                        onRepeats = { on -> change(i, true) { it.copy(duplicates = on) } },
                         onRemove = {
                             open = -1
                             save(draft.copy(sources = draft.sources.filterIndexed { j, _ -> j != i }))
@@ -277,29 +283,9 @@ fun StationEditorScreen(
                 Spacer(Modifier.width(8.dp))
                 Text("Add a Source")
             }
-            // Reed, 2026-12-21: off by default; only a station with a playlist in it has the choice.
-            if (draft.sources.any { it.kind == StationSource.Kind.PLAYLIST }) {
-                val on = draft.playlistDuplicates
-                Row(
-                    Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                        .clickable { save(draft.copy(playlistDuplicates = !on)) }.padding(horizontal = 8.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Allow Duplicates From Playlists", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            if (on) "A song a playlist lists more than once plays that many times each time around."
-                            else "Each song plays once each time around, however many times a playlist lists it.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Switch(checked = on, onCheckedChange = { save(draft.copy(playlistDuplicates = it)) })
-                }
-            }
             Spacer(Modifier.height(12.dp))
             Text(
-                "A change is heard from the next song. Play Less Often's settings are on the Settings tab.",
+                "Changes save as you make them and play from the next song.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
@@ -364,6 +350,8 @@ private fun SourceRow(
     source: StationSource,
     color: Color,
     songs: Int?,
+    /** How many of its songs a playlist lists more than once. */
+    listedTwice: Int,
     share: Double?,
     playsPerRound: Double,
     loggedIn: Boolean,
@@ -375,6 +363,7 @@ private fun SourceRow(
     /** Moves How Often on the screen; [onDone] saves it when the slider is let go. */
     onOften: (Often) -> Unit,
     onPeriod: (String) -> Unit,
+    onRepeats: (Boolean) -> Unit,
     onRemove: () -> Unit,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -451,17 +440,44 @@ private fun SourceRow(
                             }
                         }
                     }
+                    // Reed, 2026-12-21: a playlist's repeats are its own choice, offered only where there are some.
+                    if (source.kind == StationSource.Kind.PLAYLIST && listedTwice > 0) {
+                        Row(
+                            Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                .clickable { onRepeats(!source.duplicates) }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Play Repeats", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    "%,d %s in this playlist more than once".format(listedTwice, if (listedTwice == 1) "song is" else "songs are"),
+                                    style = MaterialTheme.typography.bodySmall, color = muted,
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Switch(checked = source.duplicates, onCheckedChange = onRepeats)
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text(rankLine(source.kind), style = MaterialTheme.typography.bodySmall, color = muted)
                     if ((songs ?: 0) > 0 && playsPerRound > 0) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            "Each song comes back about every ${listeningTime(playsPerRound / source.often.weight)} of listening.",
-                            style = MaterialTheme.typography.bodySmall,
+                            "Each song plays about once every ${listeningTime(playsPerRound / source.often.weight)} of listening.",
+                            style = MaterialTheme.typography.bodySmall, color = muted,
                         )
                     }
+                    // Reed, 2026-12-21: removing a source has to be easy to find.
                     if (canRemove) {
-                        TextButton(onClick = onRemove, modifier = Modifier.padding(top = 2.dp)) { Text("Remove From Station") }
+                        OutlinedButton(
+                            onClick = onRemove, shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Remove From Station")
+                        }
                     }
                 }
             }
@@ -504,22 +520,17 @@ private fun subLine(source: StationSource, songs: Int?, loggedIn: Boolean): Stri
                 .joinToString(" · ").ifEmpty { "An album" }
         StationSource.Kind.SONGS -> (songs ?: source.songs.size).let { "%,d %s".format(it, if (it == 1) "song" else "songs") }
     }
-    return if (source.often == Often.NORMAL) count else "$count · ${source.often.label.lowercase()}"
+    val often = if (source.often == Often.NORMAL) count else "$count · ${source.often.label.lowercase()}"
+    return if (source.duplicates && source.kind == StationSource.Kind.PLAYLIST) "$often · repeats" else often
 }
 
 private fun rankLine(kind: StationSource.Kind): String = when (kind) {
-    StationSource.Kind.CHART ->
-        "The top songs on the OnlyBoosts chart for the period you choose. A song you mark Don't Recommend is replaced by the next one down, and a song that is also a favorite or For You counts there."
-    StationSource.Kind.FOR_YOU ->
-        "Recommended from your favorites and boosts, strongest first. It fills in as you favorite and boost songs."
-    StationSource.Kind.FAVORITES ->
-        "Every song you favorited by itself. It follows your favorites as you add and remove them."
-    StationSource.Kind.FAVORITE_ALBUMS ->
-        "Every song of each album you favorited. A song you mark Don't Recommend leaves it; the rest of the album stays."
-    StationSource.Kind.PLAYLIST ->
-        "The playlist's songs with the most boosts first, sats breaking ties, then in the curator's order. It follows the playlist as the curator changes it. A song you mark Don't Recommend is replaced by the next one down."
-    StationSource.Kind.ALBUM ->
-        "Every song of the album, read from the artist's own feed. A song you mark Don't Recommend leaves it."
-    StationSource.Kind.SONGS ->
-        "Songs you added to this station one at a time."
+    // Reed, 2026-12-21: short; nobody reads a book here.
+    StationSource.Kind.CHART -> "The most boosted songs. Don't Recommend skips a song; the next one fills in."
+    StationSource.Kind.FOR_YOU -> "Picked from your favorites and boosts. It grows as you use the app."
+    StationSource.Kind.FAVORITES -> "The songs you favorited. It follows your favorites."
+    StationSource.Kind.FAVORITE_ALBUMS -> "Every song on the albums you favorited."
+    StationSource.Kind.PLAYLIST -> "Most boosted first. It follows the playlist as it changes. Don't Recommend skips a song."
+    StationSource.Kind.ALBUM -> "Every song on the album. Don't Recommend skips a song."
+    StationSource.Kind.SONGS -> "Songs you added one at a time."
 }

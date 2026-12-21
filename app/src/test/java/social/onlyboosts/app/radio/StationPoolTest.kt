@@ -286,14 +286,16 @@ class StationPoolTest {
 
     private fun playlistStation(duplicates: Boolean, often: Often = Often.NORMAL) = Station("s", "s", listOf(
         StationSource(StationSource.Kind.FAVORITES),
-        StationSource(StationSource.Kind.PLAYLIST, count = StationSource.ALL, ref = "pl", often = often),
-    ), playlistDuplicates = duplicates)
+        StationSource(StationSource.Kind.PLAYLIST, count = StationSource.ALL, ref = "pl", often = often, duplicates = duplicates),
+    ))
 
     @Test fun duplicatesOffEachSongPlaysOnce() {
         val built = StationPool.build(playlistStation(false), StationPool.Inputs(playlists = mapOf("pl" to listedTwiceAndThrice)))
         assertEquals(40, built.songs.size)
         assertTrue(built.repeats.isEmpty())
         assertEquals(40.0, built.playsPerRound(), 1e-9)
+        // The editor still says how many it lists more than once, to offer the switch.
+        assertEquals(listOf(0, 2), built.listedTwice)
     }
 
     @Test fun duplicatesOnASongPlaysAsOftenAsThePlaylistListsIt() {
@@ -304,6 +306,7 @@ class StationPoolTest {
         // Still 40 songs; song 2 twice, song 3 is a favorite and plays by the favorites' rule.
         assertEquals(40, built.songs.size)
         assertEquals(mapOf(song(2).id to 2), built.repeats)
+        assertEquals(listOf(0, 1), built.listedTwice)
         assertEquals(1, built.times(song(3).id))
         assertEquals(StationSource.Kind.FAVORITES, built.kindOf(song(3).id))
         // 1 favorite once, 39 playlist songs and one extra play of song 2, all twice as often.
