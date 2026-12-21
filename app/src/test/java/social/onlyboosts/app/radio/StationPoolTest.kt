@@ -27,7 +27,7 @@ class StationPoolTest {
         forYou: List<Song> = emptyList(),
         excluded: (Song) -> Boolean = { false },
         maxSongs: Int = StationPool.MAX_SONGS,
-    ) = StationPool.build(station, StationPool.Inputs(favorites, forYou, mapOf("1y" to chart)), excluded, maxSongs)
+    ) = StationPool.build(station, StationPool.Inputs(favoriteSongs = favorites, forYou = forYou, charts = mapOf("1y" to chart)), excluded, maxSongs)
 
     // The radio's rules from PLAN.md, The Radio's Song Pool, as SongPoolTest checks them for the old pool.
 
@@ -79,11 +79,11 @@ class StationPoolTest {
         val built = build(forYou = forYou)
         assertTrue(built.songs.any { it.itemGuid == "item300" })
         assertFalse(built.songs.any { it.itemGuid == "item301" })
-        assertEquals(1, built.counts[2])
+        assertEquals(1, built.counts[3])
     }
 
     @Test fun aNewListenersForYouIsEmpty() {
-        assertEquals(0, build().counts[2])
+        assertEquals(0, build().counts[3])
     }
 
     @Test fun matchesTheOldPoolWhileUnderItsLimit() {
@@ -106,7 +106,7 @@ class StationPoolTest {
         val built = build(favorites = favorites, forYou = forYou, maxSongs = 120)
         assertEquals(120, built.songs.size)
         assertEquals(50, built.counts[1])
-        assertEquals(50, built.counts[2])
+        assertEquals(50, built.counts[3])
         assertEquals(20, built.counts[0])
     }
 
@@ -130,6 +130,7 @@ class StationPoolTest {
         assertEquals(0.5, shares[0], 1e-9)
         assertEquals(0.5, shares[1], 1e-9)
         assertEquals(0.0, shares[2], 1e-9)
+        assertEquals(0.0, shares[3], 1e-9)
         assertEquals(200.0, built.playsPerRound(), 1e-9)
     }
 
@@ -154,19 +155,129 @@ class StationPoolTest {
             val s = Stations.fromRadioSettings(start, times)
             assertEquals(Station.RADIO_ID, s.id)
             assertEquals("OnlyBoosts Radio", s.name)
+            assertTrue(s.pinned)
             if (start.range == null) {
-                assertEquals(listOf(StationSource(StationSource.Kind.FAVORITES)), s.sources)
+                assertEquals(listOf(StationSource(StationSource.Kind.FAVORITES), StationSource(StationSource.Kind.FAVORITE_ALBUMS)), s.sources)
             } else {
                 assertEquals(
-                    listOf(StationSource.Kind.CHART, StationSource.Kind.FAVORITES, StationSource.Kind.FOR_YOU),
+                    listOf(StationSource.Kind.CHART, StationSource.Kind.FAVORITES, StationSource.Kind.FAVORITE_ALBUMS, StationSource.Kind.FOR_YOU),
                     s.sources.map { it.kind },
                 )
                 assertEquals(start.range, s.sources[0].range)
                 assertEquals(100, s.sources[0].count)
                 assertEquals(Often.ofTimes(times), s.sources[1].often)
-                assertEquals(100, s.sources[2].count)
+                assertEquals(Often.ofTimes(times), s.sources[2].often)
+                assertEquals(100, s.sources[3].count)
             }
         }
+    }
+
+    // Step 2: the favorites in two, and the new sources.
+
+    @Test fun aStepOneRadioGetsBothFavoritesSourcesAtTheSameHowOften() {
+        val v1 = Station(Station.RADIO_ID, Station.RADIO_NAME, listOf(
+            StationSource(StationSource.Kind.CHART, count = 100, range = "1y"),
+            StationSource(StationSource.Kind.FAVORITES, often = Often.THREE),
+            StationSource(StationSource.Kind.FOR_YOU, count = 100),
+        ))
+        val v2 = Stations.splitFavorites(listOf(v1)).single()
+        assertEquals(
+            listOf(StationSource.Kind.CHART, StationSource.Kind.FAVORITES, StationSource.Kind.FAVORITE_ALBUMS, StationSource.Kind.FOR_YOU),
+            v2.sources.map { it.kind },
+        )
+        assertEquals(Often.THREE, v2.sources[2].often)
+        // Run again, nothing changes.
+        assertEquals(v2, Stations.splitFavorites(listOf(v2)).single())
+    }
+
+    @Test fun favoritesInTwoSourcesPlayExactlyAsTheOneSourceDid() {
+        val chosen = (301..340).map { song(it) }
+        val albumSongs = (341..352).map { song(it, album = "fav-album") }
+        val one = StationPool.build(
+            Station("x", "x", listOf(StationSource(StationSource.Kind.CHART, count = 100, range = "1y"), StationSource(StationSource.Kind.FAVORITES, often = Often.TWICE))),
+            StationPool.Inputs(favoriteSongs = chosen + albumSongs, charts = mapOf("1y" to chart)),
+        )
+        val two = StationPool.build(
+            Stations.splitFavorites(listOf(Station("x", "x", listOf(StationSource(StationSource.Kind.CHART, count = 100, range = "1y"), StationSource(StationSource.Kind.FAVORITES, often = Often.TWICE))))).single(),
+            StationPool.Inputs(favoriteSongs = chosen, favoriteAlbumSongs = albumSongs, charts = mapOf("1y" to chart)),
+        )
+        assertEquals(one.songs.map { it.id }.toSet(), two.songs.map { it.id }.toSet())
+        assertTrue(two.songs.all { one.often(it.id) == two.often(it.id) })
+        assertEquals(one.playsPerRound(), two.playsPerRound(), 1e-9)
+    }
+
+    private val everyKind = Station("s", "Every Kind", listOf(
+        StationSource(StationSource.Kind.CHART, count = 200, range = "1y"),
+        StationSource(StationSource.Kind.FOR_YOU, count = 100),
+        StationSource(StationSource.Kind.PLAYLIST, count = StationSource.ALL, ref = "pl"),
+        StationSource(StationSource.Kind.ALBUM, ref = "al"),
+        StationSource(StationSource.Kind.FAVORITE_ALBUMS),
+        StationSource(StationSource.Kind.FAVORITES),
+        StationSource(StationSource.Kind.SONGS, songs = listOf(song(1))),
+    ))
+
+    @Test fun aSongCountsUnderItsMostPersonalSource() {
+        // Song 1 is everywhere; each source down the line loses it to the one before.
+        val inputs = StationPool.Inputs(
+            favoriteSongs = listOf(song(1), song(2)),
+            favoriteAlbumSongs = listOf(song(1), song(2), song(3)),
+            forYou = listOf(1, 2, 3, 4, 5, 6).map { song(it, because = recommended) },
+            charts = mapOf("1y" to chart),
+            playlists = mapOf("pl" to listOf(1, 2, 3, 4, 5).map { song(it) }),
+            albums = mapOf("al" to listOf(1, 2, 3, 4).map { song(it) }),
+        )
+        val built = StationPool.build(everyKind, inputs)
+        assertEquals(StationSource.Kind.SONGS, built.kindOf(song(1).id))
+        assertEquals(StationSource.Kind.FAVORITES, built.kindOf(song(2).id))
+        assertEquals(StationSource.Kind.FAVORITE_ALBUMS, built.kindOf(song(3).id))
+        assertEquals(StationSource.Kind.ALBUM, built.kindOf(song(4).id))
+        assertEquals(StationSource.Kind.PLAYLIST, built.kindOf(song(5).id))
+        assertEquals(StationSource.Kind.FOR_YOU, built.kindOf(song(6).id))
+        assertEquals(StationSource.Kind.CHART, built.kindOf(song(7).id))
+        assertEquals(200, built.songs.size)
+    }
+
+    @Test fun aPlaylistRanksByBoostsThenSatsThenTheCuratorsOrder() {
+        val curator = listOf(
+            song(1).copy(boosts = 2, sats = 100), song(2).copy(boosts = 5, sats = 10), song(3).copy(boosts = 2, sats = 500),
+            song(4).copy(boosts = null, sats = null), song(5).copy(boosts = 0, sats = 0), song(6).copy(boosts = 2, sats = 100),
+        )
+        assertEquals(listOf(2, 3, 1, 6, 4, 5).map { "item$it" }, StationPool.rankPlaylist(curator).map { it.itemGuid })
+        val station = Station("s", "s", listOf(StationSource(StationSource.Kind.PLAYLIST, count = 3, ref = "pl")))
+        val built = StationPool.build(station, StationPool.Inputs(playlists = mapOf("pl" to curator)))
+        assertEquals(listOf("item2", "item3", "item1"), built.songs.map { it.itemGuid })
+    }
+
+    @Test fun stationsHonorDontRecommendOnEverySourceButTheSongsFavoritedByThemselves() {
+        val inputs = StationPool.Inputs(
+            favoriteSongs = listOf(song(1)),
+            playlists = mapOf("pl" to listOf(song(2), song(12))),
+            albums = mapOf("al" to listOf(song(3), song(13))),
+            charts = mapOf("1y" to chart),
+        )
+        val dont = setOf(song(1).id, song(2).id, song(3).id, song(4).id)
+        val station = everyKind.copy(sources = everyKind.sources.map { if (it.kind == StationSource.Kind.SONGS) it.copy(songs = listOf(song(4), song(14))) else it })
+        val built = StationPool.build(station, inputs, excluded = { it.id in dont })
+        val ids = built.songs.map { it.id }.toSet()
+        assertTrue(song(1).id in ids)
+        assertFalse(song(2).id in ids)
+        assertFalse(song(3).id in ids)
+        assertFalse(song(4).id in ids)
+        assertTrue(listOf(12, 13, 14).all { song(it).id in ids })
+    }
+
+    @Test fun overTenThousandTheLeastPersonalGoAndTheStationSaysSo() {
+        val big = (1..10_050).map { song(it) }
+        val station = Station("s", "s", listOf(
+            StationSource(StationSource.Kind.PLAYLIST, count = StationSource.ALL, ref = "pl"),
+            StationSource(StationSource.Kind.FAVORITES),
+        ))
+        val built = StationPool.build(station, StationPool.Inputs(favoriteSongs = (20_001..20_100).map { song(it) }, playlists = mapOf("pl" to big)))
+        assertEquals(StationPool.MAX_SONGS, built.songs.size)
+        assertTrue(built.overLimit)
+        assertEquals(100, built.counts[1])
+        assertEquals(StationPool.MAX_SONGS - 100, built.counts[0])
+        assertFalse(build().overLimit)
     }
 
     // How often, in the shuffle.

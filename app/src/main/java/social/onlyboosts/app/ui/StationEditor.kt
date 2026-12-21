@@ -20,6 +20,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -70,28 +78,51 @@ import social.onlyboosts.app.radio.StationSource
 import kotlin.math.roundToInt
 
 /** Each source's color, in the station's order: the pie and its rows share them. */
-private val SourceColors = listOf(Brand, Color(0xFFF5A524), Color(0xFF9B7BFF), Color(0xFF7C8B99))
+private val SourceColors = listOf(
+    Brand, Color(0xFFF5A524), Color(0xFF9B7BFF), Color(0xFF4CC38A), Color(0xFFEF6F8E), Color(0xFF7C8B99),
+    Color(0xFF3FB6C9), Color(0xFFC9A23F),
+)
+
+internal fun sourceColor(i: Int): Color = SourceColors[i % SourceColors.size]
 
 /** The steps the How Many Songs slider moves in (Reed, 2026-12-21: a song count, never a percentage). */
 private val CountSteps = listOf(10, 20, 30, 40, 50, 75, 100, 150, 200)
 
+/** A playlist's steps go on to its whole length. */
+private val PlaylistSteps = CountSteps + listOf(300, 500, 1000, StationSource.ALL)
+
 /** A ranked source's steps: For You stops at what the site returns, the chart at what the app reads of it. */
 private fun stepsFor(kind: StationSource.Kind): List<Int> = when (kind) {
     StationSource.Kind.FOR_YOU -> CountSteps.filter { it <= StationSource.FOR_YOU_MAX }
+    StationSource.Kind.PLAYLIST -> PlaylistSteps
     else -> CountSteps
 }
 
-/** A station's sources as the listener reads them. */
-internal fun sourceName(kind: StationSource.Kind): String = when (kind) {
+/** A kind of source as the listener reads it. */
+internal fun kindName(kind: StationSource.Kind): String = when (kind) {
     StationSource.Kind.CHART -> "OnlyBoosts Chart"
     StationSource.Kind.FAVORITES -> "Your Favorite Songs"
+    StationSource.Kind.FAVORITE_ALBUMS -> "Your Favorite Albums"
     StationSource.Kind.FOR_YOU -> "For You"
+    StationSource.Kind.PLAYLIST -> "A Playlist"
+    StationSource.Kind.ALBUM -> "An Album"
+    StationSource.Kind.SONGS -> "Songs You Added"
 }
 
-private fun sourceIcon(kind: StationSource.Kind): ImageVector = when (kind) {
+/** A source as the listener reads it: a playlist or an album by its own name (feed text, shown as written). */
+internal fun sourceName(source: StationSource): String = when (source.kind) {
+    StationSource.Kind.PLAYLIST, StationSource.Kind.ALBUM -> source.title?.takeIf { it.isNotBlank() } ?: kindName(source.kind)
+    else -> kindName(source.kind)
+}
+
+internal fun sourceIcon(kind: StationSource.Kind): ImageVector = when (kind) {
     StationSource.Kind.CHART -> Icons.Outlined.BarChart
     StationSource.Kind.FAVORITES -> Icons.Outlined.FavoriteBorder
+    StationSource.Kind.FAVORITE_ALBUMS -> Icons.Outlined.Album
     StationSource.Kind.FOR_YOU -> Icons.Outlined.Explore
+    StationSource.Kind.PLAYLIST -> Icons.AutoMirrored.Outlined.QueueMusic
+    StationSource.Kind.ALBUM -> Icons.Outlined.Album
+    StationSource.Kind.SONGS -> Icons.Outlined.MusicNote
 }
 
 private fun periodOf(range: String?): RadioSettings.Start =
@@ -128,12 +159,17 @@ fun StationEditorScreen(
     loggedIn: Boolean,
     onBack: () -> Unit,
 ) {
+    var adding by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    val radio = station.id == Station.RADIO_ID
     // What the sliders show while they move; saved when they are let go.
     var draft by remember(station.id) { mutableStateOf(station) }
     LaunchedEffect(station) { draft = station }
     var open by rememberSaveable(station.id) { mutableStateOf(-1) }
     // The songs the sources draw from, read again only when the sources (or a chart's period) change.
-    val shape = draft.sources.map { it.kind to it.range }
+    val shape = draft.sources.map { it.key }
     val loaded by produceState<StationInputs.Loaded?>(null, shape) { value = vm.stationInputs(draft) }
     val built = remember(draft, loaded) { loaded?.let { StationPool.build(draft, it.inputs, it.excluded) } }
     fun save(s: Station) { draft = s; vm.updateStation(s) }
@@ -149,9 +185,59 @@ fun StationEditorScreen(
                 draft.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
+            // The OnlyBoosts Radio is always there and always on Home; a station of one's own can be renamed,
+            // pinned and deleted.
+            if (!radio) Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Rename") },
+                        leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                        onClick = { menu = false; renaming = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (draft.pinned) "Unpin From Home" else "Pin to Home") },
+                        leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
+                        onClick = { menu = false; save(draft.copy(pinned = !draft.pinned)) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete Station") },
+                        leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                        onClick = { menu = false; deleting = true },
+                    )
+                }
+            }
+        }
+        if (renaming) {
+            StationNameDialog("Rename Station", draft.name, "Rename", onDismiss = { renaming = false }) { name ->
+                renaming = false
+                save(draft.copy(name = name))
+            }
+        }
+        if (deleting) {
+            AlertDialog(
+                onDismissRequest = { deleting = false },
+                title = { Text("Delete ${draft.name}?") },
+                text = { Text("The station and how it is tuned are gone for good. The songs in it stay wherever else they are.") },
+                confirmButton = { TextButton(onClick = { deleting = false; vm.deleteStation(draft.id); onBack() }) { Text("Delete") } },
+                dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+            )
+        }
+        if (adding) {
+            AddSourceDialog(draft, onDismiss = { adding = false }) { source ->
+                adding = false
+                save(draft.copy(sources = draft.sources + source))
+            }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
             MixHeader(draft, built)
+            if (draft.sources.isEmpty()) {
+                Text(
+                    "Add a source to start: the OnlyBoosts chart, your favorites, a playlist or an album. You can add more and tune each one afterwards.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                )
+            }
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
                 Text("Sources", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text("Tap one for more", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -160,13 +246,14 @@ fun StationEditorScreen(
                 draft.sources.forEachIndexed { i, source ->
                     SourceRow(
                         source = source,
-                        color = SourceColors[i % SourceColors.size],
+                        color = sourceColor(i),
                         songs = built?.counts?.getOrNull(i),
                         share = built?.shares()?.getOrNull(i),
                         playsPerRound = built?.playsPerRound() ?: 0.0,
                         loggedIn = loggedIn,
                         open = open == i,
-                        canRemove = draft.sources.size > 1,
+                        // The radio keeps at least one source; a station of one's own can be emptied and refilled.
+                        canRemove = draft.sources.size > 1 || !radio,
                         onToggle = { open = if (open == i) -1 else i },
                         onCount = { n, done -> change(i, done) { it.copy(count = n) } },
                         onDone = { save(draft) },
@@ -179,13 +266,13 @@ fun StationEditorScreen(
                     )
                 }
             }
-            AddSource(draft) { kind ->
-                val source = when (kind) {
-                    StationSource.Kind.CHART -> StationSource(kind, count = StationSource.DEFAULT_COUNT, range = RadioSettings.Start.YEAR.range)
-                    StationSource.Kind.FOR_YOU -> StationSource(kind, count = StationSource.FOR_YOU_MAX)
-                    StationSource.Kind.FAVORITES -> StationSource(kind)
-                }
-                save(draft.copy(sources = draft.sources + source))
+            OutlinedButton(
+                onClick = { adding = true }, shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Add a Source")
             }
             Spacer(Modifier.height(12.dp))
             Text(
@@ -201,7 +288,7 @@ fun StationEditorScreen(
 @Composable
 private fun MixHeader(station: Station, built: StationPool.Built?) {
     val shares = built?.shares().orEmpty()
-    val names = station.sources.map { sourceName(it.kind) }
+    val names = station.sources.map(::sourceName)
     val pieLabel = names.zip(shares).joinToString(", ") { (n, s) -> "$n ${(s * 100).roundToInt()}%" }
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         val track = MaterialTheme.colorScheme.surfaceVariant
@@ -213,7 +300,7 @@ private fun MixHeader(station: Station, built: StationPool.Built?) {
             var start = -90f
             shares.forEachIndexed { i, share ->
                 val sweep = (share * 360).toFloat()
-                if (sweep > 0f) drawArc(SourceColors[i % SourceColors.size], start, sweep, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                if (sweep > 0f) drawArc(sourceColor(i), start, sweep, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
                 start += sweep
             }
         }
@@ -228,6 +315,13 @@ private fun MixHeader(station: Station, built: StationPool.Built?) {
                     Text(
                         "About ${listeningTime(built.playsPerRound())} of listening before it starts over",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // Reed, 2026-12-21: the limit is never shown, only said when a station reaches it.
+                if (built.overLimit) {
+                    Text(
+                        "Sorry, ${"%,d".format(StationPool.MAX_SONGS)} songs is the most a station can hold, so some were left out.",
+                        style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD98A00),
                     )
                 }
                 val top = shares.withIndex().maxByOrNull { it.value }
@@ -267,13 +361,17 @@ private fun SourceRow(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onToggle),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(color), contentAlignment = Alignment.Center) {
-                    Icon(sourceIcon(source.kind), contentDescription = null, tint = Color(0xFF0F2733), modifier = Modifier.size(20.dp))
+                if (source.artUrl != null) {
+                    Artwork(source.artUrl, Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)))
+                } else {
+                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(color), contentAlignment = Alignment.Center) {
+                        Icon(sourceIcon(source.kind), contentDescription = null, tint = Color(0xFF0F2733), modifier = Modifier.size(20.dp))
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(sourceName(source.kind), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(subLine(source, songs, loggedIn), style = MaterialTheme.typography.bodySmall, color = muted)
+                    Text(sourceName(source), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subLine(source, songs, loggedIn), style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -295,7 +393,7 @@ private fun SourceRow(
                     valueRange = 0f..steps.lastIndex.toFloat(),
                     steps = (steps.size - 2).coerceAtLeast(0),
                     colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "How many songs from ${sourceName(source.kind)}" },
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "How many songs from ${sourceName(source)}" },
                 )
             }
             if (open) {
@@ -311,7 +409,7 @@ private fun SourceRow(
                         valueRange = 0f..Often.entries.lastIndex.toFloat(),
                         steps = Often.entries.size - 2,
                         colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color),
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "How often each song from ${sourceName(source.kind)} plays" },
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "How often each song from ${sourceName(source)} plays" },
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         listOf("Half", "Normal", "Twice", "3 Times").forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = muted) }
@@ -367,6 +465,21 @@ private fun subLine(source: StationSource, songs: Int?, loggedIn: Boolean): Stri
             val period = periodWords(source.range)
             if (songs != null && songs < source.count) "Top ${source.count}, $period · $songs songs" else "Top ${source.count}, $period"
         }
+        StationSource.Kind.FAVORITE_ALBUMS -> when {
+            !loggedIn -> "Log in to add your favorites"
+            songs == null -> "Your favorite albums"
+            songs == 0 -> "None yet"
+            else -> "All %,d %s".format(songs, if (songs == 1) "song" else "songs")
+        }
+        StationSource.Kind.PLAYLIST -> when {
+            source.count == StationSource.ALL -> songs?.let { "All %,d songs".format(it) } ?: "All of it"
+            songs != null && songs < source.count -> "Top ${source.count} by boosts · %,d songs".format(songs)
+            else -> "Top ${source.count} by boosts"
+        }
+        StationSource.Kind.ALBUM ->
+            listOfNotNull(source.subtitle?.takeIf { it.isNotBlank() }, songs?.let { "%,d %s".format(it, if (it == 1) "song" else "songs") })
+                .joinToString(" · ").ifEmpty { "An album" }
+        StationSource.Kind.SONGS -> (songs ?: source.songs.size).let { "%,d %s".format(it, if (it == 1) "song" else "songs") }
     }
     return if (source.often == Often.NORMAL) count else "$count · ${source.often.label.lowercase()}"
 }
@@ -377,29 +490,13 @@ private fun rankLine(kind: StationSource.Kind): String = when (kind) {
     StationSource.Kind.FOR_YOU ->
         "Recommended from your favorites and boosts, strongest first. It fills in as you favorite and boost songs."
     StationSource.Kind.FAVORITES ->
-        "Every favorite song. It follows your favorites as you add and remove them."
-}
-
-/** Adds back a source the station doesn't have: for now the chart, the favorites and For You. */
-@Composable
-private fun AddSource(station: Station, onAdd: (StationSource.Kind) -> Unit) {
-    val missing = StationSource.Kind.entries.filter { k -> station.sources.none { it.kind == k } }
-    if (missing.isEmpty()) return
-    var menu by remember { mutableStateOf(false) }
-    Box(Modifier.padding(top = 10.dp)) {
-        OutlinedButton(onClick = { menu = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Icon(Icons.Filled.Add, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Add a Source")
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            missing.forEach { kind ->
-                DropdownMenuItem(
-                    text = { Text(sourceName(kind)) },
-                    leadingIcon = { Icon(sourceIcon(kind), contentDescription = null) },
-                    onClick = { menu = false; onAdd(kind) },
-                )
-            }
-        }
-    }
+        "Every song you favorited by itself. It follows your favorites as you add and remove them."
+    StationSource.Kind.FAVORITE_ALBUMS ->
+        "Every song of each album you favorited. A song you mark Don't Recommend leaves it; the rest of the album stays."
+    StationSource.Kind.PLAYLIST ->
+        "The playlist's songs with the most boosts first, sats breaking ties, then in the curator's order. It follows the playlist as the curator changes it. A song you mark Don't Recommend is replaced by the next one down."
+    StationSource.Kind.ALBUM ->
+        "Every song of the album, read from the artist's own feed. A song you mark Don't Recommend leaves it."
+    StationSource.Kind.SONGS ->
+        "Songs you added to this station one at a time."
 }

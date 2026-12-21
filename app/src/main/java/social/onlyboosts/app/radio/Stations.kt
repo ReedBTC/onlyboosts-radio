@@ -24,12 +24,21 @@ object Stations {
         if (!loaded) synchronized(this) {
             if (!loaded) {
                 val p = prefs(context)
-                val saved = p.getString(KEY_STATIONS, null)?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }
+                val raw = p.getString(KEY_STATIONS, null)
+                val saved = raw?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }
+                // Stations that could not be read are set aside whole, never written over: the listener built them
+                // by hand (a newer version's copy read by an older one, most likely).
+                if (raw != null && saved == null && p.getString(KEY_UNREADABLE, null) == null) {
+                    p.edit { putString(KEY_UNREADABLE, raw) }
+                }
                 var list = saved.orEmpty()
+                if (saved != null && p.getInt(KEY_VERSION, 1) < 2) list = splitFavorites(list)
                 if (list.none { it.id == Station.RADIO_ID }) {
                     val s = RadioSettings.load(context)
                     list = listOf(fromRadioSettings(s.start, s.favoriteTimes)) + list
-                    p.edit { putString(KEY_STATIONS, json.encodeToString(serializer, list)) }
+                }
+                if (list != saved || p.getInt(KEY_VERSION, 1) < VERSION) {
+                    p.edit { putString(KEY_STATIONS, json.encodeToString(serializer, list)); putInt(KEY_VERSION, VERSION) }
                 }
                 _stations.value = list
                 loaded = true
@@ -38,19 +47,46 @@ object Stations {
         return _stations.value
     }
 
+    /**
+     * Version 1 stations (2026-12-21, step 1) had one favorites source holding the favorite songs and the favorite
+     * albums' songs together. Since version 2 those are two sources; each station that had the one gets both, at the
+     * same How Often, so it plays the same songs as often as before.
+     */
+    internal fun splitFavorites(list: List<Station>): List<Station> = list.map { station ->
+        station.copy(sources = station.sources.flatMap { s ->
+            if (s.kind == StationSource.Kind.FAVORITES && station.sources.none { it.kind == StationSource.Kind.FAVORITE_ALBUMS }) {
+                listOf(s, StationSource(StationSource.Kind.FAVORITE_ALBUMS, often = s.often))
+            } else listOf(s)
+        })
+    }
+
+    /** A new station, saved after the others. */
+    fun add(context: Context, station: Station) = edit(context) { it + station }
+
+    /** Deletes a station; the OnlyBoosts Radio can't be. */
+    fun delete(context: Context, id: String) {
+        if (id == Station.RADIO_ID) return
+        edit(context) { list -> list.filterNot { it.id == id } }
+    }
+
+    /** A name no station has yet. */
+    fun newId(): String = "s" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
+
+    private fun edit(context: Context, change: (List<Station>) -> List<Station>) {
+        synchronized(this) {
+            val list = change(load(context))
+            prefs(context).edit { putString(KEY_STATIONS, json.encodeToString(serializer, list)) }
+            _stations.value = list
+        }
+    }
+
     /** The OnlyBoosts Radio. */
     fun radio(context: Context): Station = load(context).first { it.id == Station.RADIO_ID }
 
     fun get(context: Context, id: String): Station? = load(context).firstOrNull { it.id == id }
 
     /** Saves [station] in place of the one with its id. */
-    fun update(context: Context, station: Station) {
-        synchronized(this) {
-            val list = load(context).map { if (it.id == station.id) station else it }
-            prefs(context).edit { putString(KEY_STATIONS, json.encodeToString(serializer, list)) }
-            _stations.value = list
-        }
-    }
+    fun update(context: Context, station: Station) = edit(context) { list -> list.map { if (it.id == station.id) station else it } }
 
     /**
      * The OnlyBoosts Radio as the old radio settings described it: the chart's top 100 of the chosen period, the
@@ -59,17 +95,24 @@ object Stations {
      */
     internal fun fromRadioSettings(start: RadioSettings.Start, favoriteTimes: Int): Station {
         val sources = if (start.range == null) {
-            listOf(StationSource(StationSource.Kind.FAVORITES))
+            listOf(StationSource(StationSource.Kind.FAVORITES), StationSource(StationSource.Kind.FAVORITE_ALBUMS))
         } else {
+            val often = Often.ofTimes(favoriteTimes)
             listOf(
                 StationSource(StationSource.Kind.CHART, count = StationSource.DEFAULT_COUNT, range = start.range),
-                StationSource(StationSource.Kind.FAVORITES, often = Often.ofTimes(favoriteTimes)),
+                StationSource(StationSource.Kind.FAVORITES, often = often),
+                StationSource(StationSource.Kind.FAVORITE_ALBUMS, often = often),
                 StationSource(StationSource.Kind.FOR_YOU, count = StationSource.FOR_YOU_MAX),
             )
         }
-        return Station(Station.RADIO_ID, Station.RADIO_NAME, sources)
+        return Station(Station.RADIO_ID, Station.RADIO_NAME, sources, pinned = true)
     }
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("stations", Context.MODE_PRIVATE)
     private const val KEY_STATIONS = "stations"
+    /** Stations this version could not read, kept as they were. */
+    private const val KEY_UNREADABLE = "unreadable"
+    private const val KEY_VERSION = "version"
+    /** 2: the favorites split into Your Favorite Songs and Your Favorite Albums. */
+    private const val VERSION = 2
 }

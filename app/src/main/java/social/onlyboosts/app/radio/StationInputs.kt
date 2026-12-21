@@ -1,7 +1,11 @@
 package social.onlyboosts.app.radio
 
 import android.content.Context
+import social.onlyboosts.app.data.AlbumRef
+import social.onlyboosts.app.data.Albums
 import social.onlyboosts.app.data.ChartRepository
+import social.onlyboosts.app.data.PlaylistRepository
+import social.onlyboosts.app.data.PlaylistTrack
 import social.onlyboosts.app.data.ForYouRepository
 import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.dontrecommend.ListsCache
@@ -31,12 +35,32 @@ object StationInputs {
         val kinds = station.sources.mapTo(HashSet()) { it.kind }
         // A song that comes only through a favorite album leaves when the member says Don't Recommend on it; a song
         // favorited by itself never does (the member chose it).
-        val favorites = if (StationSource.Kind.FAVORITES in kinds) {
-            val chosen = FavoritesRepository.chosenSongIds(context)
-            FavoritesRepository.savedSongs(context).filter { isSong(it) && (it.id in chosen || !lists.excludesSong(it)) }
+        val wantsFavorites = StationSource.Kind.FAVORITES in kinds || StationSource.Kind.FAVORITE_ALBUMS in kinds
+        val chosen = if (wantsFavorites) FavoritesRepository.chosenSongIds(context) else emptySet()
+        val saved = if (wantsFavorites) FavoritesRepository.savedSongs(context).filter(isSong) else emptyList()
+        val favoriteSongs = if (StationSource.Kind.FAVORITES in kinds) saved.filter { it.id in chosen } else emptyList()
+        val favoriteAlbumSongs = if (StationSource.Kind.FAVORITE_ALBUMS in kinds) {
+            saved.filter { it.id !in chosen && !lists.excludesSong(it) }
         } else emptyList()
         val forYou = if (StationSource.Kind.FOR_YOU in kinds) ForYouRepository.savedSongs(context) else emptyList()
         var failure: String? = null
+        // A playlist through its own copy on the phone (read again when OnlyBoosts says it changed), music only.
+        val playlistRepo = PlaylistRepository(context)
+        val playlists = station.sources.filter { it.kind == StationSource.Kind.PLAYLIST }.mapNotNull { it.ref }.distinct()
+            .associateWith { guid ->
+                val tracks = when (val r = playlistRepo.songs(guid, all = true)) {
+                    is PlaylistRepository.Songs.Ok -> r.tracks
+                    PlaylistRepository.Songs.Gone -> emptyList()
+                    PlaylistRepository.Songs.Failed -> playlistRepo.cachedSongs(guid)?.tracks
+                        ?: emptyList<PlaylistTrack>().also { failure = "Couldn't reach OnlyBoosts. Check your connection and try again." }
+                }
+                tracks.mapNotNull(PlaylistQueue::songOf)
+            }
+        // An album from its own feed (read at most once a day) or the phone's copy of it.
+        val albums = station.sources.filter { it.kind == StationSource.Kind.ALBUM && it.ref != null }.distinctBy { it.ref }
+            .associate { s ->
+                s.ref!! to (Albums.songs(context, AlbumRef(s.ref, s.title.orEmpty(), s.subtitle, s.artUrl, s.feedUrl)) ?: emptyList())
+            }
         val charts = station.sources.filter { it.kind == StationSource.Kind.CHART }
             .map { it.range ?: RadioSettings.Start.YEAR.range!! }.distinct()
             .mapNotNull { range ->
@@ -45,7 +69,10 @@ object StationInputs {
                     is ChartRepository.Result.Failed -> { failure = r.reason; null }
                 }
             }.toMap()
-        return Loaded(StationPool.Inputs(favorites, forYou, charts), { !recommendable(it) }, failure)
+        return Loaded(
+            StationPool.Inputs(favoriteSongs, favoriteAlbumSongs, forYou, charts, playlists, albums),
+            { !recommendable(it) }, failure,
+        )
     }
 
     /** [station]'s songs, and why a chart could not be read if one couldn't. */

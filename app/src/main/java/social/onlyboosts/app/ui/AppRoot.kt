@@ -194,8 +194,11 @@ fun AppRoot(
     var homePin by rememberSaveable { mutableStateOf<String?>(null) }
     // The Favorites screen, opened from Home (it left the bottom bar, Reed 2026-12-20); back returns to Home.
     var favoritesOpen by rememberSaveable { mutableStateOf(false) }
-    /** The station whose editor is open on the Stations tab, if one is. */
+    /** The station whose editor is open, over Home or Stations, if one is. */
     var editingStation by rememberSaveable { mutableStateOf<String?>(null) }
+    /** Asking a new station's name. */
+    var namingStation by rememberSaveable { mutableStateOf(false) }
+    val stations by vm.stations.collectAsStateWithLifecycle()
     val pins by Pins.pins.collectAsStateWithLifecycle()
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Pins.load(appContext) } }
@@ -307,10 +310,11 @@ fun AppRoot(
                         val acct by accountVm.account.collectAsStateWithLifecycle()
                         LaunchedEffect(acct) { vm.loadSavedFavorites() }
                         HomeScreen(
-                            ui,
-                            // While a playlist, an album or the favorites play, the card switches to the radio.
-                            onPlay = { if (!ui.radioOn) vm.playRadio(); nowPlayingOpen = true },
-                            onTune = { editingStation = Station.RADIO_ID },
+                            ui, stations.filter { it.pinned && it.id != Station.RADIO_ID },
+                            // While a playlist, an album, the favorites or another station plays, a card switches to its station.
+                            onPlay = { id -> if (!ui.stationOn(id)) vm.playRadio(id); nowPlayingOpen = true },
+                            onTune = { id -> editingStation = id },
+                            onNewStation = { namingStation = true },
                             onSearch = { searchOpen = true },
                             onFavorites = { favoritesOpen = true },
                         ) {
@@ -360,9 +364,10 @@ fun AppRoot(
                         }
                     }
                     Tab.Stations -> StationsScreen(
-                        ui,
-                        onPlay = { if (!ui.radioOn) vm.playRadio(); nowPlayingOpen = true },
-                        onTune = { editingStation = Station.RADIO_ID },
+                        ui, stations.filter { it.id != Station.RADIO_ID },
+                        onPlay = { id -> if (!ui.stationOn(id)) vm.playRadio(id); nowPlayingOpen = true },
+                        onTune = { id -> editingStation = id },
+                        onNewStation = { namingStation = true },
                     )
                     Tab.Playlists -> PlaylistsTab(
                         playlistsVm, accountVm, ui,
@@ -393,9 +398,14 @@ fun AppRoot(
             }
         }
 
+        if (namingStation) {
+            StationNameDialog("New Station", "", "Create", onDismiss = { namingStation = false }) { name ->
+                namingStation = false
+                editingStation = vm.newStation(name)
+            }
+        }
         // A station's editor opens over the tab its card is on (Home or Stations), and Back returns there.
         if (editingStation != null) {
-            val stations by vm.stations.collectAsStateWithLifecycle()
             val acct by accountVm.account.collectAsStateWithLifecycle()
             stations.firstOrNull { it.id == editingStation }?.let { editing ->
                 StationEditorScreen(vm, editing, loggedIn = acct != null, onBack = { editingStation = null })
@@ -486,9 +496,13 @@ fun AppRoot(
 @Composable
 private fun HomeScreen(
     ui: PlayerUi,
-    onPlay: () -> Unit,
-    /** Opens the radio's editor (Tune This Station, on its card). */
-    onTune: () -> Unit,
+    /** The listener's own stations pinned to Home; the OnlyBoosts Radio is always first. */
+    pinned: List<Station>,
+    /** Plays the station with this id. */
+    onPlay: (String) -> Unit,
+    /** Opens a station's editor (Tune This Station, on its card). */
+    onTune: (String) -> Unit,
+    onNewStation: () -> Unit,
     onSearch: () -> Unit,
     /** Opens the Favorites screen: its place now that it is off the bottom bar. */
     onFavorites: () -> Unit,
@@ -528,44 +542,62 @@ private fun HomeScreen(
             }
         }
         Spacer(Modifier.height(16.dp))
-        // The stations' place on Home (Reed, 2026-12-20): the radio is the one station until stations are built.
+        // The stations' place on Home (Reed, 2026-12-20): the radio, then the stations pinned here, then a way to make
+        // one (Reed, 2026-12-21).
         Text("Pinned Stations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        RadioCard(ui, onPlay, onTune)
+        RadioCard(ui, { onPlay(Station.RADIO_ID) }, { onTune(Station.RADIO_ID) })
+        pinned.forEach { station ->
+            Spacer(Modifier.height(10.dp))
+            StationCard(ui, station, onPlay = { onPlay(station.id) }, onTune = { onTune(station.id) })
+        }
         ui.message?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(4.dp))
+        NewStationRow(onNewStation)
+        Spacer(Modifier.height(16.dp))
         below()
     }
 }
 
 /**
- * The Stations tab (PLAN.md Stations): the OnlyBoosts Radio, and its editor in place of the old Radio Settings.
- * Stations of one's own come in the next step.
+ * The Stations tab (PLAN.md Stations): the OnlyBoosts Radio, every station of the listener's own, and a way to make
+ * another.
  */
 @Composable
 private fun StationsScreen(
     ui: PlayerUi,
-    onPlay: () -> Unit,
-    onTune: () -> Unit,
+    /** The listener's own stations, in the order they were made. */
+    own: List<Station>,
+    onPlay: (String) -> Unit,
+    onTune: (String) -> Unit,
+    onNewStation: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
         Text("Stations", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
-        RadioCard(ui, onPlay, onTune)
+        RadioCard(ui, { onPlay(Station.RADIO_ID) }, { onTune(Station.RADIO_ID) })
         ui.message?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "Stations of your own, built from playlists, albums, songs and your favorites, come in the next version.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        own.forEach { station ->
+            Spacer(Modifier.height(10.dp))
+            StationCard(ui, station, onPlay = { onPlay(station.id) }, onTune = { onTune(station.id) })
+        }
+        Spacer(Modifier.height(8.dp))
+        NewStationRow(onNewStation)
+        if (own.isEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "A station blends what you choose: the OnlyBoosts chart, your favorites, playlists and albums, each tuned by how many of its songs it brings and how often they play.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -575,7 +607,7 @@ private fun StationsScreen(
  */
 @Composable
 private fun RadioCard(ui: PlayerUi, onPlay: () -> Unit, onTune: () -> Unit) {
-    val radioOn = ui.radioOn
+    val radioOn = ui.stationOn(Station.RADIO_ID)
     Box(
         Modifier.fillMaxWidth().heightIn(min = 148.dp).clip(RoundedCornerShape(24.dp))
             .background(Brush.linearGradient(listOf(Brand, BrandDd)))
@@ -615,7 +647,7 @@ private fun RadioCard(ui: PlayerUi, onPlay: () -> Unit, onTune: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 when {
-                    ui.starting -> CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp, color = BrandDd)
+                    ui.startingStation == Station.RADIO_ID -> CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp, color = BrandDd)
                     radioOn -> PlayingBars(ui.isPlaying, BrandDd, Modifier.size(24.dp))
                     else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play Radio", tint = BrandDd, modifier = Modifier.size(38.dp))
                 }
@@ -813,7 +845,7 @@ private fun NowPlayingScreen(
                         Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
                     }
                     // What is playing: the radio, or a list (a playlist's name is on the line under the song's figures).
-                    Text(when (ui.playlist?.kind) { null -> "OnlyBoosts Radio"; Pins.ALBUM -> "Album"; PlaylistQueue.FAVORITES -> "Favorites"; PlaylistQueue.SONGS -> "Songs"; else -> "Playlist" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
+                    Text(when (ui.playlist?.kind) { null -> ui.stationName; Pins.ALBUM -> "Album"; PlaylistQueue.FAVORITES -> "Favorites"; PlaylistQueue.SONGS -> "Songs"; else -> "Playlist" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
                     Row(Modifier.align(Alignment.CenterEnd)) {
                         IconButton(onClick = { historyOpen = true }) {
                             Icon(Icons.Outlined.History, contentDescription = "Recently Played")

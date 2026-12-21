@@ -95,8 +95,13 @@ class RadioService : MediaLibraryService() {
     private var oftenOf: Map<String, Often> = emptyMap()
     /** Why each song in [pool] is there, for the line on Now Playing. */
     private var reasons: Map<String, PickReason> = emptyMap()
-    /** The station the radio plays. Only the OnlyBoosts Radio until stations of one's own arrive. */
+    /** The playlist a song came from, for its line on Now Playing ("From the playlist ..."). */
+    private var sourceTitles: Map<String, String> = emptyMap()
+    /** The station playing, or the last one played (PLAN.md Stations). */
     private var stationId = Station.RADIO_ID
+    /** The rest of the station's round, handed to the player a batch at a time. */
+    private val feed = RadioFeed()
+    private fun Song.toRadioItem() = toMediaItem(reasons[id], sourceTitle = sourceTitles[id])
     private var lessOften: (Song) -> Boolean = { false }
     private fun lessOftenIds() = pool.filter(lessOften).mapTo(HashSet()) { it.id }
 
@@ -163,6 +168,7 @@ class RadioService : MediaLibraryService() {
     private fun setMode(m: Mode, playing: PlayingPlaylist? = null) {
         mode = m
         playlist = playing.takeIf { m == Mode.PLAYLIST }
+        if (m == Mode.PLAYLIST) feed.clear()
         // What the session offers depends on the mode (Next on a list's last song), and nothing else tells it.
         if (::sessionPlayer.isInitialized && Looper.myLooper() == player.applicationLooper) sessionPlayer.refresh()
         announce()
@@ -185,6 +191,10 @@ class RadioService : MediaLibraryService() {
                 putBoolean(EXTRA_PLAYLIST_SHUFFLE, p.shuffle)
                 putString(EXTRA_PLAYLIST_KIND, p.kind)
                 putString(EXTRA_PLAYLIST_REPEAT, p.repeat.name)
+            } else {
+                // Which station is on: its card shows it playing, and the player shows its name.
+                putString(EXTRA_STATION_ID, stationId)
+                putString(EXTRA_STATION_NAME, Stations.get(this@RadioService, stationId)?.name ?: Station.RADIO_NAME)
             }
         })
         publishQueue()
@@ -209,6 +219,7 @@ class RadioService : MediaLibraryService() {
         unavailable = UnavailableSongs(this)
         notSongs = NotSongs(this)
         lastPlayed = LastPlayed(this)
+        stationId = lastPlayed.station() ?: Station.RADIO_ID
 
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(ChartRepository.USER_AGENT)
@@ -325,7 +336,7 @@ class RadioService : MediaLibraryService() {
                 }
             }
         }
-        return MediaSession.MediaItemsWithStartPosition(pass.map { it.toMediaItem(reasons[it.id]) }, 0, startPosition) to null
+        return MediaSession.MediaItemsWithStartPosition(feed.start(pass).map { it.toRadioItem() }, 0, startPosition) to null
     }
 
     /** Rebuilds [pool] for the current [mode]. Returns a reason when there is nothing to build it from. */
@@ -333,32 +344,57 @@ class RadioService : MediaLibraryService() {
         val lists = ListsCache.load(this)
         val nowS = System.currentTimeMillis() / 1000
         lessOften = { song: Song -> lists.lessOften(song, nowS) }
-        val station = Stations.get(this, stationId) ?: Stations.radio(this)
+        // A station deleted while it played: the OnlyBoosts Radio carries on in its place.
+        val station = Stations.get(this, stationId) ?: Stations.radio(this).also { useStation(it.id) }
         val built = StationInputs.build(this, station)
         // The OnlyBoosts Radio always has something to play: with nothing from its own sources (Favorites Only and
         // no favorites yet, or logged out), it plays as a new listener's radio does.
-        val (result, failure) = if (built.first.songs.isEmpty() && station.id == Station.RADIO_ID) {
-            StationInputs.build(this, Stations.fromRadioSettings(RadioSettings.Start.YEAR, RadioSettings.DEFAULT_TIMES))
-        } else built
+        val fallback = built.first.songs.isEmpty() && station.id == Station.RADIO_ID
+        val used = if (fallback) Stations.fromRadioSettings(RadioSettings.Start.YEAR, RadioSettings.DEFAULT_TIMES) else station
+        val (result, failure) = if (fallback) StationInputs.build(this, used) else built
         pool = result.songs
         oftenOf = pool.associate { it.id to result.often(it.id) }
         reasons = pool.associate {
             it.id to when (result.kindOf(it.id)) {
-                StationSource.Kind.FAVORITES -> PickReason.FAVORITE
+                StationSource.Kind.FAVORITES, StationSource.Kind.FAVORITE_ALBUMS -> PickReason.FAVORITE
                 StationSource.Kind.FOR_YOU -> PickReason.FOR_YOU
+                StationSource.Kind.PLAYLIST -> PickReason.PLAYLIST
+                // The player already names the album; a song added by hand needs no line.
+                StationSource.Kind.ALBUM -> PickReason.ALBUM
+                StationSource.Kind.SONGS -> PickReason.LIST
                 StationSource.Kind.CHART, null -> PickReason.CHART
             }
         }
-        return if (pool.isEmpty()) failure ?: "There's nothing to play right now. Try again later." else null
+        sourceTitles = pool.mapNotNull { song ->
+            result.sourceOf[song.id]?.let { i -> used.sources.getOrNull(i) }
+                ?.takeIf { it.kind == StationSource.Kind.PLAYLIST }?.title?.let { song.id to it }
+        }.toMap()
+        return when {
+            pool.isNotEmpty() -> null
+            failure != null -> failure
+            station.sources.isEmpty() -> "${station.name} has nothing in it yet. Tune it to add a source."
+            else -> "There's nothing to play on ${station.name} right now. Try again later."
+        }
     }
 
-    /** Starts [newMode], or resumes it if it is only paused. Returns null on success. */
-    private suspend fun start(newMode: Mode): String? {
-        if (player.mediaItemCount > 0 && newMode == mode) {
+    /** Makes [id] the station playing, here and in the record a resume returns to. */
+    private fun useStation(id: String) {
+        stationId = id
+        lastPlayed.setStation(id)
+    }
+
+    /**
+     * Starts [newMode] (for the radio, the station [station]), or resumes it if it is only paused. Returns null on
+     * success.
+     */
+    private suspend fun start(newMode: Mode, station: String = stationId): String? {
+        val sameStation = newMode != Mode.RADIO || station == stationId
+        if (player.mediaItemCount > 0 && newMode == mode && sameStation) {
             if (player.playbackState == Player.STATE_IDLE) player.prepare()
             player.play()
             return null
         }
+        if (newMode == Mode.RADIO) useStation(if (Stations.get(this, station) != null) station else Station.RADIO_ID)
         setMode(newMode)
         val (start, failure) = freshStart(resume = false)
         if (start == null) return failure
@@ -664,15 +700,20 @@ class RadioService : MediaLibraryService() {
      * pass, so the change is heard from the next song. A list (a playlist, an album, the favorites) doesn't use
      * the settings.
      */
-    private suspend fun settingsChanged() = settingsLock.withLock {
+    private suspend fun settingsChanged(changed: String?) = settingsLock.withLock {
         // One change at a time, so quick taps end on the last choice rather than whichever pool finished building last.
         if (player.mediaItemCount == 0 || mode != Mode.RADIO) return@withLock
+        // Another station was tuned: this one plays on as it was. A station deleted while it plays is a change to it.
+        val gone = Stations.get(this, stationId) == null
+        if (changed != null && changed != stationId && !gone) return@withLock
         buildPool()
+        // Its name may have changed, or the radio took over from a deleted station.
+        announce()
         // Nothing to switch to (the chart unreachable with no copy on the phone): the queue stays as it is.
         val pass = nextPass(lastPlayedId = player.currentMediaItem?.mediaId).ifEmpty { return@withLock }
         val current = player.currentMediaItemIndex
         if (player.mediaItemCount > current + 1) player.removeMediaItems(current + 1, player.mediaItemCount)
-        player.addMediaItems(pass.map { it.toMediaItem(reasons[it.id]) })
+        player.addMediaItems(feed.start(pass).map { it.toRadioItem() })
     }
 
     /** Don't Recommend or Play Less Often changed: rebuild the pool and drop upcoming songs that left it. */
@@ -684,6 +725,7 @@ class RadioService : MediaLibraryService() {
         for (i in player.mediaItemCount - 1 downTo player.currentMediaItemIndex + 1) {
             if (player.getMediaItemAt(i).mediaId !in keep) player.removeMediaItem(i)
         }
+        feed.retain { it.id in keep }
         topUpIfNeeded()
     }
 
@@ -719,6 +761,12 @@ class RadioService : MediaLibraryService() {
         if (mode == Mode.PLAYLIST) { topUpPlaylist(); return }
         val remaining = player.mediaItemCount - player.currentMediaItemIndex - 1
         if (remaining > TOP_UP_WHEN_REMAINING || appending || player.mediaItemCount == 0) return
+        // The round goes on: its next batch, with nothing worked out again.
+        if (!feed.isEmpty) {
+            player.addMediaItems(feed.next().map { it.toRadioItem() })
+            trimHistory()
+            return
+        }
         appending = true
         scope.launch {
             try {
@@ -726,7 +774,7 @@ class RadioService : MediaLibraryService() {
                 buildPool()
                 val last = player.getMediaItemAt(player.mediaItemCount - 1).mediaId
                 val pass = nextPass(lastPlayedId = last)
-                player.addMediaItems(pass.map { it.toMediaItem(reasons[it.id]) })
+                player.addMediaItems(feed.start(pass).map { it.toRadioItem() })
                 trimHistory()
             } finally {
                 appending = false
@@ -764,8 +812,10 @@ class RadioService : MediaLibraryService() {
         for (i in player.mediaItemCount - 1 downTo current + 1) {
             if (player.getMediaItemAt(i).mediaId !in have) player.removeMediaItem(i)
         }
+        feed.retain { it.id in have }
         if (player.mediaItemCount - 1 == current) {
-            player.addMediaItems(nextPass(lastPlayedId = player.currentMediaItem?.mediaId).map { it.toMediaItem(reasons[it.id]) })
+            val batch = feed.next().ifEmpty { feed.start(nextPass(lastPlayedId = player.currentMediaItem?.mediaId)) }
+            player.addMediaItems(batch.map { it.toRadioItem() })
         }
         if (player.mediaItemCount - 1 == current) return false
         player.removeMediaItem(current)
@@ -994,7 +1044,7 @@ class RadioService : MediaLibraryService() {
         val again = PlayHistory.replayFrom(PlayHistory.songs.value, id) ?: return CANT_REPLAY
         val first = songFor(again.first()) ?: return CANT_REPLAY
         val after = again.drop(1).mapNotNull { songFor(it) }
-        player.addMediaItems(current + 1, (listOf(first) + after).map { it.toMediaItem(reasons[it.id]) })
+        player.addMediaItems(current + 1, (listOf(first) + after).map { it.toRadioItem() })
         player.seekTo(current + 1, 0)
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
         player.play()
@@ -1025,6 +1075,7 @@ class RadioService : MediaLibraryService() {
         if (!notASong) return false
         notSongs.mark(id)
         pool = pool.filter { it.id != id }
+        feed.retain { it.id != id }
         removeCurrentAndContinue()
         return true
     }
@@ -1140,7 +1191,7 @@ class RadioService : MediaLibraryService() {
                 return@future SessionResult(SessionResult.RESULT_SUCCESS)
             }
             if (customCommand.customAction == COMMAND_SETTINGS_CHANGED) {
-                settingsChanged()
+                settingsChanged(args.getString(EXTRA_STATION_ID))
                 return@future SessionResult(SessionResult.RESULT_SUCCESS)
             }
             if (customCommand.customAction == COMMAND_PLAY_FROM_HISTORY) {
@@ -1197,7 +1248,7 @@ class RadioService : MediaLibraryService() {
             }
             if (customCommand.customAction != COMMAND_START_RADIO) return@future SessionResult(SessionError.ERROR_NOT_SUPPORTED)
             val failure = try {
-                start(Mode.RADIO)
+                start(Mode.RADIO, args.getString(EXTRA_STATION_ID) ?: Station.RADIO_ID)
             } catch (e: Exception) {
                 "Something went wrong starting the radio. Try again."
             }
@@ -1261,6 +1312,11 @@ class RadioService : MediaLibraryService() {
 
     companion object {
         const val COMMAND_START_RADIO = "social.onlyboosts.app.START_RADIO"
+        /** Which station to play or which was tuned; the OnlyBoosts Radio when absent. */
+        const val EXTRA_STATION_ID = "station_id"
+        const val EXTRA_STATION_NAME = "station_name"
+        /** The playlist a station's song came from. */
+        const val EXTRA_SOURCE_TITLE = "source_title"
         const val COMMAND_LISTS_CHANGED = "social.onlyboosts.app.LISTS_CHANGED"
         const val COMMAND_SETTINGS_CHANGED = "social.onlyboosts.app.SETTINGS_CHANGED"
         /** Recently Played: back to the song in [EXTRA_SONG_ID] and on from there. */
@@ -1329,7 +1385,7 @@ class RadioService : MediaLibraryService() {
 private class FromPlaylist(val guid: String, val title: String, val position: Int, val kind: String)
 
 @UnstableApi
-private fun Song.toMediaItem(reason: PickReason?, from: FromPlaylist? = null): MediaItem = MediaItem.Builder()
+private fun Song.toMediaItem(reason: PickReason?, from: FromPlaylist? = null, sourceTitle: String? = null): MediaItem = MediaItem.Builder()
     .setMediaId(id)
     // The downloads are keyed by song, so a downloaded song is found whatever its address (and under DebugAudio,
     // where every song shares one address, one download never stands in for another).
@@ -1354,6 +1410,7 @@ private fun Song.toMediaItem(reason: PickReason?, from: FromPlaylist? = null): M
                     feedUrl?.let { putString(RadioService.EXTRA_FEED_URL, it) }
                     putString(RadioService.EXTRA_AUDIO_URL, audioUrl)
                     reason?.let { putString(RadioService.EXTRA_REASON, it.key) }
+                    sourceTitle?.let { putString(RadioService.EXTRA_SOURCE_TITLE, it) }
                     if (reason == PickReason.FOR_YOU) because?.let { b ->
                         putString(RadioService.EXTRA_BECAUSE_KIND, b.kind)
                         b.title?.let { putString(RadioService.EXTRA_BECAUSE_TITLE, it) }

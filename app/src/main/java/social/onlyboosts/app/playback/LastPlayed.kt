@@ -55,6 +55,11 @@ class LastPlayed(context: Context) {
         }
     }
 
+    /** The station last played, so a resume returns to it (PLAN.md Stations). */
+    fun station(): String? = prefs.getString(KEY_STATION, null)
+
+    fun setStation(id: String) = prefs.edit { putString(KEY_STATION, id) }
+
     fun playlist(): Playlist? {
         val guid = prefs.getString(KEY_PLAYLIST_GUID, null) ?: return null
         val ids = try {
@@ -71,6 +76,7 @@ class LastPlayed(context: Context) {
 
     private companion object {
         const val KEY_ID = "id"
+        const val KEY_STATION = "station"
         const val KEY_POSITION = "position"
         const val KEY_PLAYLIST_POSITION = "playlist_position"
         const val KEY_PLAYLIST_GUID = "playlist_guid"

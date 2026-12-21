@@ -6,11 +6,12 @@ import social.onlyboosts.app.data.Song
  * What a station plays (PLAN.md Stations), worked out the same way for the player and for the station's editor, so
  * the mix the editor shows is the mix that plays.
  *
- * A song belongs to one source only: the most personal one it is in (the favorites, then For You, then the chart),
- * and it plays as often as that source says. A ranked source brings its top [StationSource.count] songs that no
- * more personal source has taken and that are not excluded (Don't Recommend), so excluding a song never shrinks a
- * source: the next one down takes its place. The favorites are never trimmed. Over [MAX_SONGS] the least personal
- * songs go first.
+ * A song belongs to one source only: the most personal one it is in ([StationSource.Kind.priority]), and it plays
+ * as often as that source says. A ranked source brings its top [StationSource.count] songs that no more personal
+ * source has taken and that are not excluded (Don't Recommend), so excluding a song never shrinks a source: the next
+ * one down takes its place. Stations always honor Don't Recommend; the favorites follow their own rule, applied
+ * before they get here. The favorites, an album and songs added are never trimmed. Over [MAX_SONGS] the least
+ * personal songs go first.
  */
 object StationPool {
     /** At most this many songs a station (Reed, 2026-12-21; a guess to be checked on the phone). */
@@ -18,12 +19,18 @@ object StationPool {
 
     /** The songs each source can draw from, as the phone has them. */
     data class Inputs(
-        /** The member's favorite songs, Don't Recommend already applied the favorites' way. */
-        val favorites: List<Song> = emptyList(),
+        /** The songs favorited one by one: always played, whatever Don't Recommend says. */
+        val favoriteSongs: List<Song> = emptyList(),
+        /** The favorite albums' other songs, Don't Recommend already applied the favorites' way. */
+        val favoriteAlbumSongs: List<Song> = emptyList(),
         /** For You, strongest first. */
         val forYou: List<Song> = emptyList(),
         /** The chart of each period (the API's `range`), in the server's order. */
         val charts: Map<String, List<Song>> = emptyMap(),
+        /** Each playlist's songs by guid, in the curator's order, music only. */
+        val playlists: Map<String, List<Song>> = emptyMap(),
+        /** Each album's songs by guid, in the album's order. */
+        val albums: Map<String, List<Song>> = emptyMap(),
     )
 
     data class Built(
@@ -34,6 +41,8 @@ object StationPool {
         /** How many songs each source brought, in the station's order. */
         val counts: List<Int>,
         private val sources: List<StationSource>,
+        /** More than [MAX_SONGS] songs were asked for; the least personal were left out. */
+        val overLimit: Boolean = false,
     ) {
         fun often(songId: String): Often = sourceOf[songId]?.let { sources[it].often } ?: Often.NORMAL
 
@@ -50,12 +59,12 @@ object StationPool {
         fun playsPerRound(): Double = counts.mapIndexed { i, n -> n * sources[i].often.weight }.sum()
     }
 
-    /** The order sources take their songs in: the most personal first. */
-    private fun priority(kind: StationSource.Kind) = when (kind) {
-        StationSource.Kind.FAVORITES -> 0
-        StationSource.Kind.FOR_YOU -> 1
-        StationSource.Kind.CHART -> 2
-    }
+    /**
+     * A playlist's songs as a station takes them (Reed, 2026-12-21): most boosts first, sats breaking ties, then the
+     * curator's order. A song with no figures counts as none.
+     */
+    fun rankPlaylist(songs: List<Song>): List<Song> =
+        songs.sortedWith(compareByDescending<Song> { it.boosts ?: 0 }.thenByDescending { it.sats ?: 0L })
 
     fun build(
         station: Station,
@@ -65,12 +74,19 @@ object StationPool {
     ): Built {
         val sources = station.sources
         val taken = LinkedHashMap<String, Pair<Song, Int>>()
-        val order = sources.indices.sortedWith(compareBy({ priority(sources[it].kind) }, { it }))
+        val order = sources.indices.sortedWith(compareBy({ sources[it].kind.priority }, { it }))
         for (i in order) {
             val source = sources[i]
             when (source.kind) {
                 StationSource.Kind.FAVORITES ->
-                    inputs.favorites.forEach { if (it.id !in taken) taken[it.id] = it to i }
+                    inputs.favoriteSongs.forEach { if (it.id !in taken) taken[it.id] = it to i }
+                StationSource.Kind.FAVORITE_ALBUMS ->
+                    inputs.favoriteAlbumSongs.forEach { if (it.id !in taken) taken[it.id] = it to i }
+                StationSource.Kind.SONGS -> takeTop(source.songs, Int.MAX_VALUE, i, taken, excluded)
+                StationSource.Kind.ALBUM -> takeTop(inputs.albums[source.ref].orEmpty(), Int.MAX_VALUE, i, taken, excluded)
+                StationSource.Kind.PLAYLIST -> takeTop(
+                    rankPlaylist(inputs.playlists[source.ref].orEmpty()), source.count.coerceAtLeast(0), i, taken, excluded,
+                )
                 StationSource.Kind.FOR_YOU -> takeTop(
                     // The site fills a short For You with the most boosted songs; in a station the chart is its own
                     // source, so For You is only what was recommended from the listener's favorites and boosts.
@@ -84,6 +100,7 @@ object StationPool {
             }
         }
         val kept = taken.values.take(maxSongs.coerceAtLeast(0))
+        val over = taken.size > kept.size
         val counts = MutableList(sources.size) { 0 }
         kept.forEach { (_, i) -> counts[i]++ }
         return Built(
@@ -91,6 +108,7 @@ object StationPool {
             sourceOf = kept.associate { (song, i) -> song.id to i },
             counts = counts,
             sources = sources,
+            overLimit = over,
         )
     }
 

@@ -26,6 +26,7 @@ import social.onlyboosts.app.radio.PickReason
 import social.onlyboosts.app.radio.RadioSettings
 import social.onlyboosts.app.radio.Station
 import social.onlyboosts.app.radio.StationInputs
+import social.onlyboosts.app.radio.StationSource
 import social.onlyboosts.app.radio.Stations
 import social.onlyboosts.app.playback.Played
 import social.onlyboosts.app.playback.RadioService
@@ -90,9 +91,17 @@ data class PlayerUi(
     val playlist: PlayingPlaylist? = null,
     /** The playlist being started: its songs are being read before the first one plays. */
     val startingPlaylist: String? = null,
+    /** The station on, or last on, and its name (PLAN.md Stations). */
+    val stationId: String = Station.RADIO_ID,
+    val stationName: String = Station.RADIO_NAME,
+    /** The station being started: its songs are being gathered before the first one plays. */
+    val startingStation: String? = null,
 ) {
-    /** The radio itself is what is playing or paused: not a playlist, an album or the favorites. */
+    /** A station is what is playing or paused: not a playlist, an album or the favorites. */
     val radioOn: Boolean get() = nowPlaying != null && playlist == null
+
+    /** [id] is the station playing or paused. */
+    fun stationOn(id: String): Boolean = radioOn && stationId == id
 }
 
 /** The name the member's favorites go by where a playlist's name would be: Home's row, the player's queue panel. */
@@ -134,7 +143,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 override fun onEvents(player: Player, events: Player.Events) = refresh()
             })
             refresh()
-            if (startWhenConnected) playRadio()
+            if (startWhenConnected) playRadio(startStation)
             // The position isn't an event; read it twice a second while something is playing.
             while (true) {
                 delay(500)
@@ -143,7 +152,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun playRadio() = start(RadioService.COMMAND_START_RADIO)
+    /** Plays the station [id] (the OnlyBoosts Radio by default), or resumes it if it is the one paused. */
+    fun playRadio(id: String = Station.RADIO_ID) {
+        startStation = id
+        start(RadioService.COMMAND_START_RADIO)
+    }
+
+    /** The station [playRadio] last asked for, sent with the command. */
+    private var startStation = Station.RADIO_ID
 
     /**
      * Plays the member's favorites the way a playlist plays (Reed, 2026-12-20): each song once, shuffled or in the
@@ -178,15 +194,30 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun updateStation(station: Station) {
         if (Stations.get(getApplication(), station.id) == station) return
         Stations.update(getApplication(), station)
-        settingsChanged()
+        settingsChanged(station.id)
+    }
+
+    /** Makes a new station and returns its id; it starts with [sources] (none, or the one it was made from). */
+    fun newStation(name: String, sources: List<StationSource> = emptyList()): String {
+        val id = Stations.newId()
+        Stations.add(getApplication(), Station(id, name.trim().ifEmpty { "New Station" }, sources))
+        return id
+    }
+
+    /** Deletes a station; if it is playing, the OnlyBoosts Radio takes over from the next song. */
+    fun deleteStation(id: String) {
+        Stations.delete(getApplication(), id)
+        settingsChanged(id)
     }
 
     /** What [station]'s sources draw from, for its editor: the same songs the player builds it from. */
     suspend fun stationInputs(station: Station): StationInputs.Loaded =
         withContext(Dispatchers.IO) { StationInputs.load(getApplication(), station) }
 
-    private fun settingsChanged() {
-        controller?.sendCustomCommand(SessionCommand(RadioService.COMMAND_SETTINGS_CHANGED, Bundle.EMPTY), Bundle.EMPTY)
+    /** Tells the player a station changed ([station]; any when null), so the one playing is heard as it is now. */
+    private fun settingsChanged(station: String? = null) {
+        val args = Bundle().apply { station?.let { putString(RadioService.EXTRA_STATION_ID, it) } }
+        controller?.sendCustomCommand(SessionCommand(RadioService.COMMAND_SETTINGS_CHANGED, Bundle.EMPTY), args)
     }
 
     /**
@@ -262,10 +293,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val c = controller ?: run { if (command == RadioService.COMMAND_START_RADIO) startWhenConnected = true; return }
         if (command == RadioService.COMMAND_START_RADIO) startWhenConnected = false
         if (_ui.value.starting) return
-        _ui.update { it.copy(starting = true, message = null) }
+        val station = startStation.takeIf { command == RadioService.COMMAND_START_RADIO }
+        _ui.update { it.copy(starting = true, message = null, startingStation = station) }
         viewModelScope.launch {
             val result = runCatching {
-                c.sendCustomCommand(SessionCommand(command, Bundle.EMPTY), Bundle.EMPTY).await()
+                val args = if (command == RadioService.COMMAND_START_RADIO) Bundle().apply { putString(RadioService.EXTRA_STATION_ID, startStation) } else Bundle.EMPTY
+                c.sendCustomCommand(SessionCommand(command, Bundle.EMPTY), args).await()
             }
             val session = result.getOrNull()
             val failure = when {
@@ -273,7 +306,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     "Something went wrong starting the radio. Try again."
                 else -> session.extras.getString(RadioService.EXTRA_FAILURE)
             }
-            _ui.update { it.copy(starting = false, message = failure) }
+            _ui.update { it.copy(starting = false, message = failure, startingStation = null) }
         }
     }
 
@@ -372,7 +405,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     Song.Because(k, extras.getString(RadioService.EXTRA_BECAUSE_TITLE))
                 },
                 playlistGuid = extras?.getString(RadioService.EXTRA_PLAYLIST_GUID),
-                playlistTitle = extras?.getString(RadioService.EXTRA_PLAYLIST_TITLE),
+                playlistTitle = extras?.getString(RadioService.EXTRA_PLAYLIST_TITLE) ?: extras?.getString(RadioService.EXTRA_SOURCE_TITLE),
                 playlistPosition = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_PLAYLIST_POSITION) }?.getInt(RadioService.EXTRA_PLAYLIST_POSITION),
                 playlistKind = extras?.getString(RadioService.EXTRA_PLAYLIST_KIND),
             )
@@ -385,6 +418,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 nowPlaying = now,
                 positionMs = c.currentPosition.coerceAtLeast(0),
                 durationMs = c.duration.takeIf { d -> d != C.TIME_UNSET && d > 0 && !c.isCurrentMediaItemLive },
+                stationId = c.sessionExtras.getString(RadioService.EXTRA_STATION_ID) ?: it.stationId,
+                stationName = c.sessionExtras.getString(RadioService.EXTRA_STATION_NAME) ?: it.stationName,
                 playlist = c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_GUID)?.takeIf { now != null }?.let { g ->
                     PlayingPlaylist(
                         g, c.sessionExtras.getString(RadioService.EXTRA_PLAYLIST_TITLE).orEmpty(), c.sessionExtras.getBoolean(RadioService.EXTRA_PLAYLIST_SHUFFLE),

@@ -1,6 +1,7 @@
 package social.onlyboosts.app.radio
 
 import kotlinx.serialization.Serializable
+import social.onlyboosts.app.data.Song
 
 /**
  * A station (Reed, 2026-12-21, PLAN.md Stations): a name and the sources it blends, each tuned by how many of its
@@ -12,6 +13,8 @@ data class Station(
     val id: String,
     val name: String,
     val sources: List<StationSource>,
+    /** Shown under Pinned Stations on Home. The OnlyBoosts Radio always is. */
+    val pinned: Boolean = false,
 ) {
     companion object {
         /** The OnlyBoosts Radio: always there, never deleted. */
@@ -21,9 +24,9 @@ data class Station(
 }
 
 /**
- * One source of a station. [count] is how many songs a ranked source brings (the chart's top N, For You's first N);
- * a whole source (the favorites) brings all of its songs and ignores it. [range] is the chart's period (the chart
- * API's `range`: 1m, 1y or all).
+ * One source of a station. [count] is how many songs a ranked source brings (the chart's top N, For You's first N, a
+ * playlist's first N by boosts, [ALL] for all of it); a whole source (the favorites, an album, songs added) brings
+ * all of its songs and ignores it. [range] is the chart's period (the chart API's `range`: 1m, 1y or all).
  */
 @Serializable
 data class StationSource(
@@ -31,18 +34,42 @@ data class StationSource(
     val count: Int = DEFAULT_COUNT,
     val often: Often = Often.NORMAL,
     val range: String? = null,
+    /** A playlist's or an album's guid. */
+    val ref: String? = null,
+    /** A playlist's or an album's name, and under it the curator or the artist: feed text, shown as written. */
+    val title: String? = null,
+    val subtitle: String? = null,
+    val artUrl: String? = null,
+    /** An album's RSS address, where its songs are read from. */
+    val feedUrl: String? = null,
+    /** Songs You Added, one at a time. */
+    val songs: List<Song> = emptyList(),
 ) {
+    /**
+     * [priority] decides which source a song counts under when two bring it: the most personal one (Reed,
+     * 2026-12-21: songs added, then favorite songs, favorite albums, an album, a playlist, For You, the chart).
+     */
     @Serializable
-    enum class Kind(val ranked: Boolean) {
-        CHART(ranked = true),
-        FOR_YOU(ranked = true),
-        FAVORITES(ranked = false),
+    enum class Kind(val ranked: Boolean, val priority: Int) {
+        CHART(ranked = true, priority = 6),
+        FOR_YOU(ranked = true, priority = 5),
+        /** The songs favorited one by one. Before 2026-12-21 it also held the favorite albums' songs ([Stations]). */
+        FAVORITES(ranked = false, priority = 1),
+        FAVORITE_ALBUMS(ranked = false, priority = 2),
+        PLAYLIST(ranked = true, priority = 4),
+        ALBUM(ranked = false, priority = 3),
+        SONGS(ranked = false, priority = 0),
     }
+
+    /** Which source this is, for telling two of a kind apart (two playlists, two charts). */
+    val key: String get() = "$kind:${ref ?: range.orEmpty()}"
 
     companion object {
         const val DEFAULT_COUNT = 100
         /** For You is at most this long: the most the site's recommender returns. */
         const val FOR_YOU_MAX = 100
+        /** A playlist's whole length. */
+        const val ALL = Int.MAX_VALUE
     }
 }
 
