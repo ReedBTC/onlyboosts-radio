@@ -783,6 +783,11 @@ menu and Option B of removing a song are the approved ones).
   starts one with that source already in it.
 - **Add to Station**, in the ⋮ menu of a playlist, an album, a song row and the player, lists the stations and marks
   the ones it is already in. A song goes into that station's Songs You Added.
+  Built 2026-12-21: the player's ⋮ (the song playing), a station button beside a playlist's or an album's heart and
+  pin, and the long-press menu of playlist and album rows; song rows have no menu yet. One picker: a tap puts the item
+  in or takes it out, New Station From This makes a station of it alone (named after it, editor opens). Songs You
+  Added is a source like the others, its songs listed with Remove in its dropdown; adding a song removed from that
+  station puts it back.
 - Rename and delete from the editor's menu; deleting asks first. **Every station can be deleted, the OnlyBoosts Radio
   included** (Reed, 2026-12-21: "you can go down to 0 stations if that's what you want to do"). The radio is the
   station a phone starts with and nothing more; a deleted radio stays deleted. With no stations pinned, Home shows one

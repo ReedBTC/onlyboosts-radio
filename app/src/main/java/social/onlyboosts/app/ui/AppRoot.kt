@@ -129,9 +129,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import social.onlyboosts.app.radio.RadioSettings
 import social.onlyboosts.app.radio.Station
+import social.onlyboosts.app.radio.StationItem
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Home
@@ -200,6 +202,9 @@ fun AppRoot(
     var editingStation by rememberSaveable { mutableStateOf<String?>(null) }
     /** Asking a new station's name. */
     var namingStation by rememberSaveable { mutableStateOf(false) }
+    // Add to Station, opened from a menu anywhere, and New Station From This, which it leads to.
+    var addingToStation by remember { mutableStateOf<StationItem?>(null) }
+    var namingFrom by remember { mutableStateOf<StationItem?>(null) }
     /** The Don't Recommend list, open over a station's editor. */
     var showingDontRecommend by rememberSaveable { mutableStateOf(false) }
     val stations by vm.stations.collectAsStateWithLifecycle()
@@ -255,6 +260,8 @@ fun AppRoot(
     LaunchedEffect(accountVm, vm) { accountVm.onListsChanged = { skip -> vm.listsChanged(skip) } }
     // The tabs stay on screen under the full player, and a tab closes it (Reed, 2026-12-15). Everything above the
     // tabs, the player included, lives in the clipped box, so the player slides in and out behind them.
+    val openAddToStation: (StationItem) -> Unit = { addingToStation = it }
+    CompositionLocalProvider(LocalAddToStation provides openAddToStation) {
     Column(Modifier.fillMaxSize()) {
       Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
         Scaffold(
@@ -518,6 +525,7 @@ fun AppRoot(
           },
       )
     }
+    }
     // The system's Back on another tab's own page goes Home, not out of the app (Reed, 2026-12-20). Placed first, so
     // a tab's deeper pages (an album, a playlist) still take Back for themselves.
     BackHandler(enabled = tab != Tab.Home && !nowPlayingOpen) { tab = Tab.Home }
@@ -540,6 +548,24 @@ fun AppRoot(
     val walletOpen by boostVm.walletSheet.collectAsStateWithLifecycle()
     val boostOpen by boostVm.target.collectAsStateWithLifecycle()
     if (walletOpen && boostOpen == null) WalletDialog(boostVm)
+
+    addingToStation?.let { item ->
+        AddToStationDialog(
+            item, stations,
+            onToggle = { st -> vm.toggleInStation(st.id, item) },
+            onNew = { addingToStation = null; namingFrom = item },
+            onDismiss = { addingToStation = null },
+        )
+    }
+    namingFrom?.let { item ->
+        StationNameDialog("New Station", item.title, CardColor.next(stations.map { it.color }), "Create", onDismiss = { namingFrom = null }) { name, color ->
+            namingFrom = null
+            // Its editor opens over the Stations tab, as a station made there does, to be tuned.
+            nowPlayingOpen = false
+            tab = Tab.Stations
+            editingStation = vm.newStationFrom(name, color, item)
+        }
+    }
 }
 
 /**
@@ -854,7 +880,10 @@ private fun NowPlayingScreen(
                         Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
                     }
                     // What is playing: the radio, or a list (a playlist's name is on the line under the song's figures).
-                    Text(when (ui.playlist?.kind) { null -> ui.stationName; Pins.ALBUM -> "Album"; PlaylistQueue.FAVORITES -> "Favorites"; PlaylistQueue.SONGS -> "Songs"; else -> "Playlist" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
+                    Text(when (ui.playlist?.kind) { null -> ui.stationName; Pins.ALBUM -> "Album"; PlaylistQueue.FAVORITES -> "Favorites"; PlaylistQueue.SONGS -> "Songs"; else -> "Playlist" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        // Clear of the buttons on both sides: a station named after a long playlist ends in "…".
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 104.dp))
                     Row(Modifier.align(Alignment.CenterEnd)) {
                         IconButton(onClick = { historyOpen = true }) {
                             Icon(Icons.Outlined.History, contentDescription = "Recently Played")
@@ -874,6 +903,8 @@ private fun NowPlayingScreen(
                                     leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
                                     onClick = { menu = false; onSongInfo() },
                                 )
+                                // Into a station's Songs You Added, or a new station of its own (PLAN.md Stations).
+                                np.toSong()?.let { song -> AddToStationMenuItem(StationItem.Track(song)) { menu = false } }
                                 if (songPage != null) {
                                     DropdownMenuItem(
                                         text = { Text("Share") },

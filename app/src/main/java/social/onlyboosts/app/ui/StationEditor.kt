@@ -22,6 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import social.onlyboosts.app.radio.RemovedSong
+import social.onlyboosts.app.radio.StationItem
+import social.onlyboosts.app.radio.without
+import social.onlyboosts.app.data.Song
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Block
@@ -283,6 +286,12 @@ fun StationEditorScreen(
                             open = -1
                             save(draft.copy(sources = draft.sources.filterIndexed { j, _ -> j != i }))
                         },
+                        onRemoveSong = { song ->
+                            val next = draft.without(StationItem.Track(song))
+                            // The last song out takes Songs You Added with it.
+                            if (next.sources.size != draft.sources.size) open = -1
+                            save(next)
+                        },
                     )
                 }
             }
@@ -442,6 +451,8 @@ private fun SourceRow(
     onPeriod: (String) -> Unit,
     onRepeats: (Boolean) -> Unit,
     onRemove: () -> Unit,
+    /** Takes one song out of Songs You Added. */
+    onRemoveSong: (Song) -> Unit,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
@@ -535,6 +546,20 @@ private fun SourceRow(
                             Switch(checked = source.duplicates, onCheckedChange = onRepeats)
                         }
                     }
+                    // The songs added one at a time from the player, each to be taken out again.
+                    if (source.kind == StationSource.Kind.SONGS) {
+                        source.songs.forEach { song ->
+                            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Artwork(song.artUrl, Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)))
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(song.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(song.artist, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                TextButton(onClick = { onRemoveSong(song) }) { Text("Remove") }
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text(rankLine(source.kind), style = MaterialTheme.typography.bodySmall, color = muted)
                     if ((songs ?: 0) > 0 && playsPerRound > 0) {
@@ -609,5 +634,5 @@ private fun rankLine(kind: StationSource.Kind): String = when (kind) {
     StationSource.Kind.FAVORITE_ALBUMS -> "Every song on the albums you favorited."
     StationSource.Kind.PLAYLIST -> "Most boosted first. It follows the playlist as it changes. Don't Recommend skips a song."
     StationSource.Kind.ALBUM -> "Every song on the album. Don't Recommend skips a song."
-    StationSource.Kind.SONGS -> "Songs you added one at a time."
+    StationSource.Kind.SONGS -> "Add a song from the player's menu: Add to Station."
 }

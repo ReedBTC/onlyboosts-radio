@@ -1,5 +1,6 @@
 package social.onlyboosts.app.ui
 
+import social.onlyboosts.app.radio.StationItem
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -390,6 +391,7 @@ private fun FavoriteAlbums(
                 // Any album can be pinned (PLAN.md Albums); one whose songs are not read yet is pinned from its screen.
                 pin = songs?.takeIf { it.isNotEmpty() }?.let { s -> PinChoice(row.key in pinned) { on -> onPin(Pins.ofAlbum(ref, s), on) } },
                 heart = albumHeart(accountVm, row.key),
+                station = StationItem.album(ref),
             )
         }
     }
@@ -489,6 +491,7 @@ internal fun AlbumScreen(
                 Spacer(Modifier.weight(1f))
                 heart?.let { HeartButton(it) }
                 pinChoice?.let { PinButton(it) }
+                AddToStationButton(StationItem.album(ref))
             }
             Spacer(Modifier.height(4.dp))
             Text(endLine(ui.playlist?.takeIf { current }?.repeat), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -602,6 +605,7 @@ private fun DiscoverAlbums(
                     title = a.title, subtitle = listOfNotNull(a.artist.takeIf { it.isNotBlank() }, count).joinToString(" \u00b7 ").ifEmpty { null },
                     art = a.artUrl, dimmed = false,
                     onClick = { onOpen(a.ref()) }, heart = albumHeart(accountVm, a.guid),
+                    station = StationItem.album(a.ref()),
                 )
             }
         }

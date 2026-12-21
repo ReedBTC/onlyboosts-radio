@@ -1,5 +1,6 @@
 package social.onlyboosts.app.ui
 
+import social.onlyboosts.app.radio.StationItem
 import android.app.Application
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -346,6 +347,7 @@ private fun YourPlaylists(
                 // Any playlist OnlyBoosts lists can be pinned, favorited or not (Reed, 2026-12-20).
                 pin = p?.let { PinChoice(it.guid in pinned) { on -> onPin(Pins.of(it), on) } },
                 heart = playlistHeart(accountVm, row.key, inPi = p?.inPi == true),
+                station = p?.let { StationItem.Source(playlistSource(it)) },
             )
         }
     }
@@ -416,6 +418,7 @@ private fun PlaylistDirectory(
                     pin = PinChoice(p.guid in pinned) { on -> onPin(Pins.of(p), on) },
                     // A heart on each one that can be favorited (Reed, 2026-12-20).
                     heart = playlistHeart(accountVm, p.guid, inPi = p.inPi),
+                    station = StationItem.Source(playlistSource(p)),
                 )
             }
         }
@@ -579,10 +582,12 @@ internal fun PlaylistRow(
     onClick: () -> Unit,
     pin: PinChoice? = null,
     heart: HeartChoice? = null,
+    /** What Add to Station puts in, offered in the long-press menu (PLAN.md Stations). */
+    station: StationItem? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
-    val hasMenu = pin != null || heart != null
+    val hasMenu = pin != null || heart != null || (station != null && LocalAddToStation.current != null)
     Box {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
@@ -606,6 +611,7 @@ internal fun PlaylistRow(
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 heart?.let { h -> HeartMenuItem(h) { menu = false } }
                 pin?.let { c -> PinMenuItem(c) { menu = false } }
+                station?.let { st -> AddToStationMenuItem(st) { menu = false } }
             }
         }
     }
@@ -704,6 +710,7 @@ internal fun PlaylistScreen(
                 Spacer(Modifier.weight(1f))
                 heart?.let { HeartButton(it) }
                 pinChoice?.let { PinButton(it) }
+                listed?.let { AddToStationButton(StationItem.Source(playlistSource(it))) }
             }
             if (!unlisted) {
                 Spacer(Modifier.height(4.dp))

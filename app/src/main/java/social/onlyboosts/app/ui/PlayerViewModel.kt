@@ -27,6 +27,11 @@ import social.onlyboosts.app.radio.RadioSettings
 import social.onlyboosts.app.radio.Station
 import social.onlyboosts.app.radio.StationInputs
 import social.onlyboosts.app.radio.RemovedSong
+import social.onlyboosts.app.radio.StationItem
+import social.onlyboosts.app.radio.holds
+import social.onlyboosts.app.radio.startingSources
+import social.onlyboosts.app.radio.with
+import social.onlyboosts.app.radio.without
 import social.onlyboosts.app.radio.StationSource
 import social.onlyboosts.app.radio.Stations
 import social.onlyboosts.app.playback.Played
@@ -61,7 +66,17 @@ data class NowPlaying(
     val playlistPosition: Int? = null,
     /** What [playlistGuid] names: a playlist, or a favorited album played the same way. */
     val playlistKind: String? = null,
-)
+    /** The song's own audio address (not a test file standing in for it). */
+    val audioUrl: String? = null,
+) {
+    /** The song itself, for Add to Station; null when its audio address isn't known. */
+    fun toSong(): Song? = audioUrl?.let { url ->
+        Song(
+            itemGuid = id.substringAfter('\n'), albumGuid = id.substringBefore('\n'), title = title, artist = artist, album = album,
+            artUrl = artUrl, audioUrl = url, sats = sats, boosts = boosts, boosters = boosters, feedUrl = feedUrl,
+        )
+    }
+}
 
 fun Played.toNowPlaying() = NowPlaying(id, title, artist, album, artUrl, sats, boosts, boosters, rank, feedUrl)
 
@@ -197,6 +212,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         Stations.update(getApplication(), station)
         settingsChanged(station.id)
     }
+
+    /** Add to Station: puts [item] into the station [stationId], or takes it out if it is there. */
+    fun toggleInStation(stationId: String, item: StationItem) {
+        val station = Stations.get(getApplication(), stationId) ?: return
+        updateStation(if (station.holds(item)) station.without(item) else station.with(item))
+    }
+
+    /** New Station From This: a station of [item] alone. Returns its id. */
+    fun newStationFrom(name: String, color: CardColor, item: StationItem): String = newStation(name, color, item.startingSources())
 
     /** Makes a new station and returns its id; it starts with [sources] (none, or the one it was made from). */
     fun newStation(name: String, color: CardColor, sources: List<StationSource> = emptyList()): String {
@@ -415,6 +439,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 boosters = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_BOOSTERS) }?.getInt(RadioService.EXTRA_BOOSTERS),
                 rank = extras?.takeIf { e -> e.containsKey(RadioService.EXTRA_RANK) }?.getInt(RadioService.EXTRA_RANK)?.takeIf { r -> r > 0 },
                 feedUrl = extras?.getString(RadioService.EXTRA_FEED_URL),
+                audioUrl = extras?.getString(RadioService.EXTRA_AUDIO_URL),
                 rankRange = extras?.getString(RadioService.EXTRA_RANK_RANGE),
                 reason = PickReason.of(extras?.getString(RadioService.EXTRA_REASON)),
                 because = extras?.getString(RadioService.EXTRA_BECAUSE_KIND)?.let { k ->
