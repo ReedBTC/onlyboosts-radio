@@ -90,6 +90,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -447,7 +451,9 @@ fun AppRoot(
             }
         }
       }
-      TabBar(
+      // Rotated, the open player takes the whole screen (the tab strip would leave it too little height).
+      if (!(nowPlayingOpen && ui.nowPlaying != null &&
+              LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE)) TabBar(
           tab, playerOpen = nowPlayingOpen && ui.nowPlaying != null,
           onSelect = { t ->
               if (t == Tab.Home && tab == Tab.Home) { searchOpen = false; homePin = null; favoritesOpen = false }
@@ -813,157 +819,196 @@ private fun NowPlayingScreen(
         color = NowPlayingBase,
     ) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, NowPlayingBase))))
-        Column(
-            // The queue panel's handle sits at the foot of the player; everything else moves up to make its room.
-            Modifier.fillMaxSize().statusBarsPadding()
-                .padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = if (panel != null) QueueHandleHeight else 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(Modifier.fillMaxWidth()) {
-                IconButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterStart)) {
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
-                }
-                // What is playing: the radio, or a list (a playlist's name is on the line under the song's figures).
-                Text(when (ui.playlist?.kind) { null -> "OnlyBoosts Radio"; Pins.ALBUM -> "Album"; PlaylistQueue.FAVORITES -> "Favorites"; PlaylistQueue.SONGS -> "Songs"; else -> "Playlist" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
-                Row(Modifier.align(Alignment.CenterEnd)) {
-                    IconButton(onClick = { historyOpen = true }) {
-                        Icon(Icons.Outlined.History, contentDescription = "Recently Played")
+        // Rotated, the art sits to the left and the rest beside it, so nothing is pushed off the screen (Reed,
+        // 2026-12-21: the player was mostly unusable in landscape).
+        val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val header: @Composable () -> Unit = {
+                Box(Modifier.fillMaxWidth()) {
+                    IconButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterStart)) {
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
                     }
-                    // A place for more later; Song Info for now (Reed, 2026-12-16).
-                    Box {
-                        var menu by remember { mutableStateOf(false) }
-                        IconButton(onClick = { menu = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                    // What is playing: the radio, or a list (a playlist's name is on the line under the song's figures).
+                    Text(when (ui.playlist?.kind) { null -> "OnlyBoosts Radio"; Pins.ALBUM -> "Album"; PlaylistQueue.FAVORITES -> "Favorites"; PlaylistQueue.SONGS -> "Songs"; else -> "Playlist" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
+                    Row(Modifier.align(Alignment.CenterEnd)) {
+                        IconButton(onClick = { historyOpen = true }) {
+                            Icon(Icons.Outlined.History, contentDescription = "Recently Played")
                         }
-                        // Share sends the song's page on OnlyBoosts (Reed, 2026-12-20).
-                        val shareContext = androidx.compose.ui.platform.LocalContext.current
-                        val songPage = remember(np.id, np.title) { social.onlyboosts.app.boost.Boostagram.episodeLink(np.id.substringAfter('\n', ""), np.title) }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Song Info") },
-                                leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
-                                onClick = { menu = false; onSongInfo() },
-                            )
-                            if (songPage != null) {
+                        // A place for more later; Song Info for now (Reed, 2026-12-16).
+                        Box {
+                            var menu by remember { mutableStateOf(false) }
+                            IconButton(onClick = { menu = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                            }
+                            // Share sends the song's page on OnlyBoosts (Reed, 2026-12-20).
+                            val shareContext = androidx.compose.ui.platform.LocalContext.current
+                            val songPage = remember(np.id, np.title) { social.onlyboosts.app.boost.Boostagram.episodeLink(np.id.substringAfter('\n', ""), np.title) }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(
-                                    text = { Text("Share") },
-                                    leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
-                                    onClick = { menu = false; shareSong(shareContext, np, songPage) },
+                                    text = { Text("Song Info") },
+                                    leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                                    onClick = { menu = false; onSongInfo() },
                                 )
+                                if (songPage != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Share") },
+                                        leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                                        onClick = { menu = false; shareSong(shareContext, np, songPage) },
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
-            Spacer(Modifier.height(16.dp))
-            // The art takes what room is left, so the controls and the buttons under them never get squeezed.
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        }
+        val art: @Composable (Modifier) -> Unit = { m ->
+            Box(m, contentAlignment = Alignment.Center) {
                 Artwork(
                     np.artUrl,
                     Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(16.dp)),
                 )
             }
-            Spacer(Modifier.height(16.dp))
-            // A tap on the song's name opens Song Info, as the ⋮ menu does.
-            Column(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Song Info", onClick = onSongInfo).padding(horizontal = 8.dp, vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(np.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(4.dp))
-                Text(np.artist, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (np.album.isNotBlank() && np.album != np.title) {
-                Text(np.album, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (downloaded) {
-                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.DownloadDone, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(4.dp))
-                    Text("On this phone", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        val details: @Composable () -> Unit = {
+                // A tap on the song's name opens Song Info, as the ⋮ menu does.
+                Column(
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Song Info", onClick = onSongInfo).padding(horizontal = 8.dp, vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(np.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(4.dp))
+                    Text(np.artist, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-            figuresLine(np)?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
-            }
-            // Why this song: a favorite, For You, its place on the chart (Reed, 2026-12-14), or the playlist it is in.
-            PickReason.line(np.reason, np.rank, np.rankRange, np.because, np.playlistTitle)?.let { line ->
-                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val icon = when (np.reason) {
-                        PickReason.PLAYLIST -> Icons.AutoMirrored.Outlined.PlaylistPlay
-                        PickReason.FAVORITE -> Icons.Filled.Favorite
-                        PickReason.FOR_YOU -> Icons.Outlined.AutoAwesome
-                        else -> Icons.Outlined.Leaderboard
-                    }
-                    Icon(icon, contentDescription = null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(4.dp))
-                    Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (np.album.isNotBlank() && np.album != np.title) {
+                    Text(np.album, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-            SeekBar(ui, onSeek)
-            Spacer(Modifier.height(8.dp))
-            // Shuffle and repeat sit either side of the controls while a playlist or an album plays (Reed,
-            // 2026-12-20). The radio has neither: it is shuffled already and never ends.
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = if (list != null) Arrangement.SpaceBetween else Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (list != null) {
-                    IconButton(onClick = { onShuffle(!list.shuffle) }, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            Icons.Filled.Shuffle, contentDescription = if (list.shuffle) "Shuffle: On" else "Shuffle: Off",
-                            tint = if (list.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(26.dp),
-                        )
+                if (downloaded) {
+                    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.DownloadDone, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(4.dp))
+                        Text("On this phone", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onPrevious, modifier = Modifier.size(56.dp)) {
-                        Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(36.dp))
-                    }
-                    Spacer(Modifier.width(if (list != null) 12.dp else 16.dp))
-                    PlayPauseButton(ui, onToggle, size = 72)
-                    Spacer(Modifier.width(if (list != null) 12.dp else 16.dp))
-                    IconButton(onClick = onSkip, modifier = Modifier.size(56.dp)) {
-                        Icon(Icons.Filled.SkipNext, contentDescription = "Skip", modifier = Modifier.size(36.dp))
+                Spacer(Modifier.height(8.dp))
+                figuresLine(np)?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
+                }
+                // Why this song: a favorite, For You, its place on the chart (Reed, 2026-12-14), or the playlist it is in.
+                PickReason.line(np.reason, np.rank, np.rankRange, np.because, np.playlistTitle)?.let { line ->
+                    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val icon = when (np.reason) {
+                            PickReason.PLAYLIST -> Icons.AutoMirrored.Outlined.PlaylistPlay
+                            PickReason.FAVORITE -> Icons.Filled.Favorite
+                            PickReason.FOR_YOU -> Icons.Outlined.AutoAwesome
+                            else -> Icons.Outlined.Leaderboard
+                        }
+                        Icon(icon, contentDescription = null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(4.dp))
+                        Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (list != null) {
-                    val repeat = list.repeat
-                    IconButton(onClick = { onRepeat(repeat.next()) }, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            if (repeat == PlaylistQueue.Repeat.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                            contentDescription = when (repeat) {
-                                PlaylistQueue.Repeat.OFF -> "Repeat: Off"
-                                PlaylistQueue.Repeat.ALL -> "Repeat: All"
-                                PlaylistQueue.Repeat.ONE -> "Repeat: One"
-                            },
-                            tint = if (repeat != PlaylistQueue.Repeat.OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            // A fixed slot for messages, right above the buttons that make them, so one appearing never moves anything else.
-            Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.Center) {
-                favorite.message?.let {
-                    val toAccount = when (it) {
-                        AccountViewModel.NEEDS_LOGIN -> "Log In"
-                        AccountViewModel.NEEDS_WRITING -> "Open Settings"
-                        else -> null
+        }
+        val controls: @Composable () -> Unit = {
+                SeekBar(ui, onSeek)
+                Spacer(Modifier.height(8.dp))
+                // Shuffle and repeat sit either side of the controls while a playlist or an album plays (Reed,
+                // 2026-12-20). The radio has neither: it is shuffled already and never ends.
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (list != null) Arrangement.SpaceBetween else Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (list != null) {
+                        IconButton(onClick = { onShuffle(!list.shuffle) }, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                Icons.Filled.Shuffle, contentDescription = if (list.shuffle) "Shuffle: On" else "Shuffle: Off",
+                                tint = if (list.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (toAccount != null) TextButton(onClick = onAccount, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text(toAccount) }
+                        IconButton(onClick = onPrevious, modifier = Modifier.size(56.dp)) {
+                            Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(36.dp))
+                        }
+                        Spacer(Modifier.width(if (list != null) 12.dp else 16.dp))
+                        PlayPauseButton(ui, onToggle, size = 72)
+                        Spacer(Modifier.width(if (list != null) 12.dp else 16.dp))
+                        IconButton(onClick = onSkip, modifier = Modifier.size(56.dp)) {
+                            Icon(Icons.Filled.SkipNext, contentDescription = "Skip", modifier = Modifier.size(36.dp))
+                        }
+                    }
+                    if (list != null) {
+                        val repeat = list.repeat
+                        IconButton(onClick = { onRepeat(repeat.next()) }, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                if (repeat == PlaylistQueue.Repeat.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                                contentDescription = when (repeat) {
+                                    PlaylistQueue.Repeat.OFF -> "Repeat: Off"
+                                    PlaylistQueue.Repeat.ALL -> "Repeat: All"
+                                    PlaylistQueue.Repeat.ONE -> "Repeat: One"
+                                },
+                                tint = if (repeat != PlaylistQueue.Repeat.OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                // A fixed slot for messages, right above the buttons that make them, so one appearing never moves anything else.
+                Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.Center) {
+                    favorite.message?.let {
+                        val toAccount = when (it) {
+                            AccountViewModel.NEEDS_LOGIN -> "Log In"
+                            AccountViewModel.NEEDS_WRITING -> "Open Settings"
+                            else -> null
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (toAccount != null) TextButton(onClick = onAccount, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text(toAccount) }
+                        }
+                    }
+                }
+                actions()
+        }
+        if (!landscape) {
+            Column(
+                // The queue panel's handle sits at the foot of the player; everything else moves up to make its room.
+                Modifier.fillMaxSize().statusBarsPadding()
+                    .padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = if (panel != null) QueueHandleHeight else 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                header()
+                Spacer(Modifier.height(16.dp))
+                // The art takes what room is left, so the controls and the buttons under them never get squeezed.
+                art(Modifier.weight(1f).fillMaxWidth())
+                Spacer(Modifier.height(16.dp))
+                details()
+                Spacer(Modifier.height(8.dp))
+                controls()
+                Spacer(Modifier.height(if (panel != null) 8.dp else 16.dp))
+            }
+        } else {
+            // The tab strip is hidden while the player is open rotated, so the player keeps clear of the system's
+            // bars and the camera itself; the right side scrolls when the screen is too short for all of it.
+            Column(
+                Modifier.fillMaxSize().safeDrawingPadding()
+                    .padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = if (panel != null) QueueHandleHeight else 8.dp),
+            ) {
+                header()
+                Row(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
+                    art(Modifier.fillMaxHeight())
+                    Spacer(Modifier.width(24.dp))
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        details()
+                        Spacer(Modifier.height(8.dp))
+                        controls()
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
-            actions()
-            Spacer(Modifier.height(if (panel != null) 8.dp else 16.dp))
         }
         if (panel != null && list != null) {
             QueuePanel(np, ui, list, panel, open = queueOpen, onOpen = { queueOpen = it }, onToggle = onToggle, onJump = onJump)
