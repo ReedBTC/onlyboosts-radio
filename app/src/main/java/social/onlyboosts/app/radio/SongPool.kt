@@ -43,51 +43,60 @@ object SongPool {
 }
 
 /**
- * Plays the pool in passes: every song once per pass, in a fresh order each pass. A Play Less
- * Often song plays on one pass in [lessOftenEvery] (every other pass by default). A favorite plays [favoriteTimes] times a pass, once in
- * each part of it. A song is never played twice in a row, within a pass or across its start.
+ * Plays the pool in passes: every song once per pass, in a fresh order each pass. A song's [Often] says how much
+ * more or less: twice or three times a pass, once in each part of it, or half as often (on one pass in two). A Play
+ * Less Often song plays on one pass in [lessOftenEvery] (every other pass by default). A song is never played twice
+ * in a row, within a pass or across its start.
  */
 class Shuffler(private val random: Random = Random.Default) {
     private var pass = 0
     /**
-     * Where this session starts in the Play Less Often cycle. A session usually ends long before its first pass does
-     * (a pass is many hours), so starting every session at pass 0 would play those songs at the full rate. A random
-     * start gives a session's first pass the same one-in-n chance as any later pass. 12 suits every choice (2, 3, 4).
+     * Where this session starts in the cycles above. A session usually ends long before its first pass does (a pass
+     * is many hours), so starting every session at pass 0 would play those songs at the full rate. A random start
+     * gives a session's first pass the same one-in-n chance as any later pass. 24 suits every cycle (2, 3, 4, 6, 8).
      */
-    private val phase = random.nextInt(12)
+    private val phase = random.nextInt(24)
 
     fun nextPass(
         pool: List<Song>,
         playLessOften: Set<String> = emptySet(),
         unavailable: Set<String> = emptySet(),
         lastPlayedId: String? = null,
-        /** Played [favoriteTimes] times a pass, once in each of that many parts of it. */
+        /** Played [favoriteTimes] times a pass, once in each of that many parts of it, unless [often] says otherwise. */
         favorites: Set<String> = emptySet(),
         favoriteTimes: Int = 2,
         /** A Play Less Often song plays on one pass in this many (RadioSettings.EVERY). */
         lessOftenEvery: Int = 2,
+        /** Each song's Often, from its station source (StationPool); a song not in it plays as [favorites] says. */
+        often: Map<String, Often> = emptyMap(),
     ): List<Song> {
         val thisPass = pass++
+        fun oftenOf(id: String) = often[id] ?: if (id in favorites) Often.ofTimes(favoriteTimes) else Often.NORMAL
         val songs = pool
             .filter { it.id !in unavailable }
-            .filter { it.id !in playLessOften || (thisPass + phase) % lessOftenEvery.coerceAtLeast(1) == 0 }
+            .filter {
+                val every = oftenOf(it.id).everyRounds * (if (it.id in playLessOften) lessOftenEvery.coerceAtLeast(1) else 1)
+                (thisPass + phase) % every == 0
+            }
             .shuffled(random)
             .toMutableList()
         if (songs.size > 1 && songs.first().id == lastPlayedId) {
             val swapWith = 1 + random.nextInt(songs.size - 1)
             songs[0] = songs[swapWith].also { songs[swapWith] = songs[0] }
         }
-        if (favorites.isEmpty() || favoriteTimes <= 1 || songs.size < 2 * favoriteTimes) return songs
-        // The pass in [favoriteTimes] parts; a favorite's extra plays go one into each part it isn't already in.
-        val parts = favoriteTimes
+        val parts = songs.maxOfOrNull { oftenOf(it.id).timesPerRound } ?: 1
+        if (parts <= 1 || songs.size < 2 * parts) return songs
+        // The pass in [parts] parts; a song's extra plays go one into each of that many parts it isn't already in.
         val n = songs.size
         fun partOf(i: Int) = i * parts / n
         val buckets = List(parts) { mutableListOf<Song>() }
         songs.forEachIndexed { i, s -> buckets[partOf(i)].add(s) }
         songs.forEachIndexed { i, s ->
-            if (s.id !in favorites) return@forEachIndexed
+            val times = oftenOf(s.id).timesPerRound
+            if (times <= 1) return@forEachIndexed
             val own = partOf(i)
-            for (b in 0 until parts) if (b != own) buckets[b].add(random.nextInt(buckets[b].size + 1), s)
+            val others = (0 until parts).filter { it != own }.let { if (times >= parts) it else it.shuffled(random).take(times - 1) }
+            for (b in others) buckets[b].add(random.nextInt(buckets[b].size + 1), s)
         }
         return separateRepeats(buckets.flatten(), lastPlayedId)
     }
