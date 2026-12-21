@@ -24,6 +24,9 @@ import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.playback.PlayHistory
 import social.onlyboosts.app.radio.PickReason
 import social.onlyboosts.app.radio.RadioSettings
+import social.onlyboosts.app.radio.Station
+import social.onlyboosts.app.radio.StationInputs
+import social.onlyboosts.app.radio.Stations
 import social.onlyboosts.app.playback.Played
 import social.onlyboosts.app.playback.RadioService
 import social.onlyboosts.app.data.Pins
@@ -168,17 +171,19 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val _savedFavorites = MutableStateFlow(0)
     val savedFavorites: StateFlow<Int> = _savedFavorites
 
-    fun setRadioStart(start: RadioSettings.Start) {
-        if (RadioSettings.settings.value.start == start) return
-        RadioSettings.setStart(getApplication(), start)
+    /** The listener's stations (PLAN.md Stations); the OnlyBoosts Radio is always among them. */
+    val stations: StateFlow<List<Station>> = Stations.stations.also { Stations.load(app) }
+
+    /** Saves a station the listener tuned; the radio hears the change from the next song. */
+    fun updateStation(station: Station) {
+        if (Stations.get(getApplication(), station.id) == station) return
+        Stations.update(getApplication(), station)
         settingsChanged()
     }
 
-    fun setFavoriteTimes(times: Int) {
-        if (RadioSettings.settings.value.favoriteTimes == times) return
-        RadioSettings.setFavoriteTimes(getApplication(), times)
-        settingsChanged()
-    }
+    /** What [station]'s sources draw from, for its editor: the same songs the player builds it from. */
+    suspend fun stationInputs(station: Station): StationInputs.Loaded =
+        withContext(Dispatchers.IO) { StationInputs.load(getApplication(), station) }
 
     private fun settingsChanged() {
         controller?.sendCustomCommand(SessionCommand(RadioService.COMMAND_SETTINGS_CHANGED, Bundle.EMPTY), Bundle.EMPTY)

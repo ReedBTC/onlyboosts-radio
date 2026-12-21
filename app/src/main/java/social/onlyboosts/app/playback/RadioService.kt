@@ -56,7 +56,11 @@ import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.dontrecommend.ListsCache
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.radio.Shuffler
-import social.onlyboosts.app.radio.SongPool
+import social.onlyboosts.app.radio.Often
+import social.onlyboosts.app.radio.Station
+import social.onlyboosts.app.radio.StationInputs
+import social.onlyboosts.app.radio.StationSource
+import social.onlyboosts.app.radio.Stations
 import social.onlyboosts.app.radio.ConnectionTrouble
 import social.onlyboosts.app.radio.PickReason
 import social.onlyboosts.app.radio.RadioSettings
@@ -87,14 +91,12 @@ class RadioService : MediaLibraryService() {
     private lateinit var lastPlayed: LastPlayed
     private val shuffler = Shuffler()
     private var pool: List<Song> = emptyList()
-    /**
-     * Favorites play [favoriteTimes] times a pass on the radio (RadioSettings; not in Favorites Only, where
-     * everything is a favorite).
-     */
-    private var favoriteIds: Set<String> = emptySet()
+    /** How often each song in [pool] plays, from the station source it came from (PLAN.md Stations). */
+    private var oftenOf: Map<String, Often> = emptyMap()
     /** Why each song in [pool] is there, for the line on Now Playing. */
     private var reasons: Map<String, PickReason> = emptyMap()
-    private var favoriteTimes = RadioSettings.DEFAULT_TIMES
+    /** The station the radio plays. Only the OnlyBoosts Radio until stations of one's own arrive. */
+    private var stationId = Station.RADIO_ID
     private var lessOften: (Song) -> Boolean = { false }
     private fun lessOftenIds() = pool.filter(lessOften).mapTo(HashSet()) { it.id }
 
@@ -328,38 +330,26 @@ class RadioService : MediaLibraryService() {
 
     /** Rebuilds [pool] for the current [mode]. Returns a reason when there is nothing to build it from. */
     private suspend fun buildPool(): String? {
-        val skip = notSongs.all()
         val lists = ListsCache.load(this)
         val nowS = System.currentTimeMillis() / 1000
         lessOften = { song: Song -> lists.lessOften(song, nowS) }
-        val isSong = { song: Song -> song.id !in skip && !SongRules.isStream(song.audioUrl) }
-        // Don't Recommend leaves recommendations only: the chart and For You, never the member's own favorites.
-        val recommendable = { song: Song -> isSong(song) && !lists.excludes(song) }
-        // A song that comes only through a favorite album leaves when the member says Don't Recommend on it; a song
-        // favorited by itself never does (the member chose it).
-        val chosen = FavoritesRepository.chosenSongIds(this)
-        val favorites = FavoritesRepository.savedSongs(this).filter { isSong(it) && (it.id in chosen || !lists.excludesSong(it)) }
-        favoriteIds = emptySet()
-        val settings = RadioSettings.load(this)
-        favoriteTimes = settings.favoriteTimes
-        if (settings.start == RadioSettings.Start.FAVORITES && favorites.isNotEmpty()) {
-            pool = favorites
-            reasons = PickReason.forPool(pool, pool.mapTo(HashSet()) { it.id }, emptySet())
-            return if (pool.isEmpty()) "No favorite songs to play yet." else null
+        val station = Stations.get(this, stationId) ?: Stations.radio(this)
+        val built = StationInputs.build(this, station)
+        // The OnlyBoosts Radio always has something to play: with nothing from its own sources (Favorites Only and
+        // no favorites yet, or logged out), it plays as a new listener's radio does.
+        val (result, failure) = if (built.first.songs.isEmpty() && station.id == Station.RADIO_ID) {
+            StationInputs.build(this, Stations.fromRadioSettings(RadioSettings.Start.YEAR, RadioSettings.DEFAULT_TIMES))
+        } else built
+        pool = result.songs
+        oftenOf = pool.associate { it.id to result.often(it.id) }
+        reasons = pool.associate {
+            it.id to when (result.kindOf(it.id)) {
+                StationSource.Kind.FAVORITES -> PickReason.FAVORITE
+                StationSource.Kind.FOR_YOU -> PickReason.FOR_YOU
+                StationSource.Kind.CHART, null -> PickReason.CHART
+            }
         }
-        // Favorites Only with no favorites (logged out, or none yet) plays the year's chart.
-        val result = ChartRepository(this, settings.start.range ?: RadioSettings.Start.YEAR.range!!).chart()
-        if (result is ChartRepository.Result.Failed) {
-            pool = favorites
-            reasons = PickReason.forPool(pool, pool.mapTo(HashSet()) { it.id }, emptySet())
-            return if (pool.isEmpty()) result.reason else null
-        }
-        // A chart entry that is not a song is left out, and the next one on the chart takes its place.
-        val forYou = ForYouRepository.savedSongs(this)
-        pool = SongPool.build((result as ChartRepository.Result.Ok).songs, favorites, excluded = { !recommendable(it) }, forYou = forYou)
-        favoriteIds = favorites.mapTo(HashSet()) { it.id }
-        reasons = PickReason.forPool(pool, favoriteIds, forYou.mapTo(HashSet()) { it.id })
-        return null
+        return if (pool.isEmpty()) failure ?: "There's nothing to play right now. Try again later." else null
     }
 
     /** Starts [newMode], or resumes it if it is only paused. Returns null on success. */
@@ -750,11 +740,11 @@ class RadioService : MediaLibraryService() {
      */
     private fun nextPass(lastPlayedId: String?): List<Song> {
         if (isOnline()) {
-            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, favorites = favoriteIds, favoriteTimes = favoriteTimes, lessOftenEvery = RadioSettings.settings.value.lessOftenEvery)
+            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, often = oftenOf, lessOftenEvery = RadioSettings.settings.value.lessOftenEvery)
         }
         val local = Downloads.songs()
         if (local.isEmpty()) {
-            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, favorites = favoriteIds, favoriteTimes = favoriteTimes, lessOftenEvery = RadioSettings.settings.value.lessOftenEvery)
+            return shuffler.nextPass(pool, playLessOften = lessOftenIds(), unavailable = unavailable.current(), lastPlayedId = lastPlayedId, often = oftenOf, lessOftenEvery = RadioSettings.settings.value.lessOftenEvery)
         }
         val ids = local.mapTo(HashSet()) { it.id }
         val offline = pool.filter { it.id in ids }.ifEmpty { local }

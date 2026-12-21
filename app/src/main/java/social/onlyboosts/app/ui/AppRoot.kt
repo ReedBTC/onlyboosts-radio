@@ -125,6 +125,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import social.onlyboosts.app.radio.RadioSettings
+import social.onlyboosts.app.radio.Station
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Home
@@ -189,6 +190,8 @@ fun AppRoot(
     var homePin by rememberSaveable { mutableStateOf<String?>(null) }
     // The Favorites screen, opened from Home (it left the bottom bar, Reed 2026-12-20); back returns to Home.
     var favoritesOpen by rememberSaveable { mutableStateOf(false) }
+    /** The station whose editor is open on the Stations tab, if one is. */
+    var editingStation by rememberSaveable { mutableStateOf<String?>(null) }
     val pins by Pins.pins.collectAsStateWithLifecycle()
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Pins.load(appContext) } }
@@ -296,7 +299,7 @@ fun AppRoot(
                             onBoost = boostVm::open,
                         )
                     } else {
-                        val settings by vm.radioSettings.collectAsStateWithLifecycle()
+                        val stations by vm.stations.collectAsStateWithLifecycle()
                         val favState by accountVm.favorites.collectAsStateWithLifecycle()
                         val acct by accountVm.account.collectAsStateWithLifecycle()
                         val saved by vm.savedFavorites.collectAsStateWithLifecycle()
@@ -306,11 +309,9 @@ fun AppRoot(
                         }
                         LaunchedEffect(acct) { vm.loadSavedFavorites() }
                         HomeScreen(
-                            ui, settings, favoritesCount = favCount, loggedIn = acct != null,
+                            ui, stationLine(stations.firstOrNull { it.id == Station.RADIO_ID } ?: stations.first(), favCount),
                             // While a playlist, an album or the favorites play, the card switches to the radio.
                             onPlay = { if (!ui.radioOn) vm.playRadio(); nowPlayingOpen = true },
-                            onStart = vm::setRadioStart,
-                            onTimes = vm::setFavoriteTimes,
                             onSearch = { searchOpen = true },
                             onFavorites = { favoritesOpen = true },
                         ) {
@@ -360,17 +361,22 @@ fun AppRoot(
                         }
                     }
                     Tab.Stations -> {
-                        val settings by vm.radioSettings.collectAsStateWithLifecycle()
+                        val stations by vm.stations.collectAsStateWithLifecycle()
                         val favState by accountVm.favorites.collectAsStateWithLifecycle()
                         val acct by accountVm.account.collectAsStateWithLifecycle()
                         val saved by vm.savedFavorites.collectAsStateWithLifecycle()
                         val favCount = if (acct == null) 0 else (favState as? FavoritesState.Loaded)?.snapshot?.playable?.size ?: saved
-                        StationsScreen(
-                            ui, settings, favoritesCount = favCount, loggedIn = acct != null,
-                            onPlay = { if (!ui.radioOn) vm.playRadio(); nowPlayingOpen = true },
-                            onStart = vm::setRadioStart,
-                            onTimes = vm::setFavoriteTimes,
-                        )
+                        val radio = stations.firstOrNull { it.id == Station.RADIO_ID } ?: stations.first()
+                        val editing = stations.firstOrNull { it.id == editingStation }
+                        if (editing != null) {
+                            StationEditorScreen(vm, editing, loggedIn = acct != null, onBack = { editingStation = null })
+                        } else {
+                            StationsScreen(
+                                ui, stationLine(radio, favCount),
+                                onPlay = { if (!ui.radioOn) vm.playRadio(); nowPlayingOpen = true },
+                                onEdit = { editingStation = radio.id },
+                            )
+                        }
                     }
                     Tab.Playlists -> PlaylistsTab(
                         playlistsVm, accountVm, ui,
@@ -460,6 +466,7 @@ fun AppRoot(
     BackHandler(enabled = albumStack.isNotEmpty() && tab == Tab.Albums && !nowPlayingOpen) { albumStack = albumStack.dropLast(1) }
     BackHandler(enabled = searchOpen && tab == Tab.Home && !nowPlayingOpen) { searchOpen = false }
     BackHandler(enabled = playlistStack.isNotEmpty() && tab == Tab.Playlists && !nowPlayingOpen) { playlistStack = playlistStack.dropLast(1) }
+    BackHandler(enabled = editingStation != null && tab == Tab.Stations && !nowPlayingOpen) { editingStation = null }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
     LaunchedEffect(nowPlayingOpen) { if (!nowPlayingOpen) infoVm.close() }
 
@@ -482,12 +489,9 @@ fun AppRoot(
 @Composable
 private fun HomeScreen(
     ui: PlayerUi,
-    settings: RadioSettings.Settings,
-    favoritesCount: Int,
-    loggedIn: Boolean,
+    /** What the radio plays, in a line for its card. */
+    radioLine: String,
     onPlay: () -> Unit,
-    onStart: (RadioSettings.Start) -> Unit,
-    onTimes: (Int) -> Unit,
     onSearch: () -> Unit,
     /** Opens the Favorites screen: its place now that it is off the bottom bar. */
     onFavorites: () -> Unit,
@@ -530,7 +534,7 @@ private fun HomeScreen(
         // The stations' place on Home (Reed, 2026-12-20): the radio is the one station until stations are built.
         Text("Pinned Stations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        RadioCard(ui, radioLine(settings, favoritesCount), onPlay)
+        RadioCard(ui, radioLine, onPlay)
         ui.message?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
@@ -541,140 +545,44 @@ private fun HomeScreen(
 }
 
 /**
- * The Stations tab (Reed, 2026-12-20, PLAN.md Albums): the radio, the one station there is, with its settings. Making
- * stations of one's own is a later project; the tab says so and nothing more.
+ * The Stations tab (PLAN.md Stations): the OnlyBoosts Radio, and its editor in place of the old Radio Settings.
+ * Stations of one's own come in the next step.
  */
 @Composable
 private fun StationsScreen(
     ui: PlayerUi,
-    settings: RadioSettings.Settings,
-    favoritesCount: Int,
-    loggedIn: Boolean,
+    radioLine: String,
     onPlay: () -> Unit,
-    onStart: (RadioSettings.Start) -> Unit,
-    onTimes: (Int) -> Unit,
+    onEdit: () -> Unit,
 ) {
-    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
         Text("Stations", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
-        RadioCard(ui, radioLine(settings, favoritesCount), onPlay)
+        RadioCard(ui, radioLine, onPlay)
         ui.message?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(Modifier.height(8.dp))
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { settingsOpen = true }.padding(vertical = 12.dp, horizontal = 4.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onEdit).padding(vertical = 12.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text("Radio Settings", style = MaterialTheme.typography.bodyLarge)
-                Text("What the radio plays and how often favorites come up", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Tune This Station", style = MaterialTheme.typography.bodyLarge)
+                Text("What it plays, how much of each and how often", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
         Text(
-            "OnlyBoosts Radio is the one station for now. Stations of your own, built from playlists, artists and favorites, come in a later version.",
+            "Stations of your own, built from playlists, albums, songs and your favorites, come in the next version.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-    if (settingsOpen) RadioSettingsSheet(ui, settings, favoritesCount, loggedIn, onStart, onTimes, onDismiss = { settingsOpen = false })
-}
-
-/** The radio's settings, from Home's menu (Reed, 2026-12-14): a list to pick from, no chips. */
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RadioSettingsSheet(
-    ui: PlayerUi,
-    settings: RadioSettings.Settings,
-    favoritesCount: Int,
-    loggedIn: Boolean,
-    onStart: (RadioSettings.Start) -> Unit,
-    onTimes: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
-            Text("Radio Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(
-                when (ui.playlist?.kind) {
-                    null -> "A change is heard from the next song."
-                    PlaylistQueue.FAVORITES -> "Your favorites are playing; these apply the next time the radio plays."
-                    Pins.ALBUM -> "An album is playing; these apply the next time the radio plays."
-                    PlaylistQueue.SONGS -> "A list of songs is playing; these apply the next time the radio plays."
-                    else -> "A playlist is playing; these apply the next time the radio plays."
-                },
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(16.dp))
-            Text("Start From", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            RadioSettings.Start.entries.forEach { st ->
-                OptionRow(
-                    if (st.range != null) "Top 100, ${st.label}" else st.label,
-                    selected = settings.start == st,
-                    enabled = st != RadioSettings.Start.FAVORITES || favoritesCount > 0,
-                ) { onStart(st) }
-            }
-            Spacer(Modifier.height(16.dp))
-            val favoritesOnly = settings.start == RadioSettings.Start.FAVORITES && favoritesCount > 0
-            Text("How Often Favorites Play", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text("Compared with any other song on the radio.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            RadioSettings.TIMES.forEach { n ->
-                OptionRow(
-                    when (n) { 1 -> "Normal"; 2 -> "Twice as often"; else -> "Three times as often" },
-                    selected = settings.favoriteTimes == n,
-                    enabled = favoritesCount > 0 && !favoritesOnly,
-                ) { onTimes(n) }
-            }
-            val note = when {
-                !loggedIn -> "Log in on the Settings tab to add your favorites to the radio."
-                favoritesCount == 0 -> "Favorite songs to add them to the radio."
-                favoritesOnly -> "With favorites only, every song is a favorite."
-                else -> null
-            }
-            note?.let {
-                Spacer(Modifier.height(4.dp))
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Play Less Often's settings are on the Settings tab.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun OptionRow(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, onClick = onClick).padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = onClick, enabled = enabled)
-        Spacer(Modifier.width(4.dp))
-        Text(
-            label, style = MaterialTheme.typography.bodyLarge,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-        )
-    }
-}
-
-/** What the radio plays, in a line, for the card. */
-internal fun radioLine(settings: RadioSettings.Settings, favoritesCount: Int): String {
-    val pool = settings.start.pool
-    return when {
-        settings.start == RadioSettings.Start.FAVORITES && favoritesCount > 0 ->
-            "Only your $favoritesCount favorite ${if (favoritesCount == 1) "song" else "songs"}, shuffled."
-        settings.start == RadioSettings.Start.FAVORITES -> "The top 100 songs of the past year, shuffled, until you have favorites."
-        favoritesCount > 0 -> "Your $favoritesCount favorite ${if (favoritesCount == 1) "song" else "songs"} and $pool, shuffled."
-        else -> pool.replaceFirstChar { it.uppercase() } + ", shuffled. Press play and let it run."
     }
 }
 
