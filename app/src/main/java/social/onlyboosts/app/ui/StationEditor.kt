@@ -3,8 +3,6 @@ package social.onlyboosts.app.ui
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import social.onlyboosts.app.radio.RemovedSong
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
@@ -47,7 +44,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,7 +68,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -214,7 +209,7 @@ fun StationEditorScreen(
                 )
                 if (!radio) {
                     Spacer(Modifier.width(8.dp))
-                    Icon(Icons.Outlined.Edit, contentDescription = "Rename", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Outlined.Edit, contentDescription = "Edit Name and Color", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
             }
             // The OnlyBoosts Radio is always there and always on Home; a station of one's own can be renamed,
@@ -236,9 +231,9 @@ fun StationEditorScreen(
             }
         }
         if (renaming) {
-            StationNameDialog("Rename Station", draft.name, "Rename", onDismiss = { renaming = false }) { name ->
+            StationNameDialog("Edit Station", draft.name, CardColor.of(draft.color), "Save", onDismiss = { renaming = false }) { name, color ->
                 renaming = false
-                save(draft.copy(name = name))
+                save(draft.copy(name = name, color = color.name))
             }
         }
         if (deleting) {
@@ -257,28 +252,6 @@ fun StationEditorScreen(
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
-            // The station itself first, its name above and its color here; then what it plays; then what it leaves
-            // out (Reed, 2026-12-21). The OnlyBoosts Radio keeps its blue.
-            if (!radio) {
-                Text(
-                    "Card Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
-                )
-                val current = CardColor.of(draft.color)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CardColor.entries.forEach { c ->
-                        Box(
-                            Modifier.size(44.dp).clip(CircleShape).background(Brush.linearGradient(listOf(c.light, c.dark)))
-                                .clickable { save(draft.copy(color = c.name)) }
-                                .semantics { contentDescription = c.label + if (c == current) ", chosen" else "" },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (c == current) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White)
-                        }
-                    }
-                }
-                HorizontalDivider(Modifier.padding(top = 18.dp, bottom = 6.dp))
-            }
             MixHeader(draft, built)
             if (draft.sources.isEmpty()) {
                 Text(

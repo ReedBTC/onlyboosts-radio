@@ -66,6 +66,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -290,25 +293,51 @@ fun NewStationRow(onClick: () -> Unit) {
 
 /** Asks for a station's name: for a new station and for Rename. */
 @Composable
-fun StationNameDialog(title: String, initial: String, confirm: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+fun StationNameDialog(
+    title: String,
+    initial: String,
+    initialColor: CardColor,
+    confirm: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String, CardColor) -> Unit,
+) {
     var name by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+    // The card's color is chosen with its name (Reed, 2026-12-21), here and when the pencil reopens this.
+    var color by remember { mutableStateOf(initialColor) }
     val focus = remember { FocusRequester() }
     val ok = name.text.isNotBlank()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { if (it.text.length <= MAX_NAME) name = it },
-                singleLine = true,
-                label = { Text("Name") },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (ok) onConfirm(name.text.trim()) }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            )
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (it.text.length <= MAX_NAME) name = it },
+                    singleLine = true,
+                    label = { Text("Name") },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (ok) onConfirm(name.text.trim(), color) }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
+                Text("Color", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
+                CardColor.entries.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        row.forEach { c ->
+                            Box(
+                                Modifier.size(44.dp).clip(CircleShape).background(Brush.linearGradient(listOf(c.light, c.dark)))
+                                    .clickable { color = c }
+                                    .semantics { contentDescription = c.label + if (c == color) ", chosen" else "" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (c == color) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White)
+                            }
+                        }
+                    }
+                }
+            }
         },
-        confirmButton = { TextButton(enabled = ok, onClick = { onConfirm(name.text.trim()) }) { Text(confirm) } },
+        confirmButton = { TextButton(enabled = ok, onClick = { onConfirm(name.text.trim(), color) }) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
     LaunchedEffect(Unit) { focus.requestFocus() }

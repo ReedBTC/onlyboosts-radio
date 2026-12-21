@@ -418,12 +418,15 @@ fun AppRoot(
         }
 
         if (namingStation) {
-            StationNameDialog("New Station", "", "Create", onDismiss = { namingStation = false }) { name ->
+            // It offers a color no other station has, so a new card stands apart.
+            StationNameDialog(
+                "New Station", "", CardColor.next(stations.map { it.color }), "Create", onDismiss = { namingStation = false },
+            ) { name, color ->
                 namingStation = false
                 // Its editor opens over the Stations tab, so Done lands where the new station is listed (Reed,
                 // 2026-12-21).
                 tab = Tab.Stations
-                editingStation = vm.newStation(name)
+                editingStation = vm.newStation(name, color)
             }
         }
         // A station's editor opens over the tab its card is on (Home or Stations), and Back returns there.
