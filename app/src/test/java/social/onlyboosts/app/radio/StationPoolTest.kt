@@ -351,14 +351,39 @@ class StationPoolTest {
 
     @Test fun aPhoneNewToStationsStartsWithTheRadio() {
         val radio = Stations.fromRadioSettings(RadioSettings.Start.YEAR, 1)
-        assertEquals(listOf(radio), Stations.startingList(null, 1) { radio })
+        assertEquals(listOf(radio), Stations.startingList(null, 1, 5L) { radio })
     }
 
     @Test fun aDeletedRadioStaysDeleted() {
         val radio = Stations.fromRadioSettings(RadioSettings.Start.YEAR, 1)
-        assertEquals(emptyList<Station>(), Stations.startingList(emptyList(), 2) { radio })
+        assertEquals(emptyList<Station>(), Stations.startingList(emptyList(), 3, 5L) { radio })
+        val own = Station("s1", "Late Night", emptyList(), addedAt = 4, editedAt = 4)
+        assertEquals(listOf(own), Stations.startingList(listOf(own), 3, 5L) { radio })
+    }
+
+    // The backup's times (2026-12-21).
+
+    @Test fun stationsMadeBeforeTimesAreDatedButTheStockRadioIsNot() {
         val own = Station("s1", "Late Night", emptyList())
-        assertEquals(listOf(own), Stations.startingList(listOf(own), 2) { radio })
+        val stock = Stations.stock()
+        val tuned = Stations.fromRadioSettings(RadioSettings.Start.MONTH, 3)
+        val out = Stations.startingList(listOf(stock, own, tuned), 2, 77L) { error("not asked") }
+        assertTrue(out[0].untouched)
+        assertEquals(77L, out[1].addedAt); assertEquals(77L, out[1].editedAt)
+        assertEquals(77L, out[2].addedAt)
+        // Version 3 lists are left as they are.
+        assertEquals(listOf(own), Stations.startingList(listOf(own), 3, 77L) { error("not asked") })
+    }
+
+    @Test fun aChangeIsDatedLaterThanTheLastAndAnUnchangedStationKeepsItsTimes() {
+        val a = Station("s1", "A", emptyList(), addedAt = 10, editedAt = 50)
+        val renamed = a.copy(name = "B", addedAt = 0, editedAt = 0)
+        val out = Stations.stamped(listOf(a), listOf(renamed), nowMs = 40)
+        assertEquals(10L, out[0].addedAt)
+        assertEquals(51L, out[0].editedAt) // the clock behind the last change still moves it forward
+        assertEquals(listOf(a), Stations.stamped(listOf(a), listOf(a.copy(addedAt = 0, editedAt = 0)), 99))
+        val made = Stations.stamped(listOf(a), listOf(a, Station("s2", "New", emptyList())), 99)[1]
+        assertEquals(99L, made.addedAt); assertEquals(99L, made.editedAt)
     }
 
     // How often, in the shuffle.

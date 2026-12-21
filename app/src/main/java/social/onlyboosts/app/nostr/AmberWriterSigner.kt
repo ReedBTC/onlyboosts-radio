@@ -21,18 +21,21 @@ class AmberWriterSigner(
     private val context: Context,
     private val signerPackage: String,
     private val pubkey: String,
+    /** False for work the listener did not just ask for (the backup in the background): the signer is never put on screen. */
+    private val prompts: Boolean = true,
 ) : FavoritesWriter.Signer {
 
     override val canDecrypt: Boolean = signerPackage != AmberSigner.VIEW_ONLY
 
     override suspend fun decrypt(ciphertext: String, prompt: Boolean): String? {
         query("NIP44_DECRYPT", arrayOf(ciphertext, pubkey, pubkey), "result")?.let { return it }
-        if (!prompt) return null
+        if (!prompt || !prompts) return null
         return AmberSigner.parseResult(SignerPrompts.ask(AmberSigner.decryptIntent(signerPackage, ciphertext, pubkey)))
     }
 
     override suspend fun encrypt(plaintext: String): String? {
         query("NIP44_ENCRYPT", arrayOf(plaintext, pubkey, pubkey), "result")?.let { return it }
+        if (!prompts) return null
         val intent = request(plaintext, "nip44_encrypt").apply { putExtra("pubkey", pubkey) }
         return AmberSigner.parseResult(SignerPrompts.ask(intent))
     }
@@ -40,6 +43,7 @@ class AmberWriterSigner(
     override suspend fun sign(template: FavoritesWriter.Template): NostrEvent? {
         val unsigned = unsignedJson(template)
         query("SIGN_EVENT", arrayOf(unsigned, "", pubkey), "event")?.let { return parseSigned(it, template) }
+        if (!prompts) return null
         val answer = SignerPrompts.ask(request(unsigned, "sign_event")) ?: return null
         answer.getStringExtra("event")?.let { return parseSigned(it, template) }
         // Older signers answer with the signature alone.

@@ -636,6 +636,8 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun logOut() {
         loadJob?.cancel()
+        // Stations and pins go back to what a phone starts with; the account's backup keeps them (Reed, 2026-12-21).
+        account.value?.let { social.onlyboosts.app.backup.Backup.resetPhone(app, it.pubkey) }
         AccountStore.logOut(app)
         // Logging out of Nostr disconnects the wallet too (Reed, 2026-12-13); a wallet connected with no login stays.
         social.onlyboosts.app.wallet.WalletConnection.disconnect(app)

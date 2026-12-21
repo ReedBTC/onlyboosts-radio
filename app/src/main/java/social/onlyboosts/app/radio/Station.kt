@@ -6,7 +6,7 @@ import social.onlyboosts.app.data.Song
 /**
  * A station (Reed, 2026-12-21, PLAN.md Stations): a name and the sources it blends, each tuned by how many of its
  * songs it brings and how often each of them plays. It plays forever, in rounds, like the radio always has.
- * Kept on the phone ([Stations]).
+ * Kept on the phone ([Stations]) and, for a member who is logged in, backed up to Nostr ([social.onlyboosts.app.backup]).
  */
 @Serializable
 data class Station(
@@ -22,7 +22,20 @@ data class Station(
     val removed: List<RemovedSong> = emptyList(),
     /** Its card's color, by name (ui.CardColor); the OnlyBoosts Radio's blue when unset (Reed, 2026-12-21). */
     val color: String? = null,
+    /**
+     * When the listener made it (or restored it), and when they last changed it, in milliseconds: the backup's
+     * rules ([social.onlyboosts.app.backup.BackupMerge]). Both 0 on a station the app starts with and the listener
+     * has not touched, which never overwrites the account's copy.
+     */
+    val addedAt: Long = 0,
+    val editedAt: Long = 0,
 ) {
+    /** Untouched since the app made it: a phone's starting station, which the account's own copy always replaces. */
+    val untouched: Boolean get() = addedAt == 0L && editedAt == 0L
+
+    /** The same station, its times aside. */
+    fun sameAs(other: Station) = copy(addedAt = 0, editedAt = 0) == other.copy(addedAt = 0, editedAt = 0)
+
     companion object {
         /** The OnlyBoosts Radio, the station a phone starts with; it can be deleted like any other. */
         const val RADIO_ID = "radio"

@@ -75,6 +75,9 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -132,6 +135,7 @@ fun AccountScreen(
     }
     var defaultMessage by remember { mutableStateOf(DefaultBoostMessage.load(context)) }
     var editingMessage by rememberSaveable { mutableStateOf(false) }
+    var askingLogOut by rememberSaveable { mutableStateOf(false) }
     // The balance is asked for when this tab opens and again after a boost (the boost marks it out of date); never on a timer.
     LaunchedEffect(wallet.connected, balance.at) { if (wallet.connected) onRefreshWallet() }
 
@@ -149,7 +153,7 @@ fun AccountScreen(
                 if (acct == null) {
                     Text("Not Logged In", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Log in with Nostr to bring your favorites from OnlyBoosts and the other apps that share them, get recommendations and boost under your own name.",
+                        "Log in with Nostr to back up your stations and pins, bring your favorites from OnlyBoosts and the other apps that share them, get recommendations and boost under your own name.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
@@ -189,6 +193,18 @@ fun AccountScreen(
                 SettingRow(Icons.Outlined.Block, "Don't Recommend", "Left out of the stations and of recommendations",
                     value = lists.dontRecommend?.entries?.size?.toString(), chevron = true) { managing = PrivateListWriter.DONT_RECOMMEND }
             }
+            // The backup of the stations and Home's pins (Reed, 2026-12-21); a tap tries again now.
+            val backup by social.onlyboosts.app.backup.Backup.status.collectAsStateWithLifecycle()
+            val unsaved by social.onlyboosts.app.backup.Backup.pending.collectAsStateWithLifecycle()
+            val (icon, detail) = when (backup.state) {
+                social.onlyboosts.app.backup.Backup.State.VIEW_ONLY ->
+                    Icons.Outlined.CloudOff to "Kept on this phone only: a view-only login can't back them up."
+                social.onlyboosts.app.backup.Backup.State.PROBLEM -> Icons.Outlined.CloudOff to (backup.text ?: "Not backed up.")
+                social.onlyboosts.app.backup.Backup.State.SAVING -> Icons.Outlined.CloudSync to "Backing up to Nostr…"
+                else -> if (unsaved) Icons.Outlined.CloudSync to "Backing up to Nostr…"
+                    else Icons.Outlined.CloudDone to "Backed up to Nostr, readable only by you."
+            }
+            SettingRow(icon, "Stations And Pins", detail) { social.onlyboosts.app.backup.Backup.saveNow() }
         }
 
         // Every setting, under the lists and above Log Out (Reed, 2026-12-21). A wallet needs no Nostr login (Reed,
@@ -237,8 +253,34 @@ fun AccountScreen(
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(Modifier.padding(horizontal = 20.dp))
             Spacer(Modifier.height(4.dp))
-            SettingRow(Icons.AutoMirrored.Outlined.Logout, "Log Out", null, danger = true, onClick = vm::logOut)
+            val unsaved by social.onlyboosts.app.backup.Backup.pending.collectAsStateWithLifecycle()
+            SettingRow(Icons.AutoMirrored.Outlined.Logout, "Log Out", null, danger = true) {
+                if (unsaved) askingLogOut = true else vm.logOut()
+            }
         }
+    }
+
+    // Logging out puts the stations and pins back to what a phone starts with (Reed, 2026-12-21); anything the
+    // account has not got yet would be lost, so that is asked first.
+    if (askingLogOut) {
+        AlertDialog(
+            onDismissRequest = { askingLogOut = false },
+            title = { Text("Not Backed Up Yet") },
+            text = {
+                Text(
+                    "Some changes to your stations or pins haven't reached Nostr yet. Logging out erases them from this phone; " +
+                        "what's already backed up comes back when you log in again.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { askingLogOut = false; vm.logOut() }) {
+                    Text("Log Out Anyway", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { askingLogOut = false; social.onlyboosts.app.backup.Backup.saveNow() }) { Text("Back Up First") }
+            },
+        )
     }
 
     if (editingMessage) {

@@ -137,6 +137,7 @@ internal fun AddToStationDialog(
                     Spacer(Modifier.width(14.dp))
                     Text("New Station From This", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                 }
+                PhoneOnlyNote(onLogIn = null)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },

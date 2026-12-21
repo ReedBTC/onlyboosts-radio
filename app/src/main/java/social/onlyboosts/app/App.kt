@@ -7,5 +7,6 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         ProblemReport.install(this)
+        social.onlyboosts.app.backup.Backup.start(this)
     }
 }

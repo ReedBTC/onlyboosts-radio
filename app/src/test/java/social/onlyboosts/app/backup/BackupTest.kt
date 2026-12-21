@@ -1,0 +1,327 @@
+package social.onlyboosts.app.backup
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import social.onlyboosts.app.backup.BackupMerge.Remote
+import social.onlyboosts.app.backup.BackupMerge.Side
+import social.onlyboosts.app.data.Pin
+import social.onlyboosts.app.data.Song
+import social.onlyboosts.app.favorites.FavoritesWriter
+import social.onlyboosts.app.favorites.FavoritesWriterTest.Key
+import social.onlyboosts.app.nostr.NostrEvent
+import social.onlyboosts.app.nostr.RelayReader
+import social.onlyboosts.app.radio.Station
+import social.onlyboosts.app.radio.StationSource
+import social.onlyboosts.app.radio.Stations
+import java.util.Base64
+import java.util.UUID
+import kotlin.random.Random
+
+/**
+ * The backup of stations and pins (Reed, 2026-12-21). The merge's rules, then whole backups against relays held in
+ * memory with a throwaway key and a stand-in codec (reversible, not encryption). Nothing is published anywhere.
+ */
+class BackupTest {
+
+    private fun st(id: String, name: String = id, added: Long = 10, edited: Long = added, pinned: Boolean = false) =
+        Station(id, name, listOf(StationSource(StationSource.Kind.CHART, range = "1y")), pinned = pinned, addedAt = added, editedAt = edited)
+
+    private fun pin(guid: String, at: Long, title: String = guid) = Pin(social.onlyboosts.app.data.Pins.PLAYLIST, guid, title, at = at)
+
+    private fun side(stations: List<Station> = emptyList(), gone: Map<String, Long> = emptyMap(), pins: List<Pin> = emptyList(), unpinned: Map<String, Long> = emptyMap()) =
+        Side(stations, gone, pins, unpinned)
+
+    private fun remote(stations: List<Station>, gone: Map<String, Long> = emptyMap(), pins: List<Pin> = emptyList(), unpinned: Map<String, Long> = emptyMap(), docs: Map<String, StationDoc>? = null) =
+        Remote(ListDoc(stations.map { ListEntry(it.id, it.addedAt) }, gone, pins, unpinned), docs ?: stations.associate { it.id to StationDoc(station = it) })
+
+    private val now = 1_000_000L
+
+    // The merge.
+
+    @Test fun aNewPhoneTakesTheAccountsStationsAndOffersNothingOfItsOwn() {
+        val radio = Stations.stock()
+        val m = BackupMerge.merge(side(listOf(radio)), remote(listOf(st("a"), st("b"))), now)
+        assertEquals(listOf("a", "b"), m.side.stations.map { it.id })
+        assertEquals(listOf("a", "b"), m.list.stations.map { it.id })
+    }
+
+    @Test fun anUntouchedRadioNeverOverwritesTheAccountsRadio() {
+        val tuned = Stations.stock().copy(name = "My Radio", addedAt = 0, editedAt = 50)
+        val m = BackupMerge.merge(side(listOf(Stations.stock())), remote(listOf(tuned)), now)
+        assertEquals("My Radio", m.side.stations.single().name)
+    }
+
+    @Test fun anAccountWithNoBackupTakesEverythingThePhoneHas() {
+        val m = BackupMerge.merge(side(listOf(Stations.stock(), st("a"))), Remote(null, emptyMap()), now)
+        assertEquals(listOf(Station.RADIO_ID, "a"), m.list.stations.map { it.id })
+    }
+
+    @Test fun aStationIsNeverLostByBeingAbsent() {
+        // The other phone's list never heard of "mine": it is kept, and the list gains it.
+        val m = BackupMerge.merge(side(listOf(st("mine"))), remote(listOf(st("a"))), now)
+        assertEquals(listOf("a", "mine"), m.list.stations.map { it.id })
+        assertTrue(BackupMerge.dropsNothing(remote(listOf(st("a"))).list, m.list))
+    }
+
+    @Test fun aDeleteOnOnePhoneDeletesOnTheOtherAndALaterAddBringsItBack() {
+        val gone = BackupMerge.merge(side(listOf(st("a", added = 50))), remote(emptyList(), gone = mapOf("a" to 100)), now)
+        assertTrue(gone.side.stations.isEmpty())
+        assertEquals(100L, gone.side.gone["a"])
+        val back = BackupMerge.merge(side(listOf(st("a", added = 200))), remote(emptyList(), gone = mapOf("a" to 100)), now)
+        assertEquals(listOf("a"), back.side.stations.map { it.id })
+    }
+
+    @Test fun aStationsOwnTombstoneWinsWhenTheListMissedTheDelete() {
+        val r = Remote(ListDoc(listOf(ListEntry("a", 10))), mapOf("a" to StationDoc(goneAt = 90)))
+        assertTrue(BackupMerge.merge(side(listOf(st("a", added = 10))), r, now).side.stations.isEmpty())
+    }
+
+    @Test fun theNewestChangeToAStationWinsEitherWay() {
+        val mine = st("a", "Mine", added = 10, edited = 300)
+        val theirs = st("a", "Theirs", added = 10, edited = 200)
+        assertEquals("Mine", BackupMerge.merge(side(listOf(mine)), remote(listOf(theirs)), now).side.stations.single().name)
+        val newer = st("a", "Newer", added = 10, edited = 400)
+        assertEquals("Newer", BackupMerge.merge(side(listOf(mine)), remote(listOf(newer)), now).side.stations.single().name)
+    }
+
+    @Test fun aStationWhoseNoteHasNotComeStaysOnTheList() {
+        val r = Remote(ListDoc(listOf(ListEntry("a", 10), ListEntry("b", 10))), mapOf("a" to StationDoc(station = st("a"))))
+        val m = BackupMerge.merge(side(), r, now)
+        assertEquals(listOf("a", "b"), m.list.stations.map { it.id })
+        assertEquals(listOf("a"), m.side.stations.map { it.id })
+    }
+
+    @Test fun pinsFollowTheSameRules() {
+        // An unpin later than the pin wins; a pin later than the unpin wins; a tie keeps this phone's names.
+        val m = BackupMerge.merge(
+            side(pins = listOf(pin("p1", 10), pin("p2", 300), pin("p3", 50, "Fresh Name"))),
+            remote(emptyList(), pins = listOf(pin("p3", 50, "Old Name"), pin("p4", 20)), unpinned = mapOf("playlist:p1" to 20, "playlist:p2" to 200)),
+            now,
+        )
+        assertEquals(listOf("p3", "p4", "p2"), m.side.pins.map { it.guid })
+        assertEquals("Fresh Name", m.side.pins.first().title)
+    }
+
+    @Test fun mergingTwiceChangesNothing() {
+        val m = BackupMerge.merge(side(listOf(st("a", edited = 99), st("c")), gone = mapOf("x" to 5)), remote(listOf(st("a"), st("b")), gone = mapOf("y" to 7)), now)
+        val again = BackupMerge.merge(m.side, Remote(m.list, m.side.stations.associate { it.id to StationDoc(station = it) }), now)
+        assertEquals(m.side, again.side)
+        assertTrue(BackupMerge.sameList(m.list, again.list))
+    }
+
+    @Test fun oldDeletionsAreForgotten() {
+        val m = BackupMerge.merge(side(gone = mapOf("old" to 1L, "new" to now)), Remote(null, emptyMap()), now + BackupMerge.FORGET_AFTER_MS - 5)
+        assertEquals(setOf("new"), m.side.gone.keys)
+    }
+
+    @Test fun theGuardCatchesAStationLeftOutUnasked() {
+        val before = ListDoc(listOf(ListEntry("a", 10), ListEntry("b", 10)))
+        assertFalse(BackupMerge.dropsNothing(before, ListDoc(listOf(ListEntry("a", 10)))))
+        assertTrue(BackupMerge.dropsNothing(before, ListDoc(listOf(ListEntry("a", 10)), gone = mapOf("b" to 11))))
+    }
+
+    // The notes.
+
+    @Test fun aNoteIsAJsonObjectTheWebsiteCannotOpenAndComesBackWhole() {
+        val doc = StationDoc(station = st("s1a2b3"))
+        val text = BackupDocs.encodeStation(doc)
+        assertTrue(Json.parseToJsonElement(text) is JsonObject)
+        assertEquals(BackupDocs.Opened.Doc(doc), BackupDocs.decodeStation(text, "s1a2b3"))
+        // A note about another station under this one's d is not this one's.
+        assertEquals(BackupDocs.Opened.Bad, BackupDocs.decodeStation(text, "other"))
+        assertEquals(BackupDocs.Opened.Newer, BackupDocs.decodeStation("""{"v":2,"z":""}""", "s1a2b3"))
+        assertEquals(BackupDocs.Opened.Bad, BackupDocs.decodeList("""[["a","b"]]"""))
+    }
+
+    @Test fun aStationHoldsAbout200SongsAddedOneAtATime() {
+        val rnd = Random(7)
+        fun word() = (1..rnd.nextInt(3, 9)).map { ('a'..'z').random(rnd) }.joinToString("")
+        fun song(): Song {
+            val album = UUID.randomUUID().toString()
+            val host = listOf("https://media.rssblue.com/", "https://op3.dev/e/https://www.wavlake.com/track/", "https://d12wklypp119aj.cloudfront.net/").random(rnd)
+            return Song(UUID.randomUUID().toString(), album, "${word()} ${word()}", word(), "${word()} ${word()}",
+                host + "art/" + UUID.randomUUID() + ".jpg", host + "audio/" + UUID.randomUUID() + ".mp3", feedUrl = "https://feeds.example.com/$album")
+        }
+        val big = st("s1").copy(sources = listOf(StationSource(StationSource.Kind.SONGS, songs = List(200) { song() })))
+        val bytes = BackupDocs.bytes(BackupDocs.encodeStation(StationDoc(station = big)))
+        assertTrue("200 songs took $bytes bytes", bytes <= BackupDocs.MAX_PLAINTEXT)
+    }
+
+    @Test fun onlyStationIdsThisAppMakesAreRead() {
+        assertEquals("s0123abcd", BackupDocs.idOf("onlyboosts:station:s0123abcd"))
+        assertNull(BackupDocs.idOf("onlyboosts:station:a b"))
+        assertNull(BackupDocs.idOf("onlyboosts:settings"))
+    }
+
+    // Whole backups, two phones against the same relays.
+
+    private val me = Key("ob-backup-test-member")
+    private fun enc(text: String): String {
+        val t = text.toByteArray(Charsets.UTF_8)
+        val body = ByteArray(maxOf(32, t.size)).also { t.copyInto(it) }
+        return Base64.getEncoder().encodeToString(byteArrayOf(2) + ByteArray(32) + byteArrayOf((t.size shr 8).toByte(), t.size.toByte()) + body + ByteArray(32))
+    }
+    private fun dec(c: String): String? {
+        val b = try { Base64.getDecoder().decode(c) } catch (e: IllegalArgumentException) { return null }
+        if (b.size < 99 || b[0] != 2.toByte()) return null
+        return String(b, 35, ((b[33].toInt() and 0xff) shl 8) or (b[34].toInt() and 0xff), Charsets.UTF_8)
+    }
+
+    private inner class Signer(var opens: Boolean = true, var signs: Boolean = true) : FavoritesWriter.Signer {
+        override val canDecrypt = true
+        override suspend fun decrypt(ciphertext: String, prompt: Boolean) = if (opens) dec(ciphertext) else null
+        override suspend fun encrypt(plaintext: String) = enc(plaintext)
+        override suspend fun sign(template: FavoritesWriter.Template) = if (signs) me.sign(template) else null
+    }
+
+    /** The relays: the newest note under each d. */
+    private val relay = HashMap<String, NostrEvent>()
+    private var trusted = true
+    private var lands = true
+    private val published = mutableListOf<NostrEvent>()
+    private var clockS = 1_000L
+
+    private class Mem : StationSync.Opened {
+        val m = HashMap<String, Pair<String, String>>()
+        override fun get(d: String, eventId: String) = m[d]?.takeIf { it.first == eventId }?.second
+        override fun put(d: String, eventId: String, plaintext: String) { m[d] = eventId to plaintext }
+    }
+
+    private fun sync(local: Side, signer: Signer = Signer(), opened: StationSync.Opened = Mem()) = runBlocking {
+        clockS += 5
+        StationSync(
+            StationSync.Deps(
+                pubkey = me.pk, signer = signer,
+                read = { ds -> RelayReader.Each(trusted, relay.filterKeys { it in ds }) },
+                publish = { ev ->
+                    published += ev
+                    if (lands) relay[ev.tags.first { it[0] == "d" }[1]] = ev
+                    FavoritesWriter.PublishResult(lands, emptyList())
+                },
+                opened = opened,
+                nowMs = { clockS * 1000 },
+            ),
+        ).run(local)
+    }
+
+    private fun plain(d: String) = dec(relay[d]!!.content)!!
+
+    @Test fun twoPhonesStayTogether() {
+        // Phone A: the radio and a station of its own; the account has no backup yet.
+        val a1 = sync(side(listOf(Stations.stock(), st("s1", "Late Night")), pins = listOf(pin("p1", 5))))
+        assertEquals(StationSync.Status.SAVED, a1.status)
+        assertEquals(setOf(BackupDocs.LIST_D, BackupDocs.stationD(Station.RADIO_ID), BackupDocs.stationD("s1")), relay.keys)
+        relay.values.forEach { ev ->
+            assertEquals(BackupDocs.KIND, ev.kind)
+            assertEquals(listOf("d", "alt"), ev.tags.map { it[0] })
+            assertTrue(ev.verify())
+        }
+
+        // Phone B, new: its untouched radio offers nothing; it gets both stations and the pin.
+        val b1 = sync(side(listOf(Stations.stock())))
+        assertEquals(StationSync.Status.UNCHANGED, b1.status)
+        assertEquals(listOf(Station.RADIO_ID, "s1"), b1.merged!!.side.stations.map { it.id })
+        assertEquals(listOf("p1"), b1.merged!!.side.pins.map { it.guid })
+
+        // B renames Late Night; A, which never changed it, gets the new name.
+        val renamed = b1.merged!!.side.stations[1].copy(name = "Later Night", editedAt = clockS * 1000)
+        assertEquals(StationSync.Status.SAVED, sync(b1.merged!!.side.copy(stations = listOf(b1.merged!!.side.stations[0], renamed))).status)
+        val a2 = sync(a1.merged!!.side)
+        assertEquals("Later Night", a2.merged!!.side.stations.first { it.id == "s1" }.name)
+
+        // A deletes it: the station's own note becomes a tombstone, and B loses it too.
+        published.clear()
+        val gone = a2.merged!!.side.let { it.copy(stations = it.stations.filterNot { s -> s.id == "s1" }, gone = mapOf("s1" to clockS * 1000)) }
+        assertEquals(StationSync.Status.SAVED, sync(gone).status)
+        assertTrue(BackupDocs.decodeStation(plain(BackupDocs.stationD("s1")), "s1").let { it is BackupDocs.Opened.Doc && it.doc.station == null })
+        assertEquals(listOf(Station.RADIO_ID), sync(b1.merged!!.side).merged!!.side.stations.map { it.id })
+    }
+
+    @Test fun nothingChangedWritesNothing() {
+        val first = sync(side(listOf(st("s1"))))
+        published.clear()
+        val again = sync(first.merged!!.side)
+        assertEquals(StationSync.Status.UNCHANGED, again.status)
+        assertTrue(published.isEmpty())
+    }
+
+    @Test fun aReadThatCannotBeBelievedWritesNothing() {
+        trusted = false
+        assertEquals(StationSync.Status.DEGRADED, sync(side(listOf(st("s1")))).status)
+        assertTrue(published.isEmpty())
+    }
+
+    @Test fun aBackupThisSignerCannotOpenIsNeverWrittenOver() {
+        sync(side(listOf(st("s1"))))
+        published.clear()
+        val r = sync(side(listOf(st("s2"))), Signer(opens = false))
+        assertEquals(StationSync.Status.LOCKED, r.status)
+        assertNull(r.merged)
+        assertTrue(published.isEmpty())
+    }
+
+    @Test fun aBackupANewerVersionWroteIsNeverWrittenOver() {
+        relay[BackupDocs.LIST_D] = me.sign(BackupDocs.KIND, listOf(listOf("d", BackupDocs.LIST_D)), enc("""{"v":9,"z":"x"}"""), 100)
+        assertEquals(StationSync.Status.NEWER, sync(side(listOf(st("s1")))).status)
+        assertTrue(published.isEmpty())
+    }
+
+    @Test fun aNoteBySomeoneElseIsNotRead() {
+        val other = Key("someone-else")
+        relay[BackupDocs.LIST_D] = other.sign(BackupDocs.KIND, listOf(listOf("d", BackupDocs.LIST_D)), enc(BackupDocs.encodeList(ListDoc())), 100)
+        assertEquals(StationSync.Status.LOCKED, sync(side(listOf(st("s1")))).status)
+        assertTrue(published.isEmpty())
+    }
+
+    @Test fun aSignerThatSaysNoPublishesNothing() {
+        assertEquals(StationSync.Status.SIGNER, sync(side(listOf(st("s1"))), Signer(signs = false)).status)
+        assertTrue(published.isEmpty())
+    }
+
+    @Test fun aNoteNoRelayTookIsNotCountedSaved() {
+        lands = false
+        val r = sync(side(listOf(st("s1"))))
+        assertEquals(StationSync.Status.PARTLY, r.status)
+        assertEquals(2, r.unsent)
+    }
+
+    @Test fun aStationTooBigIsKeptOffTheAccountAndTheRestIsSaved() {
+        val huge = st("big").copy(sources = listOf(StationSource(StationSource.Kind.SONGS, songs = List(3000) {
+            Song(UUID.randomUUID().toString(), UUID.randomUUID().toString(), UUID.randomUUID().toString(), "x", "y", null, "https://a.example/" + UUID.randomUUID())
+        })))
+        val r = sync(side(listOf(st("small"), huge)))
+        assertEquals(StationSync.Status.PARTLY, r.status)
+        assertEquals(listOf("big"), r.tooBig)
+        assertFalse(relay.containsKey(BackupDocs.stationD("big")))
+        val list = (BackupDocs.decodeList(plain(BackupDocs.LIST_D)) as BackupDocs.Opened.Doc).doc
+        assertEquals(listOf("small"), list.stations.map { it.id })
+        // The phone keeps it.
+        assertEquals(listOf("small", "big"), r.merged!!.side.stations.map { it.id })
+    }
+
+    @Test fun anOpenedNoteIsNotOpenedAgain() {
+        sync(side(listOf(st("s1"))))
+        val opened = Mem()
+        var asked = 0
+        val counting = object : FavoritesWriter.Signer {
+            override val canDecrypt = true
+            override suspend fun decrypt(ciphertext: String, prompt: Boolean): String? { asked++; return dec(ciphertext) }
+            override suspend fun encrypt(plaintext: String) = enc(plaintext)
+            override suspend fun sign(template: FavoritesWriter.Template) = me.sign(template)
+        }
+        runBlocking {
+            val deps = StationSync.Deps(me.pk, counting, { ds -> RelayReader.Each(true, relay.filterKeys { it in ds }) },
+                { FavoritesWriter.PublishResult(true, emptyList()) }, opened, nowMs = { clockS * 1000 })
+            StationSync(deps).run(side())
+            val first = asked
+            StationSync(deps).run(side())
+            assertEquals(first, asked)
+        }
+    }
+}

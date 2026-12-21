@@ -59,6 +59,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        social.onlyboosts.app.backup.Backup.onForeground()
+    }
+
     override fun onDestroy() {
         SignerPrompts.detach(signerLauncher)
         super.onDestroy()

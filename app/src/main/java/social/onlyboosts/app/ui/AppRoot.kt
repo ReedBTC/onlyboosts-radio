@@ -400,6 +400,7 @@ fun AppRoot(
                         onNewStation = { namingStation = true },
                         onPin = { st -> vm.updateStation(st.copy(pinned = !st.pinned)) },
                         onDelete = vm::deleteStation,
+                        onLogIn = { tab = Tab.Account },
                     )
                     Tab.Playlists -> PlaylistsTab(
                         playlistsVm, accountVm, ui,
@@ -663,6 +664,8 @@ private fun StationsScreen(
     /** Pins a station to Home or takes it off. */
     onPin: (Station) -> Unit,
     onDelete: (String) -> Unit,
+    /** Opens the Account tab, where the listener logs in to back their stations up. */
+    onLogIn: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
@@ -679,6 +682,7 @@ private fun StationsScreen(
         }
         Spacer(Modifier.height(8.dp))
         NewStationRow(onNewStation)
+        PhoneOnlyNote(onLogIn)
         if (own.isEmpty()) {
             Spacer(Modifier.height(8.dp))
             Text(

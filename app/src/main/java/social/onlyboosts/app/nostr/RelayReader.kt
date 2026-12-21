@@ -107,6 +107,35 @@ object RelayReader {
         extraRelays: List<String> = emptyList(),
         dTag: String? = null,
         waitWhenEmpty: Boolean = false,
+    ): Result = read(pubkey, kind, relays, extraRelays, dTag?.let { listOf(it) }, waitWhenEmpty)
+
+    /** What [readNewestEach] found: the newest verified event for each `d` asked for that any relay holds. */
+    data class Each(val trusted: Boolean, val events: Map<String, NostrEvent>)
+
+    /**
+     * The newest event of a kind for each of [dTags] (addressable events, one request to each relay), with the same
+     * rule for believing the answer as [readNewest].
+     */
+    suspend fun readNewestEach(
+        pubkey: String,
+        kind: Int,
+        dTags: List<String>,
+        relays: List<String> = READ_RELAYS,
+        extraRelays: List<String> = emptyList(),
+        waitWhenEmpty: Boolean = true,
+    ): Each {
+        val r = read(pubkey, kind, relays, extraRelays, dTags.distinct(), waitWhenEmpty)
+        val byD = r.seen.groupBy { ev -> ev.tags.firstOrNull { it.size >= 2 && it[0] == "d" }?.get(1).orEmpty() }
+        return Each(r.trusted, byD.mapValues { (_, evs) -> newest(evs)!! }.filterKeys { it in dTags })
+    }
+
+    private suspend fun read(
+        pubkey: String,
+        kind: Int,
+        relays: List<String>,
+        extraRelays: List<String>,
+        dTags: List<String>?,
+        waitWhenEmpty: Boolean,
     ): Result = coroutineScope {
         val urls = relaySet(relays, extraRelays)
         val need = maxOf(1, minOf(MIN_ANSWERS, urls.size))
@@ -132,7 +161,7 @@ object RelayReader {
             }
         }
 
-        val rows = urls.map { url -> async { readOne(url, pubkey, kind, dTag, stopSignal, onAnswer, onEvent) } }.awaitAll()
+        val rows = urls.map { url -> async { readOne(url, pubkey, kind, dTags, stopSignal, onAnswer, onEvent) } }.awaitAll()
         graceJob?.cancel()
         lateJob?.cancel()
 
@@ -153,7 +182,7 @@ object RelayReader {
         url: String,
         pubkey: String,
         kind: Int,
-        dTag: String?,
+        dTags: List<String>?,
         stop: CompletableDeferred<Unit>,
         onAnswer: () -> Unit,
         onEvent: () -> Unit,
@@ -167,7 +196,7 @@ object RelayReader {
             add(buildJsonObject {
                 putJsonArray("kinds") { add(kind) }
                 putJsonArray("authors") { add(pubkey) }
-                if (dTag != null) putJsonArray("#d") { add(dTag) }
+                if (dTags != null) putJsonArray("#d") { dTags.forEach { add(it) } }
             })
         }.toString()
 
@@ -186,7 +215,7 @@ object RelayReader {
                     when {
                         type == "EVENT" && id == subId -> {
                             val ev = NostrEvent.fromJson(msg.getOrNull(2))
-                            if (ev != null && accepts(ev, pubkey, kind, dTag)) {
+                            if (ev != null && acceptsAny(ev, pubkey, kind, dTags)) {
                                 synchronized(events) { events.add(ev) }
                                 onEvent()
                             }
@@ -220,9 +249,12 @@ object RelayReader {
     }
 
     /** Only the right kind, by the right author, with a real signature (and the right d tag, when addressable). */
-    fun accepts(ev: NostrEvent, pubkey: String, kind: Int, dTag: String?): Boolean {
+    fun accepts(ev: NostrEvent, pubkey: String, kind: Int, dTag: String?): Boolean = acceptsAny(ev, pubkey, kind, dTag?.let { listOf(it) })
+
+    /** The same, for any of [dTags]: the event's own `d` (its first) is one of them. */
+    fun acceptsAny(ev: NostrEvent, pubkey: String, kind: Int, dTags: List<String>?): Boolean {
         if (ev.kind != kind || ev.pubkey != pubkey) return false
-        if (dTag != null && ev.tags.none { it.size >= 2 && it[0] == "d" && it[1] == dTag }) return false
+        if (dTags != null && ev.tags.firstOrNull { it.size >= 2 && it[0] == "d" }?.get(1) !in dTags) return false
         return ev.verify()
     }
 

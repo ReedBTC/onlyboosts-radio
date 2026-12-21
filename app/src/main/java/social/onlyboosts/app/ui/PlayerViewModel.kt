@@ -209,6 +209,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** The listener's stations (PLAN.md Stations); the OnlyBoosts Radio is always among them. */
     val stations: StateFlow<List<Station>> = Stations.stations.also { Stations.load(app) }
 
+    init {
+        // A station another phone changed, or a logout's reset, is heard like an edit made here.
+        viewModelScope.launch { social.onlyboosts.app.backup.Backup.applied.collect { settingsChanged() } }
+    }
+
     /** Saves a station the listener tuned; the radio hears the change from the next song. */
     fun updateStation(station: Station) {
         if (Stations.get(getApplication(), station.id) == station) return

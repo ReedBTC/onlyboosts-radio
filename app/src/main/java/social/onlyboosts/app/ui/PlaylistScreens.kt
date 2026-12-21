@@ -152,7 +152,7 @@ class PlaylistsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Pin To Home, or Unpin From Home. Pins are kept on this phone. */
+    /** Pin To Home, or Unpin From Home. Kept on this phone and backed up with the stations; logged out, it says so. */
     fun setPinned(pin: Pin, pinned: Boolean) {
         viewModelScope.launch {
             val app = getApplication<Application>()
@@ -161,7 +161,12 @@ class PlaylistsViewModel(app: Application) : AndroidViewModel(app) {
                 else if (Pins.pin(app, pin)) "Pinned to Home"
                 else "Home is full. Unpin something first."
             }
-            android.widget.Toast.makeText(app, said, android.widget.Toast.LENGTH_SHORT).show()
+            val note = social.onlyboosts.app.backup.Backup.phoneOnlyNote()
+            if (note != null && said != "Home is full. Unpin something first.") {
+                android.widget.Toast.makeText(app, "$said. $note.", android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                android.widget.Toast.makeText(app, said, android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }
 

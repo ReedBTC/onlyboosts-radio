@@ -44,6 +44,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -289,6 +291,30 @@ fun NewStationRow(onClick: () -> Unit) {
         }
         Spacer(Modifier.width(12.dp))
         Text("Create New Station", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+    }
+}
+
+/**
+ * Says the stations and pins are on this phone only, while nothing is backed up (Reed, 2026-12-21: "just so you
+ * know, this isn't backed up anywhere"), with a way to log in when [onLogIn] is given. Nothing when they are.
+ */
+@Composable
+fun PhoneOnlyNote(onLogIn: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val account by social.onlyboosts.app.account.AccountStore.account.collectAsStateWithLifecycle()
+    account // read so the note follows a login
+    val note = social.onlyboosts.app.backup.Backup.phoneOnlyNote() ?: return
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .then(if (onLogIn != null) Modifier.clickable(onClickLabel = "Log in", onClick = onLogIn) else Modifier)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.CloudOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            "$note.", style = MaterialTheme.typography.bodySmall,
+            color = if (onLogIn != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
