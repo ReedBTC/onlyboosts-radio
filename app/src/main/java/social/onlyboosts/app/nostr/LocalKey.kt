@@ -21,7 +21,10 @@ object LocalKey {
     const val SIGNER = "onlyboosts.local-key"
 
     sealed interface Parsed {
-        data class Key(val secretHex: String, val pubkey: String) : Parsed
+        data class Key(val secretHex: String, val pubkey: String) : Parsed {
+            /** Never the secret, wherever this is printed. */
+            override fun toString(): String = "Key(pubkey=$pubkey)"
+        }
         /** A public key (npub) where the private one was wanted. */
         data object Npub : Parsed
         /** A password-protected key (NIP-49), not accepted yet. */
