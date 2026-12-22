@@ -1,5 +1,7 @@
 package social.onlyboosts.app.ui
 
+import androidx.compose.material.icons.outlined.AddCircleOutline
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -262,9 +264,19 @@ private fun PinRow(
     val current = ui.playlist?.let { it.guid == pin.guid && it.kind == pin.kind } == true
     val active = current && (ui.isPlaying || ui.buffering)
     val starting = ui.startingPlaylist == pin.guid
+    val shape = RoundedCornerShape(12.dp)
+    val swipe = rememberSwipeState()
+    // Swiped to the left it shows Unpin and Add to Station, as a station card shows its own (Reed, 2026-12-22).
+    val addToStation = LocalAddToStation.current
+    val item = stationItemOf(pin)
+    val actions = listOfNotNull(
+        SwipeItem(Icons.Outlined.PushPin, "Unpin", MaterialTheme.colorScheme.secondary) { onUnpin() },
+        if (addToStation != null && item != null && !gone) SwipeItem(Icons.Outlined.AddCircleOutline, "Station", MaterialTheme.colorScheme.primary) { addToStation(item) } else null,
+    )
+    SwipeReveal(swipe, actions, shape) { slide ->
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "More for ${pin.title}")
+        slide.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.background)
+            .combinedClickable(onClick = { if (swipe.isOpen) swipe.close() else onOpen() }, onLongClick = { menu = true }, onLongClickLabel = "More for ${pin.title}")
             .padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -302,5 +314,6 @@ private fun PinRow(
                 stationItemOf(pin)?.let { AddToStationMenuItem(it) { menu = false } }
             }
         }
+    }
     }
 }

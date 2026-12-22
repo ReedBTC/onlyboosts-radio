@@ -1,25 +1,12 @@
 package social.onlyboosts.app.ui
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -111,14 +98,10 @@ fun StationCard(
     /** Deletes it, once the listener has said yes. */
     onDelete: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(16.dp)
-    val actionsWidth = 210.dp
-    val openPx = with(LocalDensity.current) { actionsWidth.toPx() }
-    val offset = remember { Animatable(0f) }
+    val swipe = rememberSwipeState()
     var menu by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    fun close() { scope.launch { offset.animateTo(0f) } }
     val pinLabel = if (station.pinned) "Unpin" else "Pin"
 
     if (deleting) {
@@ -130,13 +113,13 @@ fun StationCard(
             dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
         )
     }
-    Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(shape)) {
-        // Behind the card, uncovered as it slides to the left.
-        Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(actionsWidth)) {
-            SwipeAction(if (station.pinned) Icons.Outlined.PushPin else Icons.Filled.PushPin, pinLabel, MaterialTheme.colorScheme.secondary) { close(); onPin() }
-            SwipeAction(Icons.Outlined.Tune, "Tune", MaterialTheme.colorScheme.primary) { close(); onTune() }
-            SwipeAction(Icons.Outlined.Delete, "Delete", MaterialTheme.colorScheme.error) { close(); deleting = true }
-        }
+    // Behind the card, uncovered as it slides to the left.
+    val actions = listOf(
+        SwipeItem(if (station.pinned) Icons.Outlined.PushPin else Icons.Filled.PushPin, pinLabel, MaterialTheme.colorScheme.secondary) { onPin() },
+        SwipeItem(Icons.Outlined.Tune, "Tune", MaterialTheme.colorScheme.primary) { onTune() },
+        SwipeItem(Icons.Outlined.Delete, "Delete", MaterialTheme.colorScheme.error) { deleting = true },
+    )
+    SwipeReveal(swipe, actions, shape) { slide ->
         // The OnlyBoosts Radio's card, in the station's own color (Reed, 2026-12-21).
         StationFace(
             name = station.name,
@@ -144,17 +127,11 @@ fun StationCard(
             shortLine = StationLine.short(station),
             color = CardColor.of(station.color), stationId = station.id, ui = ui,
             playLabel = "Play ${station.name}", onPlay = onPlay, onTune = onTune,
-            modifier = Modifier
-                .offset { IntOffset(offset.value.roundToInt(), 0) }
-                .draggable(
-                    orientation = Orientation.Horizontal,
-                    state = rememberDraggableState { d -> scope.launch { offset.snapTo((offset.value + d).coerceIn(-openPx, 0f)) } },
-                    onDragStopped = { v -> offset.animateTo(if (offset.value < -openPx / 2 || v < -1500f) -openPx else 0f) },
-                )
+            modifier = slide
                 .clip(shape)
                 .combinedClickable(
                     // A tap on a card swiped open closes it.
-                    onClick = { if (offset.value < 0f) close() else onPlay() },
+                    onClick = { if (swipe.isOpen) swipe.close() else onPlay() },
                     onLongClick = { menu = true },
                     onLongClickLabel = "More for ${station.name}",
                 ),
@@ -273,19 +250,6 @@ internal fun StationFace(
                 }
             }
         }
-    }
-}
-
-/** One of the buttons a swiped station card uncovers: an icon over a word, on its own color. */
-@Composable
-private fun RowScope.SwipeAction(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
-    Column(
-        Modifier.weight(1f).fillMaxHeight().background(color).clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = Color.White)
-        Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White)
     }
 }
 
