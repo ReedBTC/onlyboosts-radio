@@ -771,6 +771,11 @@ menu and Option B of removing a song are the approved ones).
   it). Its rule leaves out anything made or hosted by Wavlake, Fountain, Podhome or Epoch Radio, then removes
   feeds by hand; it changed twice in December, which is why the app follows his list rather than copying the rule.
 - With the switch on, a song plays only if its album is on the list; the pie and counts show what is left.
+- **Built 2026-12-22**: one switch for the whole station and every source, favorites included (Reed: "it would apply
+  to all sources for that station"), in the editor's Left Out of This Station beside Don't Recommend and Removed From
+  This Station (Reed: "it's kind of removing content"). A ranked source (the chart, a playlist, For You) takes the
+  next song on the list. The list comes from OnlyBoosts' `/api/v1/demu`, read at most once a day and kept on the
+  phone; with no copy and no answer, a DeMu Only station plays nothing and says why.
 - **The phones never read Boost Me Bitch.** OnlyBoosts copies the list into its own index a few times a day and the app
   reads it from OnlyBoosts, so his rate limit is never hit and the list arrives with data the app already fetches.
   That copy is OB-back's and OB-web's work. Not yet checked: whether his list names albums the way the index does.

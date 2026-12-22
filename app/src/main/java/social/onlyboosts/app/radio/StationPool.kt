@@ -1,5 +1,6 @@
 package social.onlyboosts.app.radio
 
+import social.onlyboosts.app.data.DeMu
 import social.onlyboosts.app.data.Song
 
 /**
@@ -31,6 +32,8 @@ object StationPool {
         val playlists: Map<String, List<Song>> = emptyMap(),
         /** Each album's songs by guid, in the album's order. */
         val albums: Map<String, List<Song>> = emptyMap(),
+        /** The DeMu list's album guids, lowercased, for a DeMu Only station; null when it could not be read. */
+        val demu: Set<String>? = null,
     )
 
     data class Built(
@@ -84,7 +87,11 @@ object StationPool {
         val sources = station.sources
         // Removed from this station: left out of every source, the favorites too; a ranked source takes the next.
         val removed = station.removed.mapTo(HashSet()) { it.id }
-        val left = { song: Song -> song.id in removed || excluded(song) }
+        // DeMu Only leaves out every song whose album is not on the list, from every source; with no list, everything.
+        val demu = inputs.demu
+        val notDemu = { song: Song -> station.demuOnly && (demu == null || !DeMu.holds(demu, song)) }
+        val out = { song: Song -> song.id in removed || notDemu(song) }
+        val left = { song: Song -> out(song) || excluded(song) }
         val taken = LinkedHashMap<String, Pair<Song, Int>>()
         val repeats = HashMap<String, Int>()
         val listedTwice = MutableList(sources.size) { 0 }
@@ -93,9 +100,9 @@ object StationPool {
             val source = sources[i]
             when (source.kind) {
                 StationSource.Kind.FAVORITES ->
-                    inputs.favoriteSongs.forEach { if (it.id !in taken && it.id !in removed) taken[it.id] = it to i }
+                    inputs.favoriteSongs.forEach { if (it.id !in taken && !out(it)) taken[it.id] = it to i }
                 StationSource.Kind.FAVORITE_ALBUMS ->
-                    inputs.favoriteAlbumSongs.forEach { if (it.id !in taken && it.id !in removed) taken[it.id] = it to i }
+                    inputs.favoriteAlbumSongs.forEach { if (it.id !in taken && !out(it)) taken[it.id] = it to i }
                 StationSource.Kind.SONGS -> takeTop(source.songs, Int.MAX_VALUE, i, taken, left)
                 StationSource.Kind.ALBUM -> takeTop(inputs.albums[source.ref].orEmpty(), Int.MAX_VALUE, i, taken, left)
                 StationSource.Kind.PLAYLIST -> {

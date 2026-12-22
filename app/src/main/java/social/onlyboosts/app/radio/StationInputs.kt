@@ -4,6 +4,7 @@ import android.content.Context
 import social.onlyboosts.app.data.AlbumRef
 import social.onlyboosts.app.data.Albums
 import social.onlyboosts.app.data.ChartRepository
+import social.onlyboosts.app.data.DeMu
 import social.onlyboosts.app.data.PlaylistRepository
 import social.onlyboosts.app.data.PlaylistTrack
 import social.onlyboosts.app.data.ForYouRepository
@@ -69,8 +70,12 @@ object StationInputs {
                     is ChartRepository.Result.Failed -> { failure = r.reason; null }
                 }
             }.toMap()
+        // DeMu Only: the list, read at most once a day; with none on the phone and none to be had, nothing plays.
+        val demu = if (station.demuOnly) {
+            DeMu(context).feeds() ?: null.also { failure = "Couldn't load the DeMu list. Check your connection and try again." }
+        } else null
         return Loaded(
-            StationPool.Inputs(favoriteSongs, favoriteAlbumSongs, forYou, charts, playlists, albums),
+            StationPool.Inputs(favoriteSongs, favoriteAlbumSongs, forYou, charts, playlists, albums, demu),
             { !recommendable(it) }, failure,
         )
     }

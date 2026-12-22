@@ -23,6 +23,11 @@ data class Station(
     /** Its card's color, by name (ui.CardColor); the OnlyBoosts Radio's blue when unset (Reed, 2026-12-21). */
     val color: String? = null,
     /**
+     * DeMu Only (stations plan, 2026-12-21; Reed, 2026-12-22: one switch for the whole station, every source): a song
+     * plays only if its album is on the DeMu list ([social.onlyboosts.app.data.DeMu]), favorites included.
+     */
+    val demuOnly: Boolean = false,
+    /**
      * When the listener made it (or restored it), and when they last changed it, in milliseconds: the backup's
      * rules ([social.onlyboosts.app.backup.BackupMerge]). Both 0 on a station the app starts with and the listener
      * has not touched, which never overwrites the account's copy.

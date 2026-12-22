@@ -280,6 +280,37 @@ class StationPoolTest {
         assertFalse(build().overLimit)
     }
 
+    // DeMu Only (Reed, 2026-12-22): one switch for the whole station, every source, the favorites included.
+
+    private val demuAlbums = setOf("album2", "album4", "album6", "demufav")
+
+    @Test fun deMuOnlyLeavesOutEverySongNotOnTheList() {
+        val station = radio.copy(demuOnly = true)
+        val built = StationPool.build(station, StationPool.Inputs(
+            favoriteSongs = listOf(song(900, album = "DemuFav"), song(901, album = "notdemu")),
+            charts = mapOf("1y" to chart), demu = demuAlbums,
+        ))
+        // The favorite on the list stays (guids compared lowercased); the other favorite and the chart's others go.
+        assertEquals(setOf("item900", "item2", "item4", "item6"), built.songs.map { it.itemGuid }.toSet())
+    }
+
+    @Test fun deMuOnlyWithNoListPlaysNothing() {
+        val built = StationPool.build(radio.copy(demuOnly = true), StationPool.Inputs(favoriteSongs = listOf(song(900)), charts = mapOf("1y" to chart), demu = null))
+        assertTrue(built.songs.isEmpty())
+    }
+
+    @Test fun deMuOffIgnoresTheList() {
+        val built = StationPool.build(radio, StationPool.Inputs(charts = mapOf("1y" to chart), demu = demuAlbums))
+        assertEquals(100, built.songs.size)
+    }
+
+    @Test fun aRankedSourceOnDeMuOnlyTakesTheNextSongOnTheList() {
+        val listed = (1..200).filter { it % 3 == 0 }.map { "album$it" }.toSet()
+        val station = Station("s", "s", listOf(StationSource(StationSource.Kind.CHART, count = 10, range = "1y")), demuOnly = true)
+        val built = StationPool.build(station, StationPool.Inputs(charts = mapOf("1y" to chart), demu = listed))
+        assertEquals((1..10).map { "item${it * 3}" }, built.songs.map { it.itemGuid })
+    }
+
     // Duplicates from playlists (Reed, 2026-12-21).
 
     private val listedTwiceAndThrice = listOf(1, 2, 2, 3, 3, 3, 4).map { song(it) } + (5..40).map { song(it) }

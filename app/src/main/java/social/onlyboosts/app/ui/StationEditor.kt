@@ -26,6 +26,7 @@ import social.onlyboosts.app.radio.StationItem
 import social.onlyboosts.app.radio.without
 import social.onlyboosts.app.data.Song
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material3.AlertDialog
@@ -183,7 +184,7 @@ fun StationEditorScreen(
     LaunchedEffect(station) { draft = station }
     var open by rememberSaveable(station.id) { mutableStateOf(-1) }
     // The songs the sources draw from, read again only when the sources (or a chart's period) change.
-    val shape = draft.sources.map { it.key }
+    val shape = draft.sources.map { it.key } + draft.demuOnly.toString()
     val loaded by produceState<StationInputs.Loaded?>(null, shape) { value = vm.stationInputs(draft) }
     val built = remember(draft, loaded) { loaded?.let { StationPool.build(draft, it.inputs, it.excluded) } }
     fun save(s: Station) { draft = s; vm.updateStation(s) }
@@ -303,7 +304,11 @@ fun StationEditorScreen(
                 Spacer(Modifier.width(8.dp))
                 Text("Add a Source")
             }
-            LeftOut(draft, dontRecommendCount, onDontRecommend, onPutBack = { r -> save(draft.copy(removed = draft.removed - r)) })
+            LeftOut(
+                draft, dontRecommendCount, onDontRecommend,
+                onDeMu = { on -> save(draft.copy(demuOnly = on)) },
+                onPutBack = { r -> save(draft.copy(removed = draft.removed - r)) },
+            )
             Spacer(Modifier.height(12.dp))
             Text(
                 "Changes save as you make them and play from the next song.",
@@ -327,7 +332,13 @@ fun StationEditorScreen(
  * listener's Don't Recommend list, which no station plays, and the songs removed from this one, each to be put back.
  */
 @Composable
-private fun LeftOut(station: Station, dontRecommendCount: Int?, onDontRecommend: () -> Unit, onPutBack: (RemovedSong) -> Unit) {
+private fun LeftOut(
+    station: Station,
+    dontRecommendCount: Int?,
+    onDontRecommend: () -> Unit,
+    onDeMu: (Boolean) -> Unit,
+    onPutBack: (RemovedSong) -> Unit,
+) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Text(
         "Left Out of This Station", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
@@ -352,6 +363,23 @@ private fun LeftOut(station: Station, dontRecommendCount: Int?, onDontRecommend:
                     }
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = muted)
                 }
+            }
+            // DeMu Only, for the whole station, every source (Reed, 2026-12-22: "it's kind of removing content").
+            Row(
+                Modifier.fillMaxWidth().clickable { onDeMu(!station.demuOnly) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.FilterAlt, contentDescription = null, tint = muted)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("DeMu Only", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Leaves out what isn't on the DeMu list of decentralized music",
+                        style = MaterialTheme.typography.bodySmall, color = muted,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(checked = station.demuOnly, onCheckedChange = onDeMu)
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.RemoveCircleOutline, contentDescription = null, tint = muted)

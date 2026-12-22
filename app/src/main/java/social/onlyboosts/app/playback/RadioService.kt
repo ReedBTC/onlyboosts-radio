@@ -390,7 +390,7 @@ class RadioService : MediaLibraryService() {
         // The OnlyBoosts Radio has something to play when its sources bring nothing (Favorites Only and no favorites
         // yet, or logged out): it plays as a new listener's radio does. Emptied by hand, it plays nothing.
         val fallback = built.first.songs.isEmpty() && station.id == Station.RADIO_ID && station.sources.isNotEmpty()
-        val used = if (fallback) Stations.fromRadioSettings(RadioSettings.Start.YEAR, RadioSettings.DEFAULT_TIMES) else station
+        val used = if (fallback) Stations.fromRadioSettings(RadioSettings.Start.YEAR, RadioSettings.DEFAULT_TIMES).copy(demuOnly = station.demuOnly) else station
         val (result, failure) = if (fallback) StationInputs.build(this, used) else built
         val pool = result.songs
         val oftenOf = pool.associate { it.id to result.often(it.id) }
@@ -413,6 +413,7 @@ class RadioService : MediaLibraryService() {
             pool.isNotEmpty() -> null
             failure != null -> failure
             station.sources.isEmpty() -> "${station.name} has nothing in it yet. Tune it to add a source."
+            station.demuOnly -> "None of ${station.name}'s songs are on the DeMu list. Tune it to add a source or turn off DeMu Only."
             else -> "There's nothing to play on ${station.name} right now. Try again later."
         }
         // The stand-in has nothing: the deleted station's songs must not play on under its name.
