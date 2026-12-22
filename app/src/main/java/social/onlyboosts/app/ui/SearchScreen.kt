@@ -83,6 +83,14 @@ sealed interface MoreState {
     data object Failed : MoreState
 }
 
+/** Music Index's songs for the search shown (Reed, 2026-12-22), asked alongside OnlyBoosts' own. */
+sealed interface IndexState {
+    data object Idle : IndexState
+    data class Loading(val query: String) : IndexState
+    data class Ready(val query: String, val songs: List<Song>, val publishers: Map<String, String>) : IndexState
+    data class Failed(val query: String) : IndexState
+}
+
 /**
  * Search on Home (Reed, 2026-12-18): it searches once typing pauses for half a second with at least two letters, or
  * at once on the keyboard's Search key; Podcast Index only when the listener asks for more albums (OB-web's ask).
@@ -94,6 +102,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<SearchState> = _state
     private val _more = MutableStateFlow<MoreState>(MoreState.NotAsked)
     val more: StateFlow<MoreState> = _more
+    private val _index = MutableStateFlow<IndexState>(IndexState.Idle)
+    val index: StateFlow<IndexState> = _index
+    private var indexing: Job? = null
     /** Each opened album's songs; null while being read. */
     private val _albumSongs = MutableStateFlow<Map<String, List<Song>?>>(emptyMap())
     val albumSongs: StateFlow<Map<String, List<Song>?>> = _albumSongs
@@ -108,8 +119,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         val q = MusicSearch.normalize(text)
         if (q == before) return
         asking?.cancel(); _more.value = MoreState.NotAsked
-        searching?.cancel()
-        if (q.length < MusicSearch.MIN_CHARS) { _state.value = SearchState.Idle; return }
+        searching?.cancel(); indexing?.cancel()
+        if (q.length < MusicSearch.MIN_CHARS) { _state.value = SearchState.Idle; _index.value = IndexState.Idle; return }
         searching = viewModelScope.launch { delay(DEBOUNCE_MS); run(q) }
     }
 
@@ -121,7 +132,25 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         searching = viewModelScope.launch { run(q) }
     }
 
+    /** Music Index alone, again: its Try Again. */
+    fun retryIndex() {
+        val q = MusicSearch.normalize(_query.value)
+        if (q.length < MusicSearch.MIN_CHARS) return
+        indexing?.cancel()
+        indexing = viewModelScope.launch { runIndex(q) }
+    }
+
+    private suspend fun runIndex(q: String) {
+        if ((_index.value as? IndexState.Ready)?.query != q) _index.value = IndexState.Loading(q)
+        val got = try { MusicSearch.musicIndex(OkHttpGet, q) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        if (MusicSearch.normalize(_query.value) != q) return
+        _index.value = if (got == null || !got.ok) IndexState.Failed(q) else IndexState.Ready(q, got.songs, got.publishers)
+    }
+
     private suspend fun run(q: String) {
+        // Music Index is asked at the same moment and shows when it answers; a newer search cancels both.
+        indexing?.cancel()
+        indexing = viewModelScope.launch { runIndex(q) }
         if ((_state.value as? SearchState.Ready)?.query != q) _state.value = SearchState.Loading
         val got = try { MusicSearch.search(OkHttpGet, q) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
         if (MusicSearch.normalize(_query.value) != q) return
@@ -196,6 +225,7 @@ internal fun SearchScreen(
     val query by vm.query.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val more by vm.more.collectAsStateWithLifecycle()
+    val index by vm.index.collectAsStateWithLifecycle()
     val albumSongs by vm.albumSongs.collectAsStateWithLifecycle()
     val open by vm.open.collectAsStateWithLifecycle()
     val message by accountVm.message.collectAsStateWithLifecycle()
@@ -237,6 +267,7 @@ internal fun SearchScreen(
         // A few songs first, so the albums show under them without a long scroll (Reed, 2026-12-20: "here's your song
         // search results, and here's your album search results"); the rest of the songs on a tap.
         var allSongsFor by rememberSaveable { mutableStateOf<String?>(null) }
+        var allIndexedFor by rememberSaveable { mutableStateOf<String?>(null) }
         // An album found plays as an album: from the top, or from the song tapped, and stops at its end.
         val playAlbumSong: (Song) -> Unit = { song ->
             albumSongs[song.albumGuid]?.let { songs -> onPlayAlbum(song.albumGuid, song.album, songs.map { it.id }, song.id) }
@@ -246,7 +277,7 @@ internal fun SearchScreen(
         }
         LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), modifier = Modifier.fillMaxSize()) {
             when (val s = state) {
-                SearchState.Idle -> item { Hint("Find songs and albums that have been boosted on OnlyBoosts. Podcast Index can find more albums.") }
+                SearchState.Idle -> item { Hint("Find songs and albums that have been boosted on OnlyBoosts. Music Index finds more songs, and Podcast Index more albums.") }
                 SearchState.Loading -> item { Spinner() }
                 is SearchState.Failed -> item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -255,6 +286,11 @@ internal fun SearchScreen(
                     }
                 }
                 is SearchState.Ready -> {
+                    // Music Index's songs for this same search, less any OnlyBoosts already listed.
+                    val ix = index
+                    val indexed = if (ix is IndexState.Ready && ix.query == s.query) MusicSearch.notListed(s.songs, ix.songs) else emptyList()
+                    // A song tapped plays every song found, OnlyBoosts' first, from that song.
+                    val everySong = s.songs + indexed
                     if (s.songs.isEmpty() && s.albums.isEmpty()) {
                         item { Hint("Nothing boosted on OnlyBoosts matches “${s.query}”.") }
                     }
@@ -268,7 +304,7 @@ internal fun SearchScreen(
                         items(if (allSongs) s.songs else s.songs.take(FIRST_SONGS), key = { "Song" + it.id }) { song ->
                             SongResultRow(
                                 song, now = song.id == playingId, isPlaying = isPlaying, fav = accountVm.isFavorite(song.id),
-                                onPlay = { keyboard?.hide(); onPlayList("Songs Matching \u201c${s.query}\u201d", s.songs, song) },
+                                onPlay = { keyboard?.hide(); onPlayList("Songs Matching \u201c${s.query}\u201d", everySong, song) },
                                 onFavorite = { accountVm.toggleFavorite(song.id) },
                                 onBoost = { keyboard?.hide(); onBoost(song) },
                             )
@@ -279,7 +315,43 @@ internal fun SearchScreen(
                             TextButton(onClick = { allSongsFor = s.query }) { Text("Show All ${s.songs.size} Songs") }
                         }
                     }
-                    if (s.albums.isEmpty() && s.songs.isNotEmpty()) {
+                    // Songs nobody has boosted yet, named by their source as Podcast Index's albums are (Reed, 2026-12-22).
+                    when {
+                        ix is IndexState.Loading && ix.query == s.query -> item(key = "IndexLoading") {
+                            Spacer(Modifier.height(16.dp))
+                            Text("From Music Index", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Spinner()
+                        }
+                        ix is IndexState.Failed && ix.query == s.query -> item(key = "IndexFailed") {
+                            Spacer(Modifier.height(16.dp))
+                            Text("From Music Index", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Hint("Music Index didn't answer.", Modifier.weight(1f))
+                                TextButton(onClick = vm::retryIndex) { Text("Try Again") }
+                            }
+                        }
+                        ix is IndexState.Ready && indexed.isNotEmpty() -> {
+                            item(key = "IndexHeading") {
+                                Spacer(Modifier.height(16.dp))
+                                Text("From Music Index", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            val allIndexed = allIndexedFor == s.query || indexed.size <= FIRST_SONGS + 1
+                            items(if (allIndexed) indexed else indexed.take(FIRST_SONGS), key = { "Indexed" + it.id }) { song ->
+                                SongResultRow(
+                                    song, now = song.id == playingId, isPlaying = isPlaying, fav = accountVm.isFavorite(song.id),
+                                    onPlay = { keyboard?.hide(); onPlayList("Songs Matching \u201c${s.query}\u201d", everySong, song) },
+                                    onFavorite = { accountVm.toggleFavorite(song.id) },
+                                    onBoost = { keyboard?.hide(); onBoost(song) },
+                                    publisher = ix.publishers[song.id],
+                                )
+                            }
+                            if (!allIndexed) item(key = "AllIndexed") {
+                                TextButton(onClick = { allIndexedFor = s.query }) { Text("Show All ${indexed.size} Songs") }
+                            }
+                        }
+                    }
+                    if (s.albums.isEmpty() && (s.songs.isNotEmpty() || indexed.isNotEmpty())) {
                         item(key = "NoAlbums") {
                             Spacer(Modifier.height(16.dp))
                             Text("Albums", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -329,7 +401,11 @@ private fun MusicSearch.Album.toRow() = FavoritesRepository.Row(guid, title, art
 
 /** A found song: a tap plays it; Favorite and Boost as in Recently Played. */
 @Composable
-private fun SongResultRow(song: Song, now: Boolean, isPlaying: Boolean, fav: Boolean, onPlay: () -> Unit, onFavorite: () -> Unit, onBoost: () -> Unit) {
+private fun SongResultRow(
+    song: Song, now: Boolean, isPlaying: Boolean, fav: Boolean, onPlay: () -> Unit, onFavorite: () -> Unit, onBoost: () -> Unit,
+    /** Where a Music Index copy is published (Wavlake, the artist's own feed): one song can be in several. */
+    publisher: String? = null,
+) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Play ${song.title}", onClick = onPlay)
             .padding(vertical = 6.dp, horizontal = 4.dp),
@@ -348,8 +424,10 @@ private fun SongResultRow(song: Song, now: Boolean, isPlaying: Boolean, fav: Boo
                 song.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
-            val by = listOf(song.artist, song.album.takeIf { it.isNotBlank() && !it.equals(song.title, ignoreCase = true) })
-                .filter { !it.isNullOrBlank() }.joinToString(" · ")
+            val by = listOf(
+                song.artist, song.album.takeIf { it.isNotBlank() && !it.equals(song.title, ignoreCase = true) },
+                publisher?.takeIf { !it.equals(song.artist, ignoreCase = true) && !it.equals(song.album, ignoreCase = true) },
+            ).filter { !it.isNullOrBlank() }.distinct().joinToString(" · ")
             if (by.isNotEmpty()) {
                 Text(by, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

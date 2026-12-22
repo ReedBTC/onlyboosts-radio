@@ -86,6 +86,18 @@ object Albums {
     }
 
     /**
+     * A song's album RSS address for Song Info's description, when the song came with none (a Music Index song,
+     * whose rows never carry one): the phone's copies first, then one resolve by guid, made only when Song Info opens.
+     * Never used for a boost, which pays by guid through /api/value.
+     */
+    suspend fun feedUrlFor(context: Context, guid: String): String? = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        saved(app, guid).firstNotNullOfOrNull { it.feedUrl }
+            ?: FavoritesRepository.savedSongs(app).firstOrNull { it.albumGuid == guid && it.feedUrl != null }?.feedUrl
+            ?: feedUrlOf(guid)
+    }
+
+    /**
      * An album's RSS address from OnlyBoosts, for one the phone knows no address for and holds no copy of (OB-web,
      * 2026-12-20): POST /api/v1/favorites/resolve with the one guid, its `feed`. One small read, only when such an
      * album is opened; it also finds an album the index has never seen, through Podcast Index. Null means the album

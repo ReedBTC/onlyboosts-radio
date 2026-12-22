@@ -32,6 +32,11 @@ object MusicSearch {
     data class Results(val songs: List<Song>, val albums: List<Album>)
     /** Podcast Index's albums; [ok] false when it didn't answer (worth trying again). */
     data class More(val ok: Boolean, val albums: List<Album>)
+    /**
+     * Songs from Music Index; [ok] false when it couldn't be asked (worth trying again), never "no results".
+     * [publishers]: each song's feed publisher by song id (e.g. Wavlake), which tells copies of one song apart.
+     */
+    data class Indexed(val ok: Boolean, val songs: List<Song>, val publishers: Map<String, String> = emptyMap())
 
     private val results = object : LinkedHashMap<String, Results>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Results>?) = size > 40
@@ -41,6 +46,9 @@ object MusicSearch {
     }
     private val more = object : LinkedHashMap<String, More>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, More>?) = size > 20
+    }
+    private val indexed = object : LinkedHashMap<String, Indexed>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Indexed>?) = size > 40
     }
 
     /** The query as it is sent and cached: trimmed, with runs of spaces folded. */
@@ -93,6 +101,29 @@ object MusicSearch {
         return got.copy(albums = got.albums.filter { it.guid !in shown })
     }
 
+    /**
+     * Songs nobody has boosted yet, from Music Index (musicindex.org, Hey Citizen's open index; Reed, 2026-12-22),
+     * through the site's `type=musicindex` lane, never musicindex.org itself: the site applies the exclude list and
+     * caches per query, so asking on every pause in typing is fine (OB-back, OB-web). Rows carry no figures and no feed
+     * address, on purpose: a boost pays by the song's guids through /api/value, never by anything from Music Index.
+     */
+    suspend fun musicIndex(http: HttpGet, query: String): Indexed {
+        val q = normalize(query)
+        if (q.length < MIN_CHARS) return Indexed(true, emptyList())
+        synchronized(indexed) { indexed[q.lowercase()] }?.let { return it }
+        val r = http.get(url("musicindex", q, SONGS), CAP, TIMEOUT_MS)
+        val got = if (r.status == 200 && r.body != null) parseMusicIndex(r.body) else Indexed(false, emptyList())
+        // A failed answer is never kept, so trying again asks again.
+        if (got.ok) synchronized(indexed) { indexed[q.lowercase()] = got }
+        return got
+    }
+
+    /** Music Index's songs that OnlyBoosts didn't already list (the same album and song): the boosted row, with its figures, wins. */
+    fun notListed(boosted: List<Song>, indexed: List<Song>): List<Song> {
+        val shown = boosted.mapTo(HashSet()) { it.id }
+        return indexed.filter { it.id !in shown }
+    }
+
     @Serializable private data class Show(
         val guid: String? = null, val title: String? = null, val img: String? = null, val art2: String? = null,
         val feed: String? = null, val medium: String? = null, val author: String? = null,
@@ -100,15 +131,33 @@ object MusicSearch {
     @Serializable private data class Episode(
         val guid: String? = null, val title: String? = null, val img: String? = null, val url: String? = null,
         val show: Show? = null, val sats: Long? = null, val boosts: Int? = null, val boosters: Int? = null,
+        val publisher: String? = null,
     )
     @Serializable private data class EpisodesPage(val episodes: List<Episode> = emptyList())
+    /** No `ok` means an answer from something other than the Music Index lane: treated as not answered. */
+    @Serializable private data class IndexPage(val ok: Boolean = false, val type: String? = null, val episodes: List<Episode> = emptyList())
     @Serializable private data class PodcastsPage(val ok: Boolean = true, val podcasts: List<Show> = emptyList())
 
     private fun web(u: String?) = u?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
 
     internal fun parseSongs(body: String): List<Song> {
         val page = try { json.decodeFromString<EpisodesPage>(body) } catch (e: Exception) { return emptyList() }
-        return page.episodes.mapNotNull { e ->
+        return songsOf(page.episodes)
+    }
+
+    internal fun parseMusicIndex(body: String): Indexed {
+        val page = try { json.decodeFromString<IndexPage>(body) } catch (e: Exception) { return Indexed(false, emptyList()) }
+        if (!page.ok || page.type != "musicindex") return Indexed(false, emptyList())
+        val songs = songsOf(page.episodes)
+        val publishers = page.episodes.mapNotNull { e ->
+            val id = Song.idOf(e.show?.guid?.trim().orEmpty(), e.guid?.trim().orEmpty())
+            e.publisher?.trim()?.takeIf { it.isNotEmpty() }?.let { id to it }
+        }.toMap()
+        return Indexed(true, songs, publishers.filterKeys { k -> songs.any { it.id == k } })
+    }
+
+    private fun songsOf(episodes: List<Episode>): List<Song> {
+        return episodes.mapNotNull { e ->
             val show = e.show ?: return@mapNotNull null
             // Music only, always: a row the API didn't mark as music (an older API that ignored medium=) is dropped.
             if (show.medium != "music") return@mapNotNull null

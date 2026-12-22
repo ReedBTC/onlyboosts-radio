@@ -54,4 +54,39 @@ class MusicSearchTest {
         assertEquals("the path", MusicSearch.normalize("  the   path "))
         assertTrue(MusicSearch.url("episodes", "rock & roll", 30).endsWith("?q=rock+%26+roll&type=episodes&medium=music&limit=30"))
     }
+
+    // OB-web's preview answer for "trust in life" (2026-12-22): five copies and versions of Longy's song, no figures, no feed.
+    private val indexed = javaClass.getResource("/musicindex-trust-in-life.json")!!.readText()
+
+    @Test fun `Music Index songs read as songs, with no figures and no feed address`() {
+        val got = MusicSearch.parseMusicIndex(indexed)
+        assertTrue(got.ok)
+        assertEquals(5, got.songs.size)
+        assertTrue(got.songs.all { it.sats == null && it.boosts == null && it.boosters == null })
+        // Never a feed address from Music Index: a boost pays by guid through /api/value (OB-web's money rule).
+        assertTrue(got.songs.all { it.feedUrl == null })
+        assertTrue(got.songs.all { it.audioUrl.startsWith("https://") && it.artist == "Longy" })
+        assertEquals(5, got.publishers.size)
+        assertEquals("Wavlake", got.publishers[got.songs[0].id])
+    }
+
+    @Test fun `Music Index not answering is not ok, never no results`() {
+        assertFalse(MusicSearch.parseMusicIndex("""{"type":"musicindex","q":"x","ok":false,"count":0,"episodes":[]}""").ok)
+        assertFalse(MusicSearch.parseMusicIndex("not json").ok)
+        // An answer from another lane (a site without Music Index yet) is not taken for one.
+        assertFalse(MusicSearch.parseMusicIndex(songs).ok)
+        val none = MusicSearch.parseMusicIndex("""{"type":"musicindex","q":"x","ok":true,"count":0,"episodes":[]}""")
+        assertTrue(none.ok)
+        assertTrue(none.songs.isEmpty())
+    }
+
+    @Test fun `a song OnlyBoosts already lists keeps its boosted row, and other copies stay`() {
+        val all = MusicSearch.parseMusicIndex(indexed).songs
+        val boosted = listOf(all[2].copy(sats = 5000, boosts = 4))
+        val extra = MusicSearch.notListed(boosted, all)
+        assertEquals(4, extra.size)
+        assertFalse(extra.any { it.id == all[2].id })
+        // The same song title in other feeds is a different song to pay: kept.
+        assertTrue(extra.any { it.title == all[2].title })
+    }
 }

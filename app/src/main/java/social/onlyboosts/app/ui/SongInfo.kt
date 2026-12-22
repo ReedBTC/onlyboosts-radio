@@ -49,6 +49,7 @@ import social.onlyboosts.app.boost.Boostagram
 import social.onlyboosts.app.boost.OkHttpGet
 import social.onlyboosts.app.boost.Recipient
 import social.onlyboosts.app.boost.ValueApi
+import social.onlyboosts.app.data.Albums
 import social.onlyboosts.app.data.FeedReader
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -88,7 +89,8 @@ class SongInfoViewModel(app: Application) : AndroidViewModel(app) {
         _details.value = DetailsState.Loading
         jobs = listOf(
             viewModelScope.launch {
-                val url = np.feedUrl
+                // Only the description reads this; the splits below keep the song's own (possibly empty) address.
+                val url = np.feedUrl ?: try { Albums.feedUrlFor(getApplication(), guids[0]) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
                 val got = if (url == null) null else try { feeds.details(url, guids[1]) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
                 _details.value = got?.let { DetailsState.Ready(it) } ?: DetailsState.Missing
             },
