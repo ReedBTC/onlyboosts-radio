@@ -1265,8 +1265,9 @@ private fun favoriteState(vm: AccountViewModel, songId: String): HeartState {
     val writing by vm.writing.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
-    // Read so this recomposes when they change.
-    account; favorites
+    val pending by vm.pending.collectAsStateWithLifecycle()
+    // Read so this recomposes when they change, a press still waiting to be saved included.
+    account; favorites; pending
     return HeartState(
         visible = writing && account != null,
         enabled = vm.canFavorite(),
@@ -1443,6 +1444,8 @@ private fun HistorySheet(
 
 @Composable
 private fun HistoryRow(vm: AccountViewModel, p: Played, now: Boolean, playing: Boolean, onBoost: (Played) -> Unit, onPlay: (() -> Unit)?) {
+    val pending by vm.pending.collectAsStateWithLifecycle()
+    pending // read so the heart follows a press still waiting to be saved
     val fav = vm.isFavorite(p.id)
     // A tap on an earlier song plays it again (the buttons keep their own taps); the song playing now does nothing.
     val tap = if (onPlay != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Play ${p.title} again", onClick = onPlay) else Modifier

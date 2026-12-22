@@ -502,6 +502,21 @@ class FavoritesWriterTest {
         assertEquals(Merge.Baseline(emptyList(), emptyList()), writer(w, store).loadBaseline())
     }
 
+    @Test fun `hearts pressed together - an add and a remove go in one publish, both applied`() = go {
+        // Reed, 2026-12-22: presses made within two seconds are saved together, one signature, so one save may add
+        // one album and remove another.
+        val w = twoRelays()
+        val store = MemStore()
+        val other = "podcast:guid:cccccccc-0000-4000-8000-000000000003"
+        writer(w, store).sync(listOf(addFeed(other, "music")), mode = "public", userChose = true)
+        clock += 10
+        val before = w[A].published.size
+        val r = writer(w, store).sync(listOf(addFeed(FEED, "music"), removeFeed(other)), mode = "public")
+        assertEquals(Status.PUBLISHED, r.status)
+        assertEquals(before + 1, w[A].published.size)
+        assertEquals(listOf(FEED), idsOf(r.event!!))
+    }
+
     @Test fun `a single held as its song and its album - one heart's remove takes both off in one publish`() = go {
         val w = twoRelays()
         val other = "podcast:guid:cccccccc-0000-4000-8000-000000000003"
