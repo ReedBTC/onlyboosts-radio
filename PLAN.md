@@ -742,9 +742,6 @@ menu and Option B of removing a song are the approved ones).
   starts empty for a listener with no favorites or boosts, and says how to start it; the popular songs the website
   uses to fill an empty For You are left out, since the chart is its own source. (My recommendation; Reed pointed
   to the chart as the new listener's option.)
-- **A different set each time around**: a switch on a playlist source that takes, say, 300 of a 1,500-song
-  playlist at random, a new 300 each round, so a big playlist can be heard whole at a small share without ranking
-  anything. (My proposal; Reed: "the rest of these sound good.")
 - **Later sources**, not in this round: Trending, a list OnlyBoosts maintains (ideas #34); an artist, once the app
   has artist pages; others as new data sets come along, which can be station sources without appearing anywhere else
   in the app (Reed).
