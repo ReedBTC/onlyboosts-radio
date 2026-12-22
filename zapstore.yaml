@@ -5,7 +5,7 @@
 # Reed's main Nostr account, set as SIGN_WITH in Reed's own environment, never in this file. Publishing needs Reed's
 # explicit go, and zsp's one-time setup (which links the APK signing certificate to that account) is his to run.
 
-repository: https://github.com/ReedBTC/onlyboosts-app
+repository: https://github.com/ReedBTC/onlyboosts-radio
 
 # The signed release APK, copied here at release time (the build writes app/build/outputs/apk/release/app-release.apk).
 release_source: ./zapstore/OnlyBoostsRadio.apk

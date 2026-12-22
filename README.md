@@ -13,7 +13,7 @@ The app is installed and kept up to date with [Obtainium](https://github.com/Imr
 Android apps straight from their GitHub releases. Android 8.0 or later is required.
 
 1. Install Obtainium from its [releases page](https://github.com/ImranR98/Obtainium/releases).
-2. In Obtainium, tap **Add App**, paste `https://github.com/ReedBTC/onlyboosts-app` as the App Source URL, and tap
+2. In Obtainium, tap **Add App**, paste `https://github.com/ReedBTC/onlyboosts-radio` as the App Source URL, and tap
    **Add**.
 3. Tap **Install**. The first time, Android asks whether Obtainium may install apps; allow it.
 
