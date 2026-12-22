@@ -469,7 +469,6 @@ internal fun feedHeart(vm: AccountViewModel, offered: Boolean, isOn: () -> Boole
     val account by vm.account.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val writing by vm.writing.collectAsStateWithLifecycle()
-    val busy by vm.busy.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     favorites; pending; account; writing // read so the heart follows the list, the login and a press still saving
     val on = isOn()
@@ -485,9 +484,11 @@ internal fun feedHeart(vm: AccountViewModel, offered: Boolean, isOn: () -> Boole
         if (pressed && said != null) { pressed = false; say(said) }
     }
     // Which way the press goes is read off the list, so a heart that can save waits for the list to be read. One
-    // that cannot (logged out, saving off, a view-only login) says why on every press.
+    // that cannot (logged out, saving off, a view-only login) says why on every press. It never waits for another
+    // save: saves queue, and the heart shows the press at once, as the song hearts do. (It used to wait, and a
+    // tester's hearts on several albums in a row did nothing after the first, 2026-12-22.)
     val why = vm.whyNot()
-    return HeartChoice(on, enabled = why != null || (!busy && favorites is FavoritesState.Loaded)) {
+    return HeartChoice(on, enabled = why != null || favorites is FavoritesState.Loaded) {
         val now = vm.whyNot()
         if (now != null) say(now) else { pressed = true; toggle() }
     }

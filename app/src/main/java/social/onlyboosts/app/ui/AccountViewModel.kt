@@ -708,6 +708,10 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
                         floor = writer(acct).loadCopy()?.event,
                     ),
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // A newer read replaced this one (every save starts one): it must not mark the list unreadable, which
+                // would empty every heart until the newer read lands.
+                throw e
             } catch (e: Exception) {
                 FavoritesState.Failed("Couldn't load your favorites. Check your connection and try again.")
             }
