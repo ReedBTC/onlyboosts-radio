@@ -1,12 +1,22 @@
 package social.onlyboosts.app.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.AllInclusive
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Radio
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -19,6 +29,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /**
@@ -36,29 +48,34 @@ fun AboutStationsButton(modifier: Modifier = Modifier) {
 
 @Composable
 private fun AboutStationsDialog(onDismiss: () -> Unit) {
+    // Short lines with icons, not paragraphs (Reed, 2026-12-22: "it reads kind of like a book report").
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("About Stations") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    "A station is a radio you assemble from sources: the OnlyBoosts chart, your favorite songs and albums, " +
-                        "recommendations drawn from your favorites, and any playlist or album. It shuffles them together and " +
-                        "plays without end.",
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "A station changes as you use it. The chart moves as people boost, and the recommendations follow your " +
-                        "favorites. You can add a single song or a whole source, remove a song or a source you are done with, " +
-                        "play a song less often, or keep the station to decentralized music with DeMu Only.",
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "Tune a station with the sliders button on its card. When you are logged in, your stations are backed up " +
-                        "to Nostr, readable only by you.",
-                )
+                Text("A station is a radio you build yourself.", style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(16.dp))
+                Point(Icons.Outlined.Radio, "Built From Sources", "The OnlyBoosts chart, your favorites, recommendations, and any playlist or album.")
+                Point(Icons.Outlined.AllInclusive, "Never Stops", "Everything is shuffled together and keeps playing.")
+                Point(Icons.AutoMirrored.Outlined.TrendingUp, "Changes As You Listen", "The chart moves as people boost; recommendations follow your favorites.")
+                Point(Icons.Outlined.Tune, "Yours To Tune", "Add or remove songs and whole sources, and set how much of each plays.")
+                Point(Icons.Outlined.FilterAlt, "DeMu Only", "One switch keeps a station to decentralized music.")
+                Point(Icons.Outlined.CloudDone, "Backed Up To Nostr", "When you are logged in, readable only by you.", last = true)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Got It") } },
     )
+}
+
+@Composable
+private fun Point(icon: ImageVector, title: String, detail: String, last: Boolean = false) {
+    Row(Modifier.padding(bottom = if (last) 0.dp else 14.dp)) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp).size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }

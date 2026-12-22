@@ -689,6 +689,8 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
     onPlayAlbum: (String) -> Unit,
     /** Pin To Home for an album, where the screen offers it (favorite albums; Reed, 2026-12-20); null where it does not. */
     pinOf: ((FavoritesRepository.Row, List<Song>) -> PinChoice?)? = null,
+    /** The album's heart, as Discover Albums shows it (Reed, 2026-12-22: search's albums had none); null for none. */
+    heartOf: (@Composable (String) -> HeartChoice?)? = null,
 ) {
     if (rows.isEmpty()) return
     item(key = keyPrefix + "Heading") {
@@ -701,6 +703,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
         val isOpen = row.key in open
         item(key = keyPrefix + row.key) {
             var menu by remember { mutableStateOf(false) }
+            val heart = heartOf?.invoke(row.key)
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                     .clickable(onClickLabel = if (isOpen) "Hide songs" else "Show songs") { onToggle(row.key) }
@@ -723,6 +726,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
                     if (isOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                heart?.let { HeartButton(it, Modifier.size(44.dp)) }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${row.title}") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -732,6 +736,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
                             enabled = songs == null || songs.isNotEmpty(),
                             onClick = { menu = false; onPlayAlbum(row.key) },
                         )
+                        heart?.let { h -> HeartMenuItem(h) { menu = false } }
                         if (!songs.isNullOrEmpty()) pinOf?.invoke(row, songs)?.let { PinMenuItem(it) { menu = false } }
                         AddToStationMenuItem(StationItem.album(albumRef(row, songs))) { menu = false }
                     }

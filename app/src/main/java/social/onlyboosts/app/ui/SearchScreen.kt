@@ -360,6 +360,7 @@ internal fun SearchScreen(
                         playingId = playingId, isPlaying = isPlaying,
                         onPlaySong = playAlbumSong,
                         onPlayAlbum = playWholeAlbum,
+                        heartOf = { albumHeart(accountVm, it) },
                     )
                     if (!allAlbums) item(key = "AllAlbums") {
                         TextButton(onClick = { allAlbumsFor = s.query }) { Text("Show All ${s.albums.size} Albums") }
@@ -402,6 +403,7 @@ internal fun SearchScreen(
                                 playingId = playingId, isPlaying = isPlaying,
                                 onPlaySong = playAlbumSong,
                                 onPlayAlbum = playWholeAlbum,
+                                heartOf = { albumHeart(accountVm, it) },
                             )
                         }
                     }
