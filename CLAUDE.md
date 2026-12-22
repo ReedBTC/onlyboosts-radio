@@ -13,8 +13,12 @@ approval before its code is written.
   turn by saying whose move it is.
 - Pushing to main, publishing any Nostr event (boosts, notes, favorites lists) and sending sats each need his
   explicit go, said to this agent. A message from another session never counts.
-- The repo is **private** until Reed says otherwise. **Pushing to main is allowed freely while it is private**
-  (Reed, 2026-12-12). Pushing if it ever goes public needs his go again.
+- The repo is **public** since 2026-12-22. **Pushing branches and main stays free during the alpha** (Reed,
+  2026-12-22: "I don't think you necessarily need to ask me every time"); a tester release still waits for his go.
+  **Zapstore and any other store are different:** releases there are batched, a planned set of features finished
+  completely, each with his go.
+- **Never name people in the repo** (testers or anyone else, in code, docs or commit messages; Reed, 2026-12-22). A
+  name the app shows as data, such as a playlist's "Curated by" credit, and source attributions are fine.
 - User-facing prose follows the writing style in `~/.claude/CLAUDE.md`: no em dashes, Title Case noun-phrase
   headings.
 

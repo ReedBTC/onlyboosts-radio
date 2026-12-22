@@ -12,7 +12,7 @@ This document records the decisions Reed has made about the app and the plan for
 | 1c | **For You**: from the first favorite, the radio mixes in music recommended from the listener's favorites (the site's `/api/v1/recommend`), leaning on it more than the chart as the list grows. The exact mix is to be proposed. | 2026-12-12 |
 | 1d | **Don't Recommend on a favorite** asks whether to remove it from Favorites as well. **Play Less Often expires** (a week, a month or forever were Reed's options): no question at tap. Since 2026-12-14 the listener sets how long (a week, a month by default, or for good) and how much less (half as often by default, a third or a quarter) on the Account tab; a song already on the list keeps its own date. | 2026-12-12 |
 | 2 | Package name `social.onlyboosts.app`. It is permanent once the app ships. | 2026-12-12 |
-| 3 | The repository `ReedBTC/onlyboosts-app` is private until Reed says otherwise. | 2026-12-12 |
+| 3 | The repository `ReedBTC/onlyboosts-app` was private until Reed made it public on 2026-12-22; testers install from its GitHub Releases through Obtainium. People are not named in the repository. | 2026-12-22 |
 | 4 | Debug builds may go on the Pixel 6a test phone. This agent never connects to Reed's daily phone; Reed installs release builds on it himself (from 2026-12-13). | 2026-12-12 |
 | 5 | The opening screen leads with a large Play Radio banner. The bottom tabs are Radio, Favorites, Playlists (Coming Soon) and Account; For You comes later. | 2026-12-12 |
 | 6 | **Don't Recommend** (never "ban", "block" or "mute") keeps an item out of recommendations and the radio's picks only. It applies to songs, albums, artists and shows, never people. It is always private. | 2026-12-12 |
@@ -764,18 +764,19 @@ menu and Option B of removing a song are the approved ones).
 
 ### DeMu Only
 
-- **The DeMu list, as Boost Me Bitch keeps it** (Reed: "let him curate that for us"; its curator pointed Reed to
-  it). Its rule leaves out anything made or hosted by Wavlake, Fountain, Podhome or Epoch Radio, then removes
-  feeds by hand; it changed twice in December, which is why the app follows his list rather than copying the rule.
+- **The DeMu list, as Boost Me Bitch keeps it** (Reed: "let him curate that for us"). Its rule leaves out anything
+  made or hosted by Wavlake, Fountain, Podhome or Epoch Radio, then removes feeds by hand; it changed twice in
+  December, which is why the app follows the list rather than copying the rule.
 - With the switch on, a song plays only if its album is on the list; the pie and counts show what is left.
 - **Built 2026-12-22**: one switch for the whole station and every source, favorites included (Reed: "it would apply
   to all sources for that station"), in the editor's Left Out of This Station beside Don't Recommend and Removed From
   This Station (Reed: "it's kind of removing content"). A ranked source (the chart, a playlist, For You) takes the
   next song on the list. The list comes from OnlyBoosts' `/api/v1/demu`, read at most once a day and kept on the
   phone; with no copy and no answer, a DeMu Only station plays nothing and says why.
-- **The phones never read Boost Me Bitch.** OnlyBoosts copies the list into its own index a few times a day and the app
-  reads it from OnlyBoosts, so his rate limit is never hit and the list arrives with data the app already fetches.
-  That copy is OB-back's and OB-web's work. Not yet checked: whether his list names albums the way the index does.
+- **The phones never read Boost Me Bitch.** OnlyBoosts copies the list into its own index a few times a day and the
+  app reads it from OnlyBoosts, so that site's rate limit is never hit and the list arrives with data the app already
+  fetches. That copy is OB-back's and OB-web's work. Not yet checked: whether the list names albums the way the index
+  does.
 
 ### Making And Growing Stations
 

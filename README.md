@@ -1,51 +1,69 @@
 # OnlyBoosts Radio
 
-The Android app for [OnlyBoosts](https://onlyboosts.social), the index of Nostr boosts for value-for-value podcasts
-and music. It is **OnlyBoosts Radio** in stores and **OB Radio** under the icon.
+The Android music player from [OnlyBoosts](https://onlyboosts.social), the index of Nostr boosts for
+value-for-value podcasts and music. It plays value-for-value music, learns from what you favorite, and pays artists
+directly when you boost. It is **OnlyBoosts Radio** in stores and **OB Radio** under the icon.
 
-## Radio
+OnlyBoosts Radio is in **alpha testing**. It changes often, and each version is a release candidate (1.0.0-rcN).
+Install it at your own discretion.
 
-A music station that plays continuously: the top 100 songs on OnlyBoosts from the past year, shuffled, with your
-favorites mixed in. There is no queue to manage; you press play and let it run. Under every song are four actions:
-Favorite, Don't Recommend, Play Less Often and Boost.
+## Installation
 
-The Home tab holds the radio and its settings: the chart it starts from (past year, past month or all time, or your
-favorites only) and how often favorites play (as often as any other song, twice as often, or three times as often).
-The settings are kept on the phone. The player lists the last ten songs played, each with Favorite and Boost.
+The app is installed and kept up to date with [Obtainium](https://github.com/ImranR98/Obtainium), which installs
+Android apps straight from their GitHub releases. Android 8.0 or later is required.
 
-## Downloads
+1. Install Obtainium from its [releases page](https://github.com/ImranR98/Obtainium/releases).
+2. In Obtainium, tap **Add App**, paste `https://github.com/ReedBTC/onlyboosts-app` as the App Source URL, and tap
+   **Add**.
+3. Tap **Install**. The first time, Android asks whether Obtainium may install apps; allow it.
 
-Download Favorites, on the Favorites tab, keeps every favorite song on the phone so the radio and Shuffle Favorites
-play with no connection. It uses Wi-Fi unless Use Mobile Data is on, and songs download while the app is open or
-the radio is playing. A song leaves the phone only after a trusted read of your favorites list no longer holds it;
-a list that could not be read never deletes anything.
+Obtainium checks this repository for new releases and offers each one as an update. An update installs over the
+version you have and keeps your stations, pins and settings.
 
-## Boosting
+## Features
 
-Boosts pay through Nostr Wallet Connect and follow the OnlyBoosts website's payment rules exactly: the splits come
-from the song's value block at the moment of the boost, each split is confirmed separately, and a split whose
-outcome is unknown is never paid again. The rules are tested against vectors generated from the website's own code
-(`tools/boost-vectors`).
+- **Stations.** A station mixes any of these sources: the OnlyBoosts chart, your favorite songs and albums,
+  recommendations drawn from your favorites, and any playlist, album or song. Each source has its own sliders for
+  how much of it plays. A station plays without end, changes as the chart and your favorites change, and can leave
+  out songs you don't want or keep to decentralized music alone (DeMu Only). Three stations come ready to play.
+- **Home.** Pin stations, playlists and albums to Home and put them in any order.
+- **Favorites.** The heart saves songs and albums to your Nostr favorites list, the same list other Podcasting 2.0
+  music apps read, so your favorites follow you between apps.
+- **Playlists and albums.** Browse the playlists OnlyBoosts lists, discover albums recommended from what you favorite
+  and boost, and play any of them in order or shuffled.
+- **Search.** Songs and albums boosted on OnlyBoosts, songs from Music Index, and albums from Podcast Index.
+- **Boosting.** Boosts pay through Nostr Wallet Connect and follow the OnlyBoosts website's payment rules exactly:
+  the splits come from the song's value block at the moment of the boost, each split is confirmed separately, and a
+  split whose outcome is unknown is never paid again. The rules are tested against vectors generated from the
+  website's own code (`tools/boost-vectors`).
 
-## Keys And Privacy
+The app plays music only, and it plays without logging in. Favorites and the backup need a Nostr login; a boost made
+while logged out pays the artist but posts no note to Nostr.
 
-Logging in is through an external signer (Amber, NIP-55); the app never holds a Nostr key. The wallet connection
-is encrypted with the Android Keystore and excluded from backups. Don't Recommend is a NIP-44 encrypted list
-readable only by its owner; Play Less Often stays on the phone.
+## Accounts And Keys
 
-## Building
+Logging in with an external signer (Amber, NIP-55) is recommended; the app then never holds your Nostr key. You may
+instead paste your private key (nsec), which the app keeps on the phone only, encrypted with the Android Keystore
+and excluded from Android backups; logging out deletes it.
+
+Your stations and pins are backed up to Nostr when you are logged in, encrypted to your own key (NIP-44) and
+readable only by you. The Don't Recommend list is kept the same way. The wallet connection is encrypted with the
+Android Keystore and never leaves the phone.
+
+## Problems
+
+If the app stops by itself, **Account → Share A Problem Report** gathers what the phone recorded about it. The app
+sends nothing on its own; you choose whether and where to send the report.
+
+## Building From Source
+
+With JDK 21 and the Android SDK installed:
 
 ```
-export JAVA_HOME=$(ls -d ~/.jdks/jdk-21* | head -1) ANDROID_HOME=~/android-sdk
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-Release builds are signed with a key kept outside the repository and read from
-`~/.config/onlyboosts-app/signing.properties`.
-
-## Package
-
-`social.onlyboosts.app`
+Release builds are signed with a key kept outside the repository. The package name is `social.onlyboosts.app`.
 
 ## License
 

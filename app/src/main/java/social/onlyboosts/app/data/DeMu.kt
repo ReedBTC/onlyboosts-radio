@@ -15,7 +15,7 @@ import java.io.File
 
 /**
  * The DeMu list (decentralized music) for a station's DeMu Only switch: Boost Me Bitch's list, as its curator keeps it
- * (Reed, 2026-12-21: "let him curate that for us"), read from OnlyBoosts' own copy (`/api/v1/demu`), never from his
+ * (Reed, 2026-12-21: "let him curate that for us"), read from OnlyBoosts' own copy (`/api/v1/demu`), never from that
  * site. Its `feeds` are album guids (podcast:guid), lowercased.
  *
  * Read at most once a day and kept on the phone; a stale copy is always preferred to nothing, and an answer that is

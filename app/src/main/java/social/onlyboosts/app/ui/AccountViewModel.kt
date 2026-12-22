@@ -90,7 +90,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /**
      * Saving favorites (and Don't Recommend) to Nostr. On unless the member turns it off (Reed, 2026-12-19, after a
-     * first try: a heart that asked him to find a switch first). It was opt-in while the writer was new
+     * tester's first try: a heart that asked them to find a switch first). It was opt-in while the writer was new
      * (2026-12-12, key "write_favorites"); that key is left behind, so everyone starts on with this one. What guards a
      * list is the writer itself (the site's rules: never write what could not be read, merge, ask before changing
      * who can see it), not this switch.
