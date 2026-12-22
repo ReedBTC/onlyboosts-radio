@@ -60,7 +60,11 @@ private fun AboutStationsDialog(onDismiss: () -> Unit) {
                 Point(Icons.Outlined.AllInclusive, "Never Stops", "Everything is shuffled together and keeps playing.")
                 Point(Icons.AutoMirrored.Outlined.TrendingUp, "Changes As You Listen", "The chart moves as people boost; recommendations follow your favorites.")
                 Point(Icons.Outlined.Tune, "Yours To Tune", "Add or remove songs and whole sources, and set how much of each plays.")
-                Point(Icons.Outlined.FilterAlt, "DeMu Only", "One switch keeps a station to decentralized music.")
+                Point(
+                    Icons.Outlined.FilterAlt, "Filters Out Unwanted Songs",
+                    "Songs on your Don't Recommend list stay off every station, and any song can be removed from just one. " +
+                        "DeMu Only keeps a station to decentralized music.",
+                )
                 Point(Icons.Outlined.CloudDone, "Backed Up To Nostr", "When you are logged in, readable only by you.", last = true)
             }
         },

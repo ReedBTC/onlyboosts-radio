@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -97,6 +98,12 @@ fun StationCard(
     onPin: () -> Unit,
     /** Deletes it, once the listener has said yes. */
     onDelete: () -> Unit,
+    /**
+     * Its reorder handle, where the card is in a list put in order by hand (Home): drawn inside the card at its left,
+     * so the card keeps the full width (Reed, 2026-12-22). Laid over the card rather than in it, so a long press on the
+     * handle picks the card up and never opens the card's menu.
+     */
+    handle: (@Composable (Color) -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(16.dp)
     val swipe = rememberSwipeState()
@@ -120,38 +127,42 @@ fun StationCard(
         SwipeItem(Icons.Outlined.Delete, "Delete", MaterialTheme.colorScheme.error) { deleting = true },
     )
     SwipeReveal(swipe, actions, shape) { slide ->
-        // The OnlyBoosts Radio's card, in the station's own color (Reed, 2026-12-21).
-        StationFace(
-            name = station.name,
-            line = StationLine.full(station),
-            shortLine = StationLine.short(station),
-            color = CardColor.of(station.color), stationId = station.id, ui = ui,
-            playLabel = "Play ${station.name}", onPlay = onPlay, onTune = onTune,
-            modifier = slide
-                .clip(shape)
-                .combinedClickable(
-                    // A tap on a card swiped open closes it.
-                    onClick = { if (swipe.isOpen) swipe.close() else onPlay() },
-                    onLongClick = { menu = true },
-                    onLongClickLabel = "More for ${station.name}",
-                ),
-        )
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text("Tune This Station") },
-                leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
-                onClick = { menu = false; onTune() },
+        Box(slide.fillMaxWidth()) {
+            // The OnlyBoosts Radio's card, in the station's own color (Reed, 2026-12-21).
+            StationFace(
+                name = station.name,
+                line = StationLine.full(station),
+                shortLine = StationLine.short(station),
+                color = CardColor.of(station.color), stationId = station.id, ui = ui,
+                playLabel = "Play ${station.name}", onPlay = onPlay, onTune = onTune,
+                textStart = if (handle != null) 48.dp else 16.dp,
+                modifier = Modifier
+                    .clip(shape)
+                    .combinedClickable(
+                        // A tap on a card swiped open closes it.
+                        onClick = { if (swipe.isOpen) swipe.close() else onPlay() },
+                        onLongClick = { menu = true },
+                        onLongClickLabel = "More for ${station.name}",
+                    ),
             )
-            DropdownMenuItem(
-                text = { Text(if (station.pinned) "Unpin From Home" else "Pin to Home") },
-                leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
-                onClick = { menu = false; onPin() },
-            )
-            DropdownMenuItem(
-                text = { Text("Delete Station") },
-                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
-                onClick = { menu = false; deleting = true },
-            )
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text("Tune This Station") },
+                    leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
+                    onClick = { menu = false; onTune() },
+                )
+                DropdownMenuItem(
+                    text = { Text(if (station.pinned) "Unpin From Home" else "Pin to Home") },
+                    leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
+                    onClick = { menu = false; onPin() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Delete Station") },
+                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                    onClick = { menu = false; deleting = true },
+                )
+            }
+            handle?.let { Box(Modifier.align(Alignment.CenterStart).padding(start = 8.dp)) { it(Color.White.copy(alpha = 0.9f)) } }
         }
     }
 }
@@ -202,13 +213,15 @@ internal fun StationFace(
     onPlay: () -> Unit,
     onTune: () -> Unit,
     modifier: Modifier,
+    /** Where the name starts, from the card's left: further in where a reorder handle sits there. */
+    textStart: Dp = 16.dp,
 ) {
     val on = ui.stationOn(stationId)
     Box(modifier.fillMaxWidth().heightIn(min = 76.dp).background(Brush.linearGradient(listOf(color.light, color.dark)))) {
         // Centered on the play button: the card's padding and half the button.
         RadioWaves(moving = on && ui.isPlaying, buttonInset = 36.dp, first = 28.dp, step = 17.dp, modifier = Modifier.matchParentSize())
         Row(
-            Modifier.fillMaxWidth().align(Alignment.CenterStart).padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().align(Alignment.CenterStart).padding(start = textStart, end = 14.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {

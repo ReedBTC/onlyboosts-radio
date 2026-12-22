@@ -653,9 +653,10 @@ private fun HomeScreen(
             ReorderableColumn(
                 pinned, key = { it.id }, onMove = onReorder, gap = 10.dp, firstGap = 8.dp, label = { it.name },
             ) { station, handle ->
-                WithHandle(handle) {
-                    StationCard(ui, station, onPlay = { onPlay(station.id) }, onTune = { onTune(station.id) }, onPin = { onPin(station) }, onDelete = { onDelete(station.id) })
-                }
+                StationCard(
+                    ui, station, onPlay = { onPlay(station.id) }, onTune = { onTune(station.id) }, onPin = { onPin(station) },
+                    onDelete = { onDelete(station.id) }, handle = handle,
+                )
             }
         }
         ui.message?.let {

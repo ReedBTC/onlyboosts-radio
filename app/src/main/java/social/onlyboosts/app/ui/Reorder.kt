@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -56,7 +57,8 @@ internal fun <T> ReorderableColumn(
     firstGap: Dp = gap,
     /** The name read out for a row's handle, and in its Move Up and Move Down actions. */
     label: (T) -> String,
-    row: @Composable (item: T, handle: (@Composable () -> Unit)?) -> Unit,
+    /** Draws a row; [handle], in the color given, goes where the row wants it, or is null with nothing to order. */
+    row: @Composable (item: T, handle: (@Composable (tint: Color) -> Unit)?) -> Unit,
 ) {
     val keys = items.map(key)
     val byKey = items.associateBy(key)
@@ -110,8 +112,8 @@ internal fun <T> ReorderableColumn(
                             if (lifted) { scaleX = 1.02f; scaleY = 1.02f; shadowElevation = 12.dp.toPx() }
                         },
                 ) {
-                    val handle: (@Composable () -> Unit)? = if (keys.size < 2) null else {
-                        {
+                    val handle: (@Composable (Color) -> Unit)? = if (keys.size < 2) null else {
+                        { tint ->
                             Box(
                                 Modifier.width(32.dp).height(48.dp)
                                     .semantics {
@@ -152,7 +154,7 @@ internal fun <T> ReorderableColumn(
                             ) {
                                 Icon(
                                     Icons.Filled.DragHandle, contentDescription = "Reorder ${label(item)}",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp),
+                                    tint = tint, modifier = Modifier.size(24.dp),
                                 )
                             }
                         }
@@ -166,10 +168,10 @@ internal fun <T> ReorderableColumn(
 
 /** A row with its handle at the left, where [ReorderableColumn] gives one. */
 @Composable
-internal fun WithHandle(handle: (@Composable () -> Unit)?, content: @Composable () -> Unit) {
+internal fun WithHandle(handle: (@Composable (Color) -> Unit)?, content: @Composable () -> Unit) {
     if (handle == null) { content(); return }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        handle()
+        handle(MaterialTheme.colorScheme.onSurfaceVariant)
         Box(Modifier.weight(1f)) { content() }
     }
 }
