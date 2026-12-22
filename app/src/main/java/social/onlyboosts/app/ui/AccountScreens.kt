@@ -135,7 +135,9 @@ fun AccountScreen(
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) vm.onLoginResult(r.data)
     }
-    var defaultMessage by remember { mutableStateOf(DefaultBoostMessage.load(context)) }
+    // Read again whenever it changes: an edit here, the backup bringing another phone's, or a logout clearing it.
+    val messageChanges by DefaultBoostMessage.changes.collectAsStateWithLifecycle()
+    val defaultMessage = remember(messageChanges) { DefaultBoostMessage.load(context) }
     var editingMessage by rememberSaveable { mutableStateOf(false) }
     var askingLogOut by rememberSaveable { mutableStateOf(false) }
     var pastingKey by rememberSaveable { mutableStateOf(false) }
@@ -310,7 +312,7 @@ fun AccountScreen(
     if (editingMessage) {
         DefaultMessageDialog(
             defaultMessage,
-            onSave = { text -> if (DefaultBoostMessage.save(context, text)) { defaultMessage = DefaultBoostMessage.load(context); editingMessage = false } },
+            onSave = { text -> if (DefaultBoostMessage.save(context, text)) editingMessage = false },
             onDismiss = { editingMessage = false },
         )
     }

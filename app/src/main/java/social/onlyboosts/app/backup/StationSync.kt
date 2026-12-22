@@ -108,7 +108,12 @@ class StationSync(private val deps: Deps) {
         val replacing = deps.freshLogin && list != null
         val phone = local
         @Suppress("NAME_SHADOWING")
-        val local = if (replacing) BackupMerge.Side(emptyList(), emptyMap(), emptyList(), emptyMap()) else local
+        // The account's default boost message replaces the phone's too, unless the account has none.
+        val keepMessage = list?.boostMessageAt == 0L
+        val local = if (replacing) BackupMerge.Side(
+            emptyList(), emptyMap(), emptyList(), emptyMap(),
+            boostMessage = if (keepMessage) local.boostMessage else "", boostMessageAt = if (keepMessage) local.boostMessageAt else 0,
+        ) else local
         val ids = (list?.stations.orEmpty().map { it.id } + local.stations.map { it.id } + local.gone.keys).distinct()
         val docEvents = HashMap<String, NostrEvent>()
         val docs = HashMap<String, StationDoc>()

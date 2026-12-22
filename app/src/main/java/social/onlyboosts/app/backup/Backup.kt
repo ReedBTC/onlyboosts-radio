@@ -20,6 +20,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import social.onlyboosts.app.account.Account
 import social.onlyboosts.app.account.AccountStore
+import social.onlyboosts.app.boost.DefaultBoostMessage
 import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.favorites.FavoritesWriter
 import social.onlyboosts.app.nostr.AmberSigner
@@ -103,12 +104,12 @@ object Backup {
             }
         }
         scope.launch {
-            combine(Stations.edits, Pins.edits) { a, b -> a to b }.drop(1).collect {
+            combine(Stations.edits, Pins.edits, DefaultBoostMessage.edits) { a, b, c -> Triple(a, b, c) }.drop(1).collect {
                 refreshPending()
                 if (AccountStore.account.value?.let(::canWrite) == true) schedule(EDIT_DELAY_MS, prompt = true)
             }
         }
-        scope.launch { combine(Stations.stations, Pins.pins) { _, _ -> }.collect { refreshPending() } }
+        scope.launch { combine(Stations.stations, Pins.pins, DefaultBoostMessage.changes) { _, _, _ -> }.collect { refreshPending() } }
     }
 
     /** The app came back to the screen: read what another phone changed, at most once a minute. */
@@ -148,14 +149,18 @@ object Backup {
 
     private fun side() = BackupMerge.Side(
         Stations.stations.value, Stations.gone.value, Pins.pins.value, Pins.unpinned.value, Stations.orderedAt.value, Pins.orderedAt.value,
+        DefaultBoostMessage.load(app), DefaultBoostMessage.at(app),
     )
+
+    /** The listener's edits so far: a change made while a save runs is saved next. */
+    private fun editsNow() = Triple(Stations.edits.value, Pins.edits.value, DefaultBoostMessage.edits.value)
 
     private suspend fun run(gen: Int, prompt: Boolean) = lock.withLock {
         val acct = AccountStore.account.value ?: return@withLock
         if (gen != generation || !canWrite(acct)) return@withLock
         _status.value = Status(State.SAVING)
         lastRead = System.currentTimeMillis()
-        val edits = Stations.edits.value to Pins.edits.value
+        val edits = editsNow()
         val result = StationSync(deps(acct, prompt)).run(side())
         if (gen != generation || AccountStore.account.value != acct) return@withLock
 
@@ -165,8 +170,8 @@ object Backup {
                 // Deleted. A change made in these few seconds is saved on top, next.
                 Stations.setAside(app, result.setAside)
                 apply(merged.side)
-                if (edits != Stations.edits.value to Pins.edits.value) schedule(EDIT_DELAY_MS, prompt)
-            } else if (edits == Stations.edits.value to Pins.edits.value) apply(merged.side)
+                if (edits != editsNow()) schedule(EDIT_DELAY_MS, prompt)
+            } else if (edits == editsNow()) apply(merged.side)
             else {
                 // The listener changed something while this ran: theirs goes on top, and it is saved next.
                 val asRemote = BackupMerge.Remote(merged.list, merged.side.stations.associate { it.id to StationDoc(station = it) })
@@ -193,6 +198,9 @@ object Backup {
         }
         if (side.pins != now.pins || side.unpinned != now.unpinned || side.pinsOrderedAt != now.pinsOrderedAt) {
             Pins.applyBackup(app, side.pins, side.unpinned, side.pinsOrderedAt)
+        }
+        if (side.boostMessage != now.boostMessage || side.boostMessageAt != now.boostMessageAt) {
+            DefaultBoostMessage.applyBackup(app, side.boostMessage, side.boostMessageAt)
         }
     }
 
@@ -238,6 +246,7 @@ object Backup {
         scheduled?.cancel()
         Stations.reset(context)
         Pins.clear(context)
+        DefaultBoostMessage.clear(context)
         context.getSharedPreferences("backup", Context.MODE_PRIVATE).edit().remove("saved:$pubkey").apply()
         if (started) OpenedFile.clear()
         _applied.tryEmit(Unit)

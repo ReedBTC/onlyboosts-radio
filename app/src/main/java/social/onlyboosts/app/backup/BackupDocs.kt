@@ -19,7 +19,7 @@ import java.util.zip.GZIPOutputStream
  * NIP-44 to the member's own key, with only a `d` and an `alt` tag (agreed with OB-web the same day):
  *
  * - `onlyboosts:stations`: which stations there are ([ListEntry], in order), which were deleted and when, Home's
- *   pins, and which were unpinned and when ([ListDoc]);
+ *   pins, and which were unpinned and when, and the default boost message ([ListDoc]);
  * - `onlyboosts:station:<id>`: one station ([StationDoc]), or, once deleted, when (a tombstone, so a reader that
  *   misses the list never brings it back).
  *
@@ -120,6 +120,10 @@ data class ListDoc(
     val stationsOrderedAt: Long = 0,
     /** The same, for the pins. */
     val pinsOrderedAt: Long = 0,
+    /** The default boost message (Reed, 2026-12-22); empty for none. Versions before this one leave it out. */
+    val boostMessage: String = "",
+    /** When it was last set (milliseconds), 0 for never; the newer one wins. */
+    val boostMessageAt: Long = 0,
 )
 
 /** One station's note: the station, or, once it was deleted, when. */

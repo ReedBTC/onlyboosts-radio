@@ -141,6 +141,24 @@ class BackupTest {
         assertFalse(BackupMerge.sameList(a, a.copy(pinsOrderedAt = 5)))
     }
 
+    @Test fun theNewerBoostMessageWinsEitherWay() {
+        // Reed, 2026-12-22: the default boost message follows the account; the newer edit wins, whole.
+        val account = Remote(ListDoc(boostMessage = "From the account", boostMessageAt = 20), emptyMap())
+        val newerHere = BackupMerge.merge(side().copy(boostMessage = "From this phone", boostMessageAt = 30), account, now)
+        assertEquals("From this phone", newerHere.side.boostMessage)
+        assertEquals("From this phone" to 30L, newerHere.list.boostMessage to newerHere.list.boostMessageAt)
+        val olderHere = BackupMerge.merge(side().copy(boostMessage = "From this phone", boostMessageAt = 10), account, now)
+        assertEquals("From the account" to 20L, olderHere.side.boostMessage to olderHere.side.boostMessageAt)
+        // Cleared on another phone later: cleared here too.
+        val cleared = BackupMerge.merge(side().copy(boostMessage = "Old", boostMessageAt = 10), Remote(ListDoc(boostMessage = "", boostMessageAt = 40), emptyMap()), now)
+        assertEquals("" to 40L, cleared.side.boostMessage to cleared.side.boostMessageAt)
+        // Never set anywhere: nothing.
+        assertEquals("" to 0L, BackupMerge.merge(side(), Remote(null, emptyMap()), now).side.let { it.boostMessage to it.boostMessageAt })
+        // A new message alone is a change to write.
+        val a = ListDoc(listOf(ListEntry("a", 1)))
+        assertFalse(BackupMerge.sameList(a, a.copy(boostMessage = "Hi", boostMessageAt = 5)))
+    }
+
     @Test fun pinsFollowTheSameRules() {
         // An unpin later than the pin wins; a pin later than the unpin wins; a tie keeps this phone's names.
         val m = BackupMerge.merge(
@@ -357,6 +375,28 @@ class BackupTest {
         assertTrue(back.replaced)
         assertEquals(listOf("s1"), back.merged!!.side.stations.map { it.id })
         assertTrue(back.setAside.isEmpty())
+    }
+
+    @Test fun aBoostMessageReachesTheOtherPhone() {
+        val a1 = sync(side(listOf(st("a"))))
+        val b1 = sync(side(emptyList()))
+        assertEquals(StationSync.Status.SAVED, sync(a1.merged!!.side.copy(boostMessage = "Great track!", boostMessageAt = clockS * 1000)).status)
+        assertEquals("Great track!", sync(b1.merged!!.side).merged!!.side.boostMessage)
+    }
+
+    @Test fun loggingInKeepsThePhonesBoostMessageOnlyWhereTheAccountHasNone() {
+        // An account with a message: its message replaces the one set while logged out.
+        sync(side(listOf(st("s1"))).copy(boostMessage = "The account's", boostMessageAt = 5))
+        val r = syncFresh(side(listOf(st("mine"))).copy(boostMessage = "Set logged out", boostMessageAt = clockS * 1000))
+        assertTrue(r.replaced)
+        assertEquals("The account's", r.merged!!.side.boostMessage)
+        // An account whose backup has none: the phone's is kept, and saved to it.
+        relay.clear(); published.clear()
+        sync(side(listOf(st("s1"))))
+        val k = syncFresh(side(listOf(st("mine"))).copy(boostMessage = "Set logged out", boostMessageAt = clockS * 1000))
+        assertTrue(k.replaced)
+        assertEquals("Set logged out", k.merged!!.side.boostMessage)
+        assertEquals("Set logged out", (BackupDocs.decodeList(plain(BackupDocs.LIST_D)) as BackupDocs.Opened.Doc).doc.boostMessage)
     }
 
     @Test fun loggingInToAnAccountWithNoBackupKeepsWhatWasMadeLoggedOut() {
