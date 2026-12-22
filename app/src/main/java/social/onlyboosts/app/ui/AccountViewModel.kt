@@ -7,7 +7,9 @@ import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -15,6 +17,9 @@ import social.onlyboosts.app.account.Account
 import social.onlyboosts.app.downloads.Downloads
 import social.onlyboosts.app.account.AccountStore
 import social.onlyboosts.app.account.Profile
+import social.onlyboosts.app.account.Signers
+import social.onlyboosts.app.nostr.LocalKey
+import social.onlyboosts.app.nostr.LocalKeyStore
 import social.onlyboosts.app.data.ChartRepository
 import social.onlyboosts.app.data.ForYouRepository
 import social.onlyboosts.app.radio.RadioSettings
@@ -25,7 +30,6 @@ import social.onlyboosts.app.dontrecommend.PrivateListWriter
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.favorites.FavoritesWriter
 import social.onlyboosts.app.favorites.Merge
-import social.onlyboosts.app.nostr.AmberWriterSigner
 import social.onlyboosts.app.nostr.RelayPublisher
 import social.onlyboosts.app.nostr.RelayReader
 import social.onlyboosts.app.nostr.AmberSigner
@@ -375,7 +379,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
                     writerPrefs.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
                 }
             },
-            signer = AmberWriterSigner(app, acct.signerPackage, acct.pubkey),
+            signer = Signers.of(app, acct),
             read = { pk, extra -> RelayReader.readNewest(pk, Merge.KIND, extraRelays = extra, waitWhenEmpty = true) },
             writeRelays = { pk -> cachedWriteRelays(pk) },
             publish = { ev, relays -> RelayPublisher.publish(ev, relays) },
@@ -601,9 +605,10 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun messageFor(r: FavoritesWriter.Result): String = "Nothing was saved. " + when (r.status) {
         FavoritesWriter.Status.DEGRADED -> "Not enough relays answered to be sure of your list. Try again in a moment."
-        FavoritesWriter.Status.PRIVATE_UNREAD -> "Open the private part of your list with Amber first (Your Favorites, from Home)."
-        FavoritesWriter.Status.SIGNER_TIMEOUT -> "Amber didn't answer in time."
-        FavoritesWriter.Status.SIGN_FAILED -> "Amber didn't sign the change."
+        FavoritesWriter.Status.PRIVATE_UNREAD -> if (pastedKey()) "The private part of your list couldn't be opened with this key."
+            else "Open the private part of your list with Amber first (Your Favorites, from Home)."
+        FavoritesWriter.Status.SIGNER_TIMEOUT -> if (pastedKey()) "The app didn't finish signing in time." else "Amber didn't answer in time."
+        FavoritesWriter.Status.SIGN_FAILED -> if (pastedKey()) "The app couldn't sign the change with your key." else "Amber didn't sign the change."
         FavoritesWriter.Status.NO_NIP44 -> "Your signer can't encrypt the private part of your list."
         FavoritesWriter.Status.NOT_LANDED -> "No relay accepted the change."
         FavoritesWriter.Status.MIXED_LIST -> "Your list is marked public but holds private entries; sort that out on onlyboosts.social first."
@@ -632,6 +637,28 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         AccountStore.logIn(app, acct)
         _message.value = null
         onLoggedIn(acct)
+    }
+
+    private fun pastedKey(): Boolean = account.value?.let(Signers::isLocalKey) == true
+
+    /**
+     * Logs in with a pasted key (Reed, 2026-12-22), after the listener has confirmed the account. The key is saved,
+     * encrypted, before the account appears, since the backup acts as soon as it does; then the same as an Amber login.
+     */
+    fun logInWithKey(key: LocalKey.Parsed.Key) {
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                try { LocalKeyStore.save(app, key.secretHex); true } catch (e: Exception) { false }
+            }
+            if (!saved) {
+                _message.value = "The app couldn't keep your key on this phone, so you aren't logged in. Try again."
+                return@launch
+            }
+            val acct = Account(key.pubkey, LocalKey.SIGNER)
+            AccountStore.logIn(app, acct)
+            _message.value = null
+            onLoggedIn(acct)
+        }
     }
 
     fun logOut() {
@@ -676,7 +703,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
                 FavoritesState.Loaded(
                     repo.load(
                         acct.pubkey,
-                        decryptInBackground = { ct -> AmberSigner.decryptToSelfInBackground(app, acct.signerPackage, ct, acct.pubkey) },
+                        decryptInBackground = { ct -> Signers.decryptToSelfInBackground(app, acct, ct) },
                         privatePlaintext = privatePlaintext,
                         floor = writer(acct).loadCopy()?.event,
                     ),
@@ -715,8 +742,9 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     private var unlocking: String? = null
     private var unlockingId: String? = null
 
+    /** Null for a pasted key: it opens everything in the background, so there is no signer app to ask. */
     fun decryptIntent(ciphertext: String): Intent? =
-        account.value?.let {
+        account.value?.takeIf { !Signers.isLocalKey(it) }?.let {
             AmberSigner.decryptIntent(it.signerPackage, ciphertext, it.pubkey).also { i ->
                 unlocking = ciphertext
                 unlockingId = i.getStringExtra("id")

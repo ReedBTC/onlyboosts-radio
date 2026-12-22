@@ -26,7 +26,7 @@ import social.onlyboosts.app.boost.OkHttpGet
 import social.onlyboosts.app.boost.ValueApi
 import social.onlyboosts.app.favorites.FavoritesWriter
 import social.onlyboosts.app.nostr.AmberSigner
-import social.onlyboosts.app.nostr.AmberWriterSigner
+import social.onlyboosts.app.account.Signers
 import social.onlyboosts.app.nostr.NostrEvent
 import social.onlyboosts.app.nostr.RelayPublisher
 import social.onlyboosts.app.nostr.RelayReader
@@ -294,13 +294,13 @@ private object NoNotes : NoteSink {
 }
 
 /**
- * The member's boost note, signed by their signer app (NIP-55) and published to the site's relay set plus
+ * The member's boost note, signed by their signer app (NIP-55) or the key they pasted, and published to the site's relay set plus
  * their own write relays. The signed event is checked against what was asked for before it is ever published.
  */
 class AmberNoteSink(private val app: Application, private val acct: Account) : NoteSink {
     override suspend fun sign(note: Boostagram.Note): NostrEvent? {
         val t = FavoritesWriter.Template(1, note.tags, note.content, System.currentTimeMillis() / 1000)
-        val ev = AmberWriterSigner(app, acct.signerPackage, acct.pubkey).sign(t) ?: return null
+        val ev = Signers.of(app, acct).sign(t) ?: return null
         // ⚠️ What the signer returned must be the note we asked for, from this account, validly signed.
         if (ev.pubkey != acct.pubkey || ev.kind != 1 || ev.content != note.content || ev.tags != note.tags) return null
         if (ev.id != ev.computeId() || !ev.verify()) return null

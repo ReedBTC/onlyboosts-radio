@@ -72,6 +72,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import social.onlyboosts.app.downloads.Downloads
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Sync
@@ -103,6 +104,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.nostr.AmberSigner
+import social.onlyboosts.app.account.Signers
 
 /**
  * The Account tab (Reed, 2026-12-21): who is logged in with Nostr, or how to log in; the listener's lists; every
@@ -136,6 +138,7 @@ fun AccountScreen(
     var defaultMessage by remember { mutableStateOf(DefaultBoostMessage.load(context)) }
     var editingMessage by rememberSaveable { mutableStateOf(false) }
     var askingLogOut by rememberSaveable { mutableStateOf(false) }
+    var pastingKey by rememberSaveable { mutableStateOf(false) }
     // The balance is asked for when this tab opens and again after a boost (the boost marks it out of date); never on a timer.
     LaunchedEffect(wallet.connected, balance.at) { if (wallet.connected) onRefreshWallet() }
 
@@ -165,6 +168,10 @@ fun AccountScreen(
                         Text("View only: the app can read your lists but not change them.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    if (Signers.isLocalKey(acct)) {
+                        Text("Your key is kept on this phone, encrypted.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -178,6 +185,10 @@ fun AccountScreen(
                 SettingRow(Icons.Outlined.Download, "Get Amber", "Install Amber, add your key to it, then come back here.", accent = true) {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AmberSigner.GET_AMBER_URL)))
                 }
+            }
+            // For a listener whose key isn't in a signer app (Reed, 2026-12-22). Amber stays first.
+            SettingRow(Icons.Outlined.Key, "Paste Your Private Key", "The app keeps your nsec on this phone, encrypted.") {
+                pastingKey = true
             }
         }
         message?.let {
@@ -255,7 +266,8 @@ fun AccountScreen(
             Spacer(Modifier.height(4.dp))
             val unsaved by social.onlyboosts.app.backup.Backup.pending.collectAsStateWithLifecycle()
             SettingRow(Icons.AutoMirrored.Outlined.Logout, "Log Out", null, danger = true) {
-                if (unsaved) askingLogOut = true else vm.logOut()
+                // A pasted key is deleted by logging out, so that is always asked first.
+                if (unsaved || Signers.isLocalKey(acct)) askingLogOut = true else vm.logOut()
             }
         }
     }
@@ -263,23 +275,35 @@ fun AccountScreen(
     // Logging out puts the stations and pins back to what a phone starts with (Reed, 2026-12-21); anything the
     // account has not got yet would be lost, so that is asked first.
     if (askingLogOut) {
+        val unsaved = social.onlyboosts.app.backup.Backup.pending.collectAsStateWithLifecycle().value
+        val pastedKey = account?.let(Signers::isLocalKey) == true
+        val notSaved = "Some changes to your stations or pins haven't reached Nostr yet. Logging out erases them from this phone; " +
+            "what's already backed up comes back when you log in again."
+        val keyGoes = "Logging out deletes your private key from this phone, and the app can't show it to you again. " +
+            "Make sure you have it saved somewhere else before you go on."
         AlertDialog(
             onDismissRequest = { askingLogOut = false },
-            title = { Text("Not Backed Up Yet") },
-            text = {
-                Text(
-                    "Some changes to your stations or pins haven't reached Nostr yet. Logging out erases them from this phone; " +
-                        "what's already backed up comes back when you log in again.",
-                )
-            },
+            title = { Text(if (pastedKey) "Your Key Will Be Deleted" else "Not Backed Up Yet") },
+            text = { Text(if (pastedKey && unsaved) "$keyGoes\n\n$notSaved" else if (pastedKey) keyGoes else notSaved) },
             confirmButton = {
                 TextButton(onClick = { askingLogOut = false; vm.logOut() }) {
-                    Text("Log Out Anyway", color = MaterialTheme.colorScheme.error)
+                    Text(if (unsaved) "Log Out Anyway" else "Log Out", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { askingLogOut = false; social.onlyboosts.app.backup.Backup.saveNow() }) { Text("Back Up First") }
+                if (unsaved) {
+                    TextButton(onClick = { askingLogOut = false; social.onlyboosts.app.backup.Backup.saveNow() }) { Text("Back Up First") }
+                } else {
+                    TextButton(onClick = { askingLogOut = false }) { Text("Cancel") }
+                }
             },
+        )
+    }
+
+    if (pastingKey) {
+        PasteKeyDialog(
+            onLogIn = { key -> pastingKey = false; vm.logInWithKey(key) },
+            onDismiss = { pastingKey = false },
         )
     }
 
@@ -433,6 +457,7 @@ fun FavoritesScreen(
     onBack: (() -> Unit)? = null,
 ) {
     val state by vm.favorites.collectAsStateWithLifecycle()
+    val account by vm.account.collectAsStateWithLifecycle()
     val decrypt = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) vm.onDecryptResult(r.data)
     }
@@ -476,7 +501,9 @@ fun FavoritesScreen(
                 onPin = onPin,
                 onRefresh = { vm.refreshFavorites() },
                 onBack = onBack,
-                onUnlock = { s.snapshot.lockedCiphertext?.let { ct -> vm.decryptIntent(ct)?.let { decrypt.launch(it) } } },
+                // A pasted key opens the private part in the background; there is no signer app to open it with.
+                onUnlock = if (account?.let(Signers::isLocalKey) == true) null
+                    else ({ s.snapshot.lockedCiphertext?.let { ct -> vm.decryptIntent(ct)?.let { decrypt.launch(it) } } }),
             )
         }
     }
@@ -498,7 +525,8 @@ private fun FavoritesList(
     onPin: (Pin, Boolean) -> Unit,
     onRefresh: () -> Unit,
     onBack: (() -> Unit)?,
-    onUnlock: () -> Unit,
+    /** Null for a pasted key: a private part it can't open has no other way to be opened. */
+    onUnlock: (() -> Unit)?,
 ) {
     val byId = remember(snap) { snap.playable.associateBy { it.id } }
     var openAlbums by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -531,8 +559,12 @@ private fun FavoritesList(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Lock, null, tint = MaterialTheme.colorScheme.secondary)
                     Spacer(Modifier.width(8.dp))
-                    Text("Part of your list is private.", modifier = Modifier.weight(1f))
-                    TextButton(onClick = onUnlock) { Text("Open With Amber") }
+                    if (onUnlock != null) {
+                        Text("Part of your list is private.", modifier = Modifier.weight(1f))
+                        TextButton(onClick = onUnlock) { Text("Open With Amber") }
+                    } else {
+                        Text("Part of your list is private and couldn't be opened with this key.", modifier = Modifier.weight(1f))
+                    }
                 }
             }
             if (!snap.found && snap.trusted) {

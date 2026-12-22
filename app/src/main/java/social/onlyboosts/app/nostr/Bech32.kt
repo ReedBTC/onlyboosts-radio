@@ -13,6 +13,14 @@ object Bech32 {
         null
     }
 
+    /** The 32 bytes of an nsec, or null. Never logged; the caller holds the only copy. */
+    fun secretFromNsec(nsec: String): ByteArray? = try {
+        val (hrp, data) = decode(nsec.trim().lowercase())
+        if (hrp != "nsec" || data.size != 32) null else data
+    } catch (e: Exception) {
+        null
+    }
+
     private fun polymod(values: IntArray): Int {
         val gen = intArrayOf(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3)
         var chk = 1

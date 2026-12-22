@@ -23,7 +23,7 @@ import social.onlyboosts.app.account.AccountStore
 import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.favorites.FavoritesWriter
 import social.onlyboosts.app.nostr.AmberSigner
-import social.onlyboosts.app.nostr.AmberWriterSigner
+import social.onlyboosts.app.account.Signers
 import social.onlyboosts.app.nostr.RelayPublisher
 import social.onlyboosts.app.nostr.RelayReader
 import social.onlyboosts.app.radio.Stations
@@ -241,7 +241,7 @@ object Backup {
 
     private fun deps(acct: Account, prompt: Boolean) = StationSync.Deps(
         pubkey = acct.pubkey,
-        signer = AmberWriterSigner(app, acct.signerPackage, acct.pubkey, prompts = prompt),
+        signer = Signers.of(app, acct, prompts = prompt),
         read = { ds -> RelayReader.readNewestEach(acct.pubkey, BackupDocs.KIND, ds, extraRelays = relaysOf(acct.pubkey)) },
         publish = { ev -> RelayPublisher.publish(ev, RelayReader.relaySet(FavoritesWriter.PUBLISH_RELAYS, relaysOf(acct.pubkey))) },
         opened = OpenedFile,

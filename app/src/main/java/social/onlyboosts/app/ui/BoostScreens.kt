@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import social.onlyboosts.app.account.AccountStore
+import social.onlyboosts.app.account.Signers
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -530,7 +532,12 @@ private fun ShareBlock(session: BoostSession, s: BoostState, f: BoostFigures) {
             "✓ Posted to your feed" + (if (s.postedSats != null && s.postedSats != f.intendedSats) " (${fmt(s.postedSats)} sats)" else "") + ".",
             color = Color(0xFF2E9E5B), fontWeight = FontWeight.SemiBold,
         )
-        ShareState.SIGNING -> Text("Approve this in your signer to post it to Nostr…", fontWeight = FontWeight.SemiBold)
+        // A pasted key signs on the phone with nothing to approve (Reed, 2026-12-22).
+        ShareState.SIGNING -> Text(
+            if (AccountStore.account.collectAsStateWithLifecycle().value?.let(Signers::isLocalKey) == true) "Posting to Nostr…"
+            else "Approve this in your signer to post it to Nostr…",
+            fontWeight = FontWeight.SemiBold,
+        )
         else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp)) {
             Text(if (s.shareState == ShareState.ERROR) "The note didn’t post" else "Post this boost to Nostr?", fontWeight = FontWeight.SemiBold)
             Muted("Posts a note from your own account, tagged to this song. OnlyBoosts counts boosts it can find on Nostr, so this is what puts yours in the feeds and the totals.")

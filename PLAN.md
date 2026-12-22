@@ -869,6 +869,28 @@ What goes to OB-web as needs (OB-web maps them onto the API and measures the cos
 
 Each step goes on the Pixel 6a before the testers.
 
+## Logging In With a Pasted Key (Approved By Reed, 2026-12-22)
+
+The next testers include at least one listener who does not use Amber, so the app accepts a pasted nsec as a second
+way to log in. Amber stays first and stays the recommended way.
+
+- **Account tab, logged out:** under Log In With Amber (or Get Amber), a row Paste Your Private Key. Its dialog says
+  the key is kept on this phone, encrypted, never sent anywhere, and deleted by logging out, and that Amber is safer.
+- **The paste box** hides the key and the keyboard does not learn it. A Paste button reads the clipboard; once the key
+  is read, the clipboard is cleared if it still holds that key.
+- **Before logging in** the key is checked and the account it opens is shown (name, picture, npub), so a wrong paste is
+  caught. An npub and a password-protected key (ncryptsec) each get a plain message; ncryptsec is not accepted yet.
+- **Logged in**, everything an Amber login does works the same (favorites, backup, boosts under your own name), with no
+  signer prompts. The Account card says the key is kept on this phone.
+- **Log Out** always asks first for this login, because it deletes the key from the phone.
+- **Where the key lives:** encrypted with a key in the Android Keystore, in the app's no-backup folder (the same scheme
+  as the wallet's connection string), never in saved screen state, never logged.
+- Reed allowed a throwaway test key to write its own backup notes to the relays during testing (2026-12-22); boost
+  notes were excluded.
+
+Built 2026-12-22 on branch `nsec-login`. Not in this round: a remote signer link (NIP-46 "bunker"), Login with Google
+(ideas #8, belongs with onboarding), and making a new account.
+
 ## Launch, Google Play and Android Developer Verification (Reed, 2026-12-19)
 
 - **The rule.** On certified Android phones (nearly every phone sold with Google Play), an app installed from any
