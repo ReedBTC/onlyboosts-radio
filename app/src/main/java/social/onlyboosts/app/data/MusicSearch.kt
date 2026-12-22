@@ -18,6 +18,8 @@ object MusicSearch {
     /** Where searches go. Debug builds may point this at the site's preview to test an API change before it ships. */
     @Volatile var origin = "https://onlyboosts.social"
     const val MIN_CHARS = 2
+    /** Music Index and Podcast Index are asked from three characters: at two they mostly answer noise (OB-web, 2026-12-22). */
+    const val OUTSIDE_MIN_CHARS = 3
     private const val SONGS = 30
     /**
      * Albums a search lists, on Home and in Discover alike: the same request, so the same albums (Reed, 2026-12-21).
@@ -88,7 +90,7 @@ object MusicSearch {
         return got
     }
 
-    /** Albums from Podcast Index, asked for once the listener wants more; those OnlyBoosts already listed are left out. */
+    /** Albums from Podcast Index, less any in [shown]; the search screen leaves out those OnlyBoosts already lists. */
     suspend fun more(http: HttpGet, query: String, shown: Collection<String>): More {
         val q = normalize(query)
         val got = synchronized(more) { more[q.lowercase()] } ?: run {
