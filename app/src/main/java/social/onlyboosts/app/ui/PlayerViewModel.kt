@@ -231,10 +231,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun newStationFrom(name: String, color: CardColor, item: StationItem): String = newStation(name, color, item.startingSources())
 
     /** Makes a new station and returns its id; it starts with [sources] (none, or the one it was made from). */
-    fun newStation(name: String, color: CardColor, sources: List<StationSource> = emptyList()): String {
+    fun newStation(name: String, color: CardColor, sources: List<StationSource> = emptyList(), pinned: Boolean = false): String {
         val id = Stations.newId()
-        // Not pinned: the listener pins it from the Stations tab, where Done lands (Reed, 2026-12-21).
-        Stations.add(getApplication(), Station(id, name.trim().ifEmpty { "New Station" }, sources, color = color.name))
+        // Not pinned unless made from Home's Pinned Stations (Reed, 2026-12-22); otherwise the listener pins it from
+        // the Stations tab, where Done lands (Reed, 2026-12-21).
+        Stations.add(getApplication(), Station(id, name.trim().ifEmpty { "New Station" }, sources, pinned = pinned, color = color.name))
         return id
     }
 

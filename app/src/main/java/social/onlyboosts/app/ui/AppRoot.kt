@@ -210,6 +210,8 @@ fun AppRoot(
     var editingStation by rememberSaveable { mutableStateOf<String?>(null) }
     /** Asking a new station's name. */
     var namingStation by rememberSaveable { mutableStateOf(false) }
+    // New Station from Home's Pinned Stations starts pinned there (Reed, 2026-12-22).
+    var namingFromHome by rememberSaveable { mutableStateOf(false) }
     // Add to Station, opened from a menu anywhere, and New Station From This, which it leads to.
     var addingToStation by remember { mutableStateOf<StationItem?>(null) }
     var namingFrom by remember { mutableStateOf<StationItem?>(null) }
@@ -345,7 +347,7 @@ fun AppRoot(
                             ui, stations.filter { it.pinned },
                             onPlay = playStation,
                             onTune = { id -> editingStation = id },
-                            onNewStation = { namingStation = true },
+                            onNewStation = { namingFromHome = true; namingStation = true },
                             onPin = { st -> vm.updateStation(st.copy(pinned = !st.pinned)) },
                             onDelete = vm::deleteStation,
                             onGoToStations = { tab = Tab.Stations },
@@ -400,7 +402,7 @@ fun AppRoot(
                         ui, stations,
                         onPlay = playStation,
                         onTune = { id -> editingStation = id },
-                        onNewStation = { namingStation = true },
+                        onNewStation = { namingFromHome = false; namingStation = true },
                         onPin = { st -> vm.updateStation(st.copy(pinned = !st.pinned)) },
                         onDelete = vm::deleteStation,
                         onLogIn = { tab = Tab.Account },
@@ -444,10 +446,10 @@ fun AppRoot(
                 "New Station", "", CardColor.next(stations.map { it.color }), "Create", onDismiss = { namingStation = false },
             ) { name, color ->
                 namingStation = false
-                // Its editor opens over the Stations tab, so Done lands where the new station is listed (Reed,
-                // 2026-12-21).
-                tab = Tab.Stations
-                editingStation = vm.newStation(name, color)
+                // Its editor opens over the tab where Done will show it: Home for one made from Pinned Stations,
+                // which starts pinned (Reed, 2026-12-22); otherwise the Stations tab (Reed, 2026-12-21).
+                if (!namingFromHome) tab = Tab.Stations
+                editingStation = vm.newStation(name, color, pinned = namingFromHome)
             }
         }
         // A station's editor opens over the tab its card is on (Home or Stations), and Back returns there.
