@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -94,7 +95,9 @@ internal fun QueuePanel(
         val density = LocalDensity.current
         // Open, the panel stops under the status bar; closed, only its handle is on the screen.
         val openY = WindowInsets.statusBars.getTop(density).toFloat()
-        val closedY = (constraints.maxHeight - with(density) { QueueHandleHeight.toPx() }).coerceAtLeast(openY + 1f)
+        // The player covers the whole screen, so the handle sits above the system's navigation bar.
+        val navBottom = WindowInsets.navigationBars.getBottom(density)
+        val closedY = (constraints.maxHeight - navBottom - with(density) { QueueHandleHeight.toPx() }).coerceAtLeast(openY + 1f)
         val y = remember { Animatable(closedY) }
         val scope = rememberCoroutineScope()
         LaunchedEffect(open, openY, closedY) {
@@ -194,7 +197,7 @@ internal fun QueuePanel(
                     val list = rememberLazyListState(initialFirstVisibleItemIndex = (queue.index - 1).coerceAtLeast(0))
                     // A new order (shuffle turned on or off, another lap): back to the song playing.
                     LaunchedEffect(queue.entries) { list.scrollToItem((queue.index - 1).coerceAtLeast(0)) }
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(bottom = 16.dp + with(density) { navBottom.toDp() })) {
                         itemsIndexed(queue.entries) { i, entry ->
                             val now = queue.playing && i == queue.index
                             QueueRow(

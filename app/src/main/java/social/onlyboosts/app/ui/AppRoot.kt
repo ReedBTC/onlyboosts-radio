@@ -55,7 +55,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.material3.ScaffoldDefaults
@@ -101,6 +100,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -270,10 +270,11 @@ fun AppRoot(
         )
     }
     LaunchedEffect(accountVm, vm) { accountVm.onListsChanged = { skip -> vm.listsChanged(skip) } }
-    // The tabs stay on screen under the full player, and a tab closes it (Reed, 2026-12-15). Everything above the
-    // tabs, the player included, lives in the clipped box, so the player slides in and out behind them.
+    // The tabs sit under the small player; the full player covers them (Reed, 2026-12-22; from 2026-12-15 to then
+    // they stayed under it). Everything above the tabs lives in the clipped box.
     val openAddToStation: (StationItem) -> Unit = { addingToStation = it }
     CompositionLocalProvider(LocalAddToStation provides openAddToStation) {
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
       Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
         Scaffold(
@@ -478,62 +479,9 @@ fun AppRoot(
                 }
             }
         }
-
-        // Qualified: inside the Column, the bare name would pick ColumnScope's version.
-        androidx.compose.animation.AnimatedVisibility(
-            visible = nowPlayingOpen && ui.nowPlaying != null,
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it },
-        ) {
-            ui.nowPlaying?.let { np ->
-                val played by vm.history.collectAsStateWithLifecycle()
-                val downloaded by Downloads.done.collectAsStateWithLifecycle()
-                NowPlayingScreen(
-                    np, ui,
-                    downloaded = np.id in downloaded,
-                    favorite = favoriteState(accountVm, np.id),
-                    actions = {
-                        SongActions(
-                            accountVm, np, favoriteState(accountVm, np.id), listKind = ui.playlist?.kind,
-                            removed = stations.firstOrNull { it.id == ui.stationId }?.removed?.any { it.id == np.id } == true,
-                            onRemove = {
-                                val out = stations.firstOrNull { it.id == ui.stationId }?.removed?.any { it.id == np.id } == true
-                                vm.removeFromStation(np)
-                                accountVm.notice(if (out) "Back on ${ui.stationName}." else "Removed from ${ui.stationName}. Put it back from Tune This Station.")
-                            },
-                            onBoost = { boostVm.open(np) },
-                        )
-                    },
-                    history = { close ->
-                        HistorySheet(
-                            accountVm, current = np.toPlayed(), playing = ui.isPlaying, songs = PlayHistory.past(played, np.id),
-                            // The song playing now keeps what it is playing from (a playlist is named on its boost).
-                            onBoost = { p -> close(); boostVm.open(if (p.id == np.id) np else p.toNowPlaying()) },
-                            onPlay = { p -> close(); vm.playFromHistory(p.id) },
-                            onAccount = { close(); nowPlayingOpen = false; tab = Tab.Account },
-                            onDismiss = close,
-                        )
-                    },
-                    onSongInfo = { infoVm.open(np) },
-                    info = { SongInfoSheet(infoVm, onDismiss = infoVm::close) },
-                    onClose = { nowPlayingOpen = false },
-                    onAccount = { nowPlayingOpen = false; tab = Tab.Account },
-                    onToggle = vm::togglePlay,
-                    onSkip = vm::skip,
-                    onPrevious = vm::previous,
-                    onSeek = vm::seekTo,
-                    queue = vm.queue.collectAsStateWithLifecycle().value,
-                    onShuffle = vm::setPlaylistShuffle,
-                    onRepeat = vm::setPlaylistRepeat,
-                    onJump = vm::jumpInPlaylist,
-                )
-            }
-        }
       }
-      // Rotated, the open player takes the whole screen (the tab strip would leave it too little height).
-      if (!(nowPlayingOpen && ui.nowPlaying != null &&
-              LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE)) TabBar(
-          tab, playerOpen = nowPlayingOpen && ui.nowPlaying != null,
+      TabBar(
+          tab,
           loggedIn = accountVm.account.collectAsStateWithLifecycle().value != null,
           picture = accountVm.profile.collectAsStateWithLifecycle().value?.picture,
           onSelect = { t ->
@@ -545,6 +493,59 @@ fun AppRoot(
               tab = t; nowPlayingOpen = false; editingStation = null; showingDontRecommend = false
           },
       )
+    }
+    // Over everything, the tabs included: open, the player is the whole screen, as other music apps' are (Reed,
+    // 2026-12-22). The down arrow, a swipe down or Back closes it; closed, its small bar sits above the tabs.
+    // Qualified: the bare name would pick a scope's own version.
+    androidx.compose.animation.AnimatedVisibility(
+        visible = nowPlayingOpen && ui.nowPlaying != null,
+        enter = slideInVertically { it },
+        exit = slideOutVertically { it },
+    ) {
+        ui.nowPlaying?.let { np ->
+            val played by vm.history.collectAsStateWithLifecycle()
+            val downloaded by Downloads.done.collectAsStateWithLifecycle()
+            NowPlayingScreen(
+                np, ui,
+                downloaded = np.id in downloaded,
+                favorite = favoriteState(accountVm, np.id),
+                actions = {
+                    SongActions(
+                        accountVm, np, favoriteState(accountVm, np.id), listKind = ui.playlist?.kind,
+                        removed = stations.firstOrNull { it.id == ui.stationId }?.removed?.any { it.id == np.id } == true,
+                        onRemove = {
+                            val out = stations.firstOrNull { it.id == ui.stationId }?.removed?.any { it.id == np.id } == true
+                            vm.removeFromStation(np)
+                            accountVm.notice(if (out) "Back on ${ui.stationName}." else "Removed from ${ui.stationName}. Put it back from Tune This Station.")
+                        },
+                        onBoost = { boostVm.open(np) },
+                    )
+                },
+                history = { close ->
+                    HistorySheet(
+                        accountVm, current = np.toPlayed(), playing = ui.isPlaying, songs = PlayHistory.past(played, np.id),
+                        // The song playing now keeps what it is playing from (a playlist is named on its boost).
+                        onBoost = { p -> close(); boostVm.open(if (p.id == np.id) np else p.toNowPlaying()) },
+                        onPlay = { p -> close(); vm.playFromHistory(p.id) },
+                        onAccount = { close(); nowPlayingOpen = false; tab = Tab.Account },
+                        onDismiss = close,
+                    )
+                },
+                onSongInfo = { infoVm.open(np) },
+                info = { SongInfoSheet(infoVm, onDismiss = infoVm::close) },
+                onClose = { nowPlayingOpen = false },
+                onAccount = { nowPlayingOpen = false; tab = Tab.Account },
+                onToggle = vm::togglePlay,
+                onSkip = vm::skip,
+                onPrevious = vm::previous,
+                onSeek = vm::seekTo,
+                queue = vm.queue.collectAsStateWithLifecycle().value,
+                onShuffle = vm::setPlaylistShuffle,
+                onRepeat = vm::setPlaylistRepeat,
+                onJump = vm::jumpInPlaylist,
+            )
+        }
+    }
     }
     }
     // The system's Back on another tab's own page goes Home, not out of the app (Reed, 2026-12-20). Placed first, so
@@ -846,24 +847,21 @@ private fun MiniPlayer(np: NowPlaying, ui: PlayerUi, onOpen: () -> Unit, onToggl
     }
 }
 
-/** The four tabs. Dark like the player while it is open, so the two read as one screen. */
+/** The five tabs. */
 @Composable
-private fun TabBar(tab: Tab, playerOpen: Boolean, loggedIn: Boolean, picture: String?, onSelect: (Tab) -> Unit) {
-    val dark by animateFloatAsState(if (playerOpen) 1f else 0f, tween(300), label = "tabBar")
+private fun TabBar(tab: Tab, loggedIn: Boolean, picture: String?, onSelect: (Tab) -> Unit) {
     val app = MaterialTheme.colorScheme
-    val np = NowPlayingColors
-    fun mix(a: Color, b: Color) = lerp(a, b, dark)
     val colors = NavigationBarItemDefaults.colors(
-        selectedIconColor = mix(app.onSecondaryContainer, np.onSurface),
-        selectedTextColor = mix(app.onSurface, np.onSurface),
-        indicatorColor = mix(app.secondaryContainer, np.surfaceVariant),
-        unselectedIconColor = mix(app.onSurfaceVariant, np.onSurfaceVariant),
-        unselectedTextColor = mix(app.onSurfaceVariant, np.onSurfaceVariant),
+        selectedIconColor = app.onSecondaryContainer,
+        selectedTextColor = app.onSurface,
+        indicatorColor = app.secondaryContainer,
+        unselectedIconColor = app.onSurfaceVariant,
+        unselectedTextColor = app.onSurfaceVariant,
     )
     Column {
-        // A hairline over the tabs on every screen, so the player's buttons and the tabs read as two things.
-        HorizontalDivider(thickness = 1.dp, color = mix(app.outlineVariant, Color.White.copy(alpha = 0.14f)))
-        NavigationBar(containerColor = mix(app.surface, TabStripOnPlayer)) {
+        // A hairline over the tabs on every screen, so the small player and the tabs read as two things.
+        HorizontalDivider(thickness = 1.dp, color = app.outlineVariant)
+        NavigationBar(containerColor = app.surface) {
             Tab.entries.forEach { t ->
                 NavigationBarItem(
                     selected = tab == t,
@@ -887,9 +885,6 @@ private fun TabBar(tab: Tab, playerOpen: Boolean, loggedIn: Boolean, picture: St
         }
     }
 }
-
-/** The tab strip under the player: a step lighter than the player, so it reads as its own strip (Reed chose this, 2026-12-16). */
-private val TabStripOnPlayer = Color(0xFF1B2127)
 
 @Composable
 private fun NowPlayingScreen(
@@ -1062,7 +1057,7 @@ private fun NowPlayingScreen(
                 // What to do with the song sits under its name; the timeline and the play buttons, pressed most, go
                 // to the foot of the screen, by the thumb (Reed, 2026-12-21).
                 // A fixed slot for messages, right above the buttons that make them, so one appearing never moves anything else.
-                Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(32.dp), contentAlignment = Alignment.Center) {
                     favorite.message?.let {
                         val toAccount = when (it) {
                             AccountViewModel.NEEDS_LOGIN -> "Log In"
@@ -1076,9 +1071,9 @@ private fun NowPlayingScreen(
                     }
                 }
                 actions()
-                Spacer(Modifier.height(12.dp))
-                SeekBar(ui, onSeek)
                 Spacer(Modifier.height(8.dp))
+                SeekBar(ui, onSeek)
+                Spacer(Modifier.height(4.dp))
                 // Shuffle and repeat sit either side of the controls while a playlist or an album plays (Reed,
                 // 2026-12-20). The radio has neither: it is shuffled already and never ends.
                 Row(
@@ -1126,19 +1121,21 @@ private fun NowPlayingScreen(
         if (!landscape) {
             Column(
                 // The queue panel's handle sits at the foot of the player; everything else moves up to make its room.
-                Modifier.fillMaxSize().statusBarsPadding()
-                    .padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = if (panel != null) QueueHandleHeight else 24.dp),
+                // The open player covers the tabs, so it keeps clear of the system's navigation bar itself. Spacing
+                // tightened so the art can be bigger (Reed, 2026-12-22, from a tester).
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                    .padding(start = 24.dp, top = 8.dp, end = 24.dp, bottom = if (panel != null) QueueHandleHeight else 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 header()
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
                 // The art takes what room is left, so the controls and the buttons under them never get squeezed.
                 art(Modifier.weight(1f).fillMaxWidth())
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
                 details()
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
                 controls()
-                Spacer(Modifier.height(if (panel != null) 8.dp else 16.dp))
+                Spacer(Modifier.height(8.dp))
             }
         } else {
             // The tab strip is hidden while the player is open rotated, so the player keeps clear of the system's

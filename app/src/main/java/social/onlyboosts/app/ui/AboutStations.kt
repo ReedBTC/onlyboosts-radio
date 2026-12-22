@@ -12,7 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.AllInclusive
-import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Radio
@@ -65,7 +65,7 @@ private fun AboutStationsDialog(onDismiss: () -> Unit) {
                     "Songs on your Don't Recommend list stay off every station, and any song can be removed from just one. " +
                         "DeMu Only keeps a station to decentralized music.",
                 )
-                Point(Icons.Outlined.CloudDone, "Backed Up To Nostr", "When you are logged in, readable only by you.", last = true)
+                Point(Icons.Outlined.Lock, "Private To You", "Nobody else sees your stations. When you are logged in they back up to Nostr, encrypted so only you can read them.", last = true)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Got It") } },
