@@ -636,7 +636,9 @@ private fun HomeScreen(
         } else {
             // New Station on the heading's row, where it takes no room of its own (Reed, 2026-12-21).
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Pinned Stations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("Pinned Stations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                AboutStationsButton()
+                Spacer(Modifier.weight(1f))
                 TextButton(onClick = onNewStation, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
                     Icon(Icons.Filled.Add, contentDescription = null, Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
@@ -715,7 +717,10 @@ private fun StationsScreen(
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
-        Text("Stations", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Stations", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            AboutStationsButton()
+        }
         Spacer(Modifier.height(6.dp))
         ui.message?.let {
             Spacer(Modifier.height(6.dp))
