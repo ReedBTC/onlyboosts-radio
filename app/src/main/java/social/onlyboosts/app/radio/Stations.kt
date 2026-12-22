@@ -58,7 +58,7 @@ object Stations {
      * list the first time it ran, so a saved list without the radio is one the listener deleted it from.
      */
     internal fun startingList(saved: List<Station>?, version: Int, nowMs: Long, radio: () -> Station): List<Station> = when {
-        saved == null -> listOf(radio())
+        saved == null -> listOf(radio()) + examples()
         else -> (if (version < 2) splitFavorites(saved) else saved).let { if (version < 3) dated(it, nowMs) else it }
     }
 
@@ -223,8 +223,45 @@ object Stations {
         }
     }
 
-    /** The stations a phone starts with: the OnlyBoosts Radio as it comes. */
-    fun defaults(): List<Station> = listOf(stock())
+    /** The stations a phone starts with: the OnlyBoosts Radio as it comes, and [examples]. */
+    fun defaults(): List<Station> = listOf(stock()) + examples()
+
+    /**
+     * The example stations every phone starts with besides the radio (Reed, 2026-12-22), each playing logged out and
+     * each showing off something different, all pinned to Home. Like the radio they are untouched until the listener
+     * changes them ([Station.untouched]), so an account's own stations replace them at login, and their ids are fixed,
+     * so two phones' copies are one station.
+     */
+    internal fun examples(): List<Station> = listOf(
+        Station(
+            "demu-thrashes", "DeMu Thrashes",
+            listOf(
+                StationSource(
+                    StationSource.Kind.PLAYLIST, count = StationSource.ALL, ref = "bf813fcc-eaa3-4c47-8c88-18b3b697daeb",
+                    title = "ChadF Lightning Thrashes Music Playlist", subtitle = "Curated by ChadF",
+                    artUrl = "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/refs/heads/main/docs/LT-music-playlist.png",
+                    duplicates = true,
+                ),
+            ),
+            pinned = true, color = "ORANGE", demuOnly = true,
+        ),
+        Station(
+            "christmas", "Christmas",
+            listOf(
+                StationSource(
+                    StationSource.Kind.PLAYLIST, count = StationSource.ALL, ref = "508a029b-020f-4334-9704-e0a9a5f800fb",
+                    title = "Christmas", subtitle = "Made on v4vmusic.com",
+                    artUrl = "https://v4vmusic.com/playlist/508a029b-020f-4334-9704-e0a9a5f800fb.webp",
+                ),
+                StationSource(
+                    StationSource.Kind.PLAYLIST, count = StationSource.ALL, ref = "15d51822-b75a-580c-9983-611e5fdab207",
+                    title = "I hate christmas music", subtitle = "Made on Boost Me Bitch",
+                    artUrl = "https://podtards.com/be1896e7b51c6798e3f98aa274d975f59c9cb523065f851e4a33e7c69311e268.jpg",
+                ),
+            ),
+            pinned = true, color = "GREEN",
+        ),
+    )
 
     /** The OnlyBoosts Radio as a new phone makes it. */
     internal fun stock(): Station = fromRadioSettings(RadioSettings.Start.YEAR, RadioSettings.DEFAULT_TIMES)

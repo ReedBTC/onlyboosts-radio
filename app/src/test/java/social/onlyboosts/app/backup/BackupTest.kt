@@ -283,6 +283,21 @@ class BackupTest {
         assertTrue(published.isEmpty())
     }
 
+    @Test fun theStartingStationsStayPinnedOnANewAccountAndGiveWayToAnAccountsOwn() {
+        // A new account: the three stations a phone starts with become its first backup, pinned as they were.
+        val fresh = syncFresh(side(Stations.defaults()))
+        assertFalse(fresh.replaced)
+        assertEquals(Stations.defaults(), fresh.merged!!.side.stations)
+        assertTrue(fresh.merged!!.side.stations.all { it.pinned })
+        // An account with its own stations: those replace the phone's untouched ones, and none is set aside.
+        relay.clear(); published.clear()
+        sync(side(listOf(st("s1", "Late Night"))))
+        val back = syncFresh(side(Stations.defaults()))
+        assertTrue(back.replaced)
+        assertEquals(listOf("s1"), back.merged!!.side.stations.map { it.id })
+        assertTrue(back.setAside.isEmpty())
+    }
+
     @Test fun loggingInToAnAccountWithNoBackupKeepsWhatWasMadeLoggedOut() {
         val r = syncFresh(side(listOf(Stations.stock(), st("mine")), pins = listOf(pin("p9", 7))))
         assertFalse(r.replaced)

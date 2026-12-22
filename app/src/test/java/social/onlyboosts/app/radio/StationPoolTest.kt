@@ -380,9 +380,22 @@ class StationPoolTest {
 
     // The OnlyBoosts Radio can be deleted (Reed, 2026-12-21).
 
-    @Test fun aPhoneNewToStationsStartsWithTheRadio() {
+    @Test fun aPhoneNewToStationsStartsWithTheRadioAndTheExamples() {
         val radio = Stations.fromRadioSettings(RadioSettings.Start.YEAR, 1)
-        assertEquals(listOf(radio), Stations.startingList(null, 1, 5L) { radio })
+        val out = Stations.startingList(null, 1, 5L) { radio }
+        // Reed, 2026-12-22: OnlyBoosts Radio (blue), DeMu Thrashes (orange), Christmas (green), all pinned.
+        assertEquals(listOf(Station.RADIO_ID, "demu-thrashes", "christmas"), out.map { it.id })
+        assertEquals(radio, out[0])
+        assertEquals(listOf(null, "ORANGE", "GREEN"), out.map { it.color })
+        assertTrue(out.all { it.pinned && it.untouched })
+        val thrashes = out[1]
+        assertTrue(thrashes.demuOnly)
+        assertEquals(listOf(true), thrashes.sources.map { it.duplicates })
+        assertEquals(listOf(StationSource.ALL), thrashes.sources.map { it.count })
+        assertEquals(listOf(Often.NORMAL, Often.NORMAL), out[2].sources.map { it.often })
+        assertFalse(out[2].demuOnly)
+        // Logging out starts the phone over with the same three.
+        assertEquals(listOf(Stations.stock()) + out.drop(1), Stations.defaults())
     }
 
     @Test fun aDeletedRadioStaysDeleted() {
