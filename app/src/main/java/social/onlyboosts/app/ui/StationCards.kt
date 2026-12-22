@@ -140,7 +140,8 @@ fun StationCard(
         // The OnlyBoosts Radio's card, in the station's own color (Reed, 2026-12-21).
         StationFace(
             name = station.name,
-            line = if (station.sources.isEmpty()) "Nothing in it yet" else station.sources.joinToString(", ") { sourceName(it) },
+            line = StationLine.full(station),
+            shortLine = StationLine.short(station),
             color = CardColor.of(station.color), stationId = station.id, ui = ui,
             playLabel = "Play ${station.name}", onPlay = onPlay, onTune = onTune,
             modifier = Modifier
@@ -215,6 +216,8 @@ internal fun StationFace(
     name: String,
     /** The line under the name while the station isn't playing: what it is made of. */
     line: String?,
+    /** What it is made of in brief, shown when [line] doesn't fit on the card (Reed, 2026-12-22). */
+    shortLine: String? = null,
     color: CardColor,
     stationId: String,
     ui: PlayerUi,
@@ -244,7 +247,14 @@ internal fun StationFace(
                         )
                     }
                 } else line?.let {
-                    Text(it, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // The sources by name when they fit on the card; a summary when they don't.
+                    var fits by remember(it, shortLine) { mutableStateOf(true) }
+                    Text(
+                        if (fits || shortLine == null) it else shortLine,
+                        Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { r -> if (fits && r.hasVisualOverflow) fits = false },
+                    )
                 }
             }
             IconButton(onClick = onTune, modifier = Modifier.size(40.dp)) {
@@ -484,3 +494,39 @@ private fun PickRow(icon: ImageVector, art: String?, title: String, subtitle: St
         Icon(Icons.Filled.Add, contentDescription = "Add", tint = MaterialTheme.colorScheme.primary)
     }
 }
+
+/**
+ * What a station is made of, for its card (Reed, 2026-12-22: the list of sources was cut off and said too little).
+ * [full] names every source; [short] counts them by kind, in the station's order, for when the names don't fit. DeMu
+ * Only leads both, so the filter shows however short the card is.
+ */
+internal object StationLine {
+    fun full(station: Station): String =
+        if (station.sources.isEmpty()) "Nothing in it yet"
+        else demu(station) + station.sources.joinToString(", ") { sourceName(it) }
+
+    /** Null where the full line is already the short one (a single source, cut off at the card's end). */
+    fun short(station: Station): String? {
+        if (station.sources.size < 2) return null
+        val kinds = station.sources.map { it.kind }
+        val favorites = StationSource.Kind.FAVORITES in kinds && StationSource.Kind.FAVORITE_ALBUMS in kinds
+        val parts = LinkedHashSet<String>()
+        for (s in station.sources) {
+            parts += when (s.kind) {
+                StationSource.Kind.CHART -> "Chart"
+                StationSource.Kind.FOR_YOU -> "For You"
+                StationSource.Kind.FAVORITES -> if (favorites) "Favorites" else "Favorite songs"
+                StationSource.Kind.FAVORITE_ALBUMS -> if (favorites) "Favorites" else "Favorite albums"
+                StationSource.Kind.PLAYLIST -> count(kinds.count { it == StationSource.Kind.PLAYLIST }, "playlist", "playlists")
+                StationSource.Kind.ALBUM -> count(kinds.count { it == StationSource.Kind.ALBUM }, "album", "albums")
+                StationSource.Kind.SONGS -> count(station.sources.filter { it.kind == StationSource.Kind.SONGS }.sumOf { it.songs.size }, "song added", "songs added")
+            }
+        }
+        return demu(station) + parts.joinToString(" · ")
+    }
+
+    private fun demu(station: Station) = if (station.demuOnly) "DeMu only · " else ""
+
+    private fun count(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
+}
+
