@@ -33,6 +33,9 @@ object BackupMerge {
         val gone: Map<String, Long>,
         val pins: List<Pin>,
         val unpinned: Map<String, Long>,
+        /** When the stations were last put in order by hand; 0 for never ([ListDoc.stationsOrderedAt]). */
+        val stationsOrderedAt: Long = 0,
+        val pinsOrderedAt: Long = 0,
     )
 
     /** The account's backup as read: [list] null when it has none yet; [docs] each station's note, by id. */
@@ -51,7 +54,15 @@ object BackupMerge {
         val mine = (if (hasBackup) local.stations.filterNot { it.untouched } else local.stations).associateBy { it.id }
         val fallback = local.stations.filter { it.untouched }.associateBy { it.id }
         val entries = remote.list?.stations.orEmpty().associateBy { it.id }
-        val order = (remote.list?.stations.orEmpty().map { it.id } + local.stations.map { it.id }.filter { it in mine }).distinct()
+        // The order: the account's, then what only this phone has; or, where the phone's was set by hand later, the
+        // phone's, with what only the account has after it (Reed, 2026-12-22).
+        val remoteIds = remote.list?.stations.orEmpty().map { it.id }
+        val stationsOrderedAt = maxOf(local.stationsOrderedAt, remote.list?.stationsOrderedAt ?: 0)
+        val order = if (local.stationsOrderedAt > (remote.list?.stationsOrderedAt ?: 0)) {
+            (local.stations.map { it.id }.filter { it in mine || it in entries } + remoteIds).distinct()
+        } else {
+            (remoteIds + local.stations.map { it.id }.filter { it in mine }).distinct()
+        }
 
         val listed = mutableListOf<ListEntry>()
         val held = mutableListOf<Station>()
@@ -74,7 +85,11 @@ object BackupMerge {
         val unpinned = later(local.unpinned, remote.list?.unpinned.orEmpty())
         val theirs = remote.list?.pins.orEmpty().associateBy { it.key }
         val ours = local.pins.associateBy { it.key }
-        val pins = (remote.list?.pins.orEmpty().map { it.key } + local.pins.map { it.key }).distinct().mapNotNull { key ->
+        val remotePinsAt = remote.list?.pinsOrderedAt ?: 0
+        val pinsOrderedAt = maxOf(local.pinsOrderedAt, remotePinsAt)
+        val pinOrder = if (local.pinsOrderedAt > remotePinsAt) local.pins.map { it.key } + remote.list?.pins.orEmpty().map { it.key }
+            else remote.list?.pins.orEmpty().map { it.key } + local.pins.map { it.key }
+        val pins = pinOrder.distinct().mapNotNull { key ->
             val r = theirs[key]
             val l = ours[key]
             val at = maxOf(r?.at ?: -1, l?.at ?: -1)
@@ -86,15 +101,16 @@ object BackupMerge {
         val keepGone = gone.filterValues { nowMs - it < FORGET_AFTER_MS }
         val keepUnpinned = unpinned.filterValues { nowMs - it < FORGET_AFTER_MS }
         return Merged(
-            ListDoc(listed, keepGone, pins, keepUnpinned),
-            Side(held, keepGone, pins, keepUnpinned),
+            ListDoc(listed, keepGone, pins, keepUnpinned, stationsOrderedAt, pinsOrderedAt),
+            Side(held, keepGone, pins, keepUnpinned, stationsOrderedAt, pinsOrderedAt),
         )
     }
 
     /** Whether two lists say the same thing: the same stations, deletions, pins and unpins, a pin's names aside. */
     fun sameList(a: ListDoc, b: ListDoc): Boolean =
         a.stations == b.stations && a.gone == b.gone && a.unpinned == b.unpinned &&
-            a.pins.map { it.key to it.at } == b.pins.map { it.key to it.at }
+            a.pins.map { it.key to it.at } == b.pins.map { it.key to it.at } &&
+            a.stationsOrderedAt == b.stationsOrderedAt && a.pinsOrderedAt == b.pinsOrderedAt
 
     /**
      * The check before anything is signed: every station the account's list holds is still held, or was deleted

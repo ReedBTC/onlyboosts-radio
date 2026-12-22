@@ -113,6 +113,13 @@ data class ListDoc(
     val pins: List<Pin> = emptyList(),
     /** Pins taken off Home, by key, with when. */
     val unpinned: Map<String, Long> = emptyMap(),
+    /**
+     * When the listener last put the stations in an order by hand (Reed, 2026-12-22: Home is reordered by dragging);
+     * 0 for never. The newer order wins, whole. Versions before this one leave it out and keep the account's order.
+     */
+    val stationsOrderedAt: Long = 0,
+    /** The same, for the pins. */
+    val pinsOrderedAt: Long = 0,
 )
 
 /** One station's note: the station, or, once it was deleted, when. */

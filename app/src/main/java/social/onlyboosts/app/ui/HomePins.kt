@@ -187,6 +187,8 @@ internal fun PinnedSection(
     onPlay: (Pin, Boolean) -> Unit,
     onToggle: () -> Unit,
     onUnpin: (Pin) -> Unit,
+    /** One group dragged into a new order: its pins' keys, in it (Reed, 2026-12-22). */
+    onReorder: (List<String>) -> Unit,
     onGoToPlaylists: () -> Unit,
     onGoToAlbums: () -> Unit,
 ) {
@@ -195,13 +197,13 @@ internal fun PinnedSection(
     if (playlists.isEmpty()) {
         PinHint("Pin Playlists Here", "Open a playlist on the Playlists tab and choose Pin To Home.", "Open the Playlists tab", onGoToPlaylists)
     } else {
-        PinGroup("Pinned Playlists", playlists, ui, status, onOpen, onPlay, onToggle, onUnpin)
+        PinGroup("Pinned Playlists", playlists, ui, status, onOpen, onPlay, onToggle, onUnpin, onReorder)
     }
     Spacer(Modifier.height(16.dp))
     if (albums.isEmpty()) {
         PinHint("Pin Albums Here", "Open an album on the Albums tab and choose Pin To Home.", "Open the Albums tab", onGoToAlbums)
     } else {
-        PinGroup("Pinned Albums", albums, ui, status, onOpen, onPlay, onToggle, onUnpin)
+        PinGroup("Pinned Albums", albums, ui, status, onOpen, onPlay, onToggle, onUnpin, onReorder)
     }
 }
 
@@ -215,11 +217,13 @@ private fun PinGroup(
     onPlay: (Pin, Boolean) -> Unit,
     onToggle: () -> Unit,
     onUnpin: (Pin) -> Unit,
+    onReorder: (List<String>) -> Unit,
 ) {
     Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(4.dp))
-    for (pin in group) {
-        PinRow(pin, ui, status(pin), onOpen = { onOpen(pin) }, onPlay = { shuffle -> onPlay(pin, shuffle) }, onToggle = onToggle, onUnpin = { onUnpin(pin) })
+    ReorderableColumn(group, key = { it.key }, onMove = onReorder, gap = 0.dp, firstGap = 4.dp, label = { it.title }) { pin, handle ->
+        WithHandle(handle) {
+            PinRow(pin, ui, status(pin), onOpen = { onOpen(pin) }, onPlay = { shuffle -> onPlay(pin, shuffle) }, onToggle = onToggle, onUnpin = { onUnpin(pin) })
+        }
     }
 }
 

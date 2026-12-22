@@ -146,7 +146,9 @@ object Backup {
         }
     }
 
-    private fun side() = BackupMerge.Side(Stations.stations.value, Stations.gone.value, Pins.pins.value, Pins.unpinned.value)
+    private fun side() = BackupMerge.Side(
+        Stations.stations.value, Stations.gone.value, Pins.pins.value, Pins.unpinned.value, Stations.orderedAt.value, Pins.orderedAt.value,
+    )
 
     private suspend fun run(gen: Int, prompt: Boolean) = lock.withLock {
         val acct = AccountStore.account.value ?: return@withLock
@@ -185,11 +187,13 @@ object Backup {
 
     private fun apply(side: BackupMerge.Side) {
         val now = side()
-        if (side.stations != now.stations || side.gone != now.gone) {
-            Stations.applyBackup(app, side.stations, side.gone)
+        if (side.stations != now.stations || side.gone != now.gone || side.stationsOrderedAt != now.stationsOrderedAt) {
+            Stations.applyBackup(app, side.stations, side.gone, side.stationsOrderedAt)
             _applied.tryEmit(Unit)
         }
-        if (side.pins != now.pins || side.unpinned != now.unpinned) Pins.applyBackup(app, side.pins, side.unpinned)
+        if (side.pins != now.pins || side.unpinned != now.unpinned || side.pinsOrderedAt != now.pinsOrderedAt) {
+            Pins.applyBackup(app, side.pins, side.unpinned, side.pinsOrderedAt)
+        }
     }
 
     private fun statusOf(r: StationSync.Result): Status = when (r.status) {

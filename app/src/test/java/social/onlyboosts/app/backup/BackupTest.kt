@@ -97,6 +97,50 @@ class BackupTest {
         assertEquals(listOf("a"), m.side.stations.map { it.id })
     }
 
+    // The order (Reed, 2026-12-22: Home is reordered by hand). The newer order wins, whole; without one, the account's.
+
+    @Test fun aReorderOnThePhoneSurvivesTheNextSync() {
+        val a = st("a"); val b = st("b"); val c = st("c")
+        val local = Side(listOf(c, a, b), emptyMap(), emptyList(), emptyMap(), stationsOrderedAt = 500)
+        val m = BackupMerge.merge(local, remote(listOf(a, b, c)), now)
+        assertEquals(listOf("c", "a", "b"), m.side.stations.map { it.id })
+        assertEquals(listOf("c", "a", "b"), m.list.stations.map { it.id })
+        assertEquals(500L, m.list.stationsOrderedAt)
+        assertEquals(500L, m.side.stationsOrderedAt)
+    }
+
+    @Test fun aNewerOrderFromAnotherPhoneWins() {
+        val a = st("a"); val b = st("b"); val c = st("c")
+        val local = Side(listOf(c, a, b), emptyMap(), emptyList(), emptyMap(), stationsOrderedAt = 500)
+        val r = remote(listOf(b, a, c)).let { it.copy(list = it.list!!.copy(stationsOrderedAt = 600)) }
+        val m = BackupMerge.merge(local, r, now)
+        assertEquals(listOf("b", "a", "c"), m.side.stations.map { it.id })
+        assertEquals(600L, m.list.stationsOrderedAt)
+    }
+
+    @Test fun aReorderKeepsAStationAddedElsewhereAndOneUntouchedHere() {
+        // The radio untouched here still takes the place the listener dragged it to; one made on another phone follows.
+        val radio = Stations.stock(); val a = st("a"); val d = st("d", added = 40)
+        val local = Side(listOf(a, radio), emptyMap(), emptyList(), emptyMap(), stationsOrderedAt = 500)
+        val m = BackupMerge.merge(local, remote(listOf(radio, a, d)), now)
+        assertEquals(listOf("a", radio.id, "d"), m.side.stations.map { it.id })
+    }
+
+    @Test fun pinsKeepTheirOwnOrderTheSameWay() {
+        val local = Side(emptyList(), emptyMap(), listOf(pin("y", 20), pin("x", 10)), emptyMap(), pinsOrderedAt = 300)
+        val m = BackupMerge.merge(local, remote(emptyList(), pins = listOf(pin("x", 10), pin("y", 20))), now)
+        assertEquals(listOf("y", "x"), m.side.pins.map { it.guid })
+        assertEquals(300L, m.list.pinsOrderedAt)
+        val older = BackupMerge.merge(local.copy(pinsOrderedAt = 0), remote(emptyList(), pins = listOf(pin("x", 10), pin("y", 20))), now)
+        assertEquals(listOf("x", "y"), older.side.pins.map { it.guid })
+    }
+
+    @Test fun aReorderAloneIsAChangeToWrite() {
+        val a = ListDoc(listOf(ListEntry("a", 1), ListEntry("b", 1)))
+        assertFalse(BackupMerge.sameList(a, a.copy(stationsOrderedAt = 5)))
+        assertFalse(BackupMerge.sameList(a, a.copy(pinsOrderedAt = 5)))
+    }
+
     @Test fun pinsFollowTheSameRules() {
         // An unpin later than the pin wins; a pin later than the unpin wins; a tie keeps this phone's names.
         val m = BackupMerge.merge(
@@ -222,6 +266,23 @@ class BackupTest {
     }
 
     private fun plain(d: String) = dec(relay[d]!!.content)!!
+
+    @Test fun aReorderReachesTheOtherPhone() {
+        val a1 = sync(side(listOf(st("a"), st("b"), st("c")), pins = listOf(pin("x", 5), pin("y", 6))))
+        assertEquals(StationSync.Status.SAVED, a1.status)
+        val b1 = sync(side(emptyList()))
+        // Phone A drags c to the top and y above x; one save carries both orders.
+        val moved = a1.merged!!.side.let { s ->
+            s.copy(stations = listOf(s.stations[2], s.stations[0], s.stations[1]), pins = s.pins.reversed(), stationsOrderedAt = clockS * 1000, pinsOrderedAt = clockS * 1000)
+        }
+        assertEquals(StationSync.Status.SAVED, sync(moved).status)
+        // Phone B, which last saw the old order and set none of its own, takes the new one.
+        val b2 = sync(b1.merged!!.side)
+        assertEquals(listOf("c", "a", "b"), b2.merged!!.side.stations.map { it.id })
+        assertEquals(listOf("y", "x"), b2.merged!!.side.pins.map { it.guid })
+        // And A, syncing again, keeps it: nothing to write.
+        assertEquals(StationSync.Status.UNCHANGED, sync(moved).status)
+    }
 
     @Test fun twoPhonesStayTogether() {
         // Phone A: the radio and a station of its own; the account has no backup yet.

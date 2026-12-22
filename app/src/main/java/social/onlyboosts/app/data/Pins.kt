@@ -1,6 +1,7 @@
 package social.onlyboosts.app.data
 
 import android.content.Context
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
@@ -65,6 +66,38 @@ object Pins {
     private val _edits = MutableStateFlow(0)
     val edits: StateFlow<Int> = _edits
 
+    /** When the listener last put the pins in order by hand; 0 for never (the backup's newer order wins). */
+    private val _orderedAt = MutableStateFlow(0L)
+    val orderedAt: StateFlow<Long> = _orderedAt
+
+    /**
+     * One of Home's pin groups dragged into a new order (Reed, 2026-12-22): the pins named in [keys] take the places
+     * those pins held, in that order; the rest stay where they are.
+     */
+    @Synchronized fun reorder(context: Context, keys: List<String>) {
+        load(context)
+        val before = _pins.value
+        val after = withOrder(before, keys)
+        if (after.map { it.key } == before.map { it.key }) return
+        val at = maxOf(System.currentTimeMillis(), _orderedAt.value + 1)
+        setOrderedAt(context, at)
+        save(context, after)
+        _edits.value++
+    }
+
+    internal fun withOrder(pins: List<Pin>, keys: List<String>): List<Pin> {
+        val byKey = pins.associateBy { it.key }
+        val moving = keys.mapNotNull { byKey[it] }.distinctBy { it.key }
+        val movingKeys = moving.map { it.key }.toSet()
+        val queue = ArrayDeque(moving)
+        return pins.map { p -> if (p.key in movingKeys) queue.removeFirst() else p }
+    }
+
+    private fun setOrderedAt(context: Context, at: Long) {
+        _orderedAt.value = at
+        context.applicationContext.getSharedPreferences("pins", Context.MODE_PRIVATE).edit { putLong("orderedAt", at) }
+    }
+
     /** Reads the saved pins once; later calls do nothing. Pins made before pins had times are dated now. */
     @Synchronized fun load(context: Context) {
         if (loaded) return
@@ -79,6 +112,7 @@ object Pins {
             emptyMap()
         }
         val now = System.currentTimeMillis()
+        _orderedAt.value = context.applicationContext.getSharedPreferences("pins", Context.MODE_PRIVATE).getLong("orderedAt", 0)
         _pins.value = read.map { if (it.at == 0L) it.copy(at = now) else it }
         loaded = true
         if (_pins.value != read) save(context, _pins.value)
@@ -107,8 +141,9 @@ object Pins {
     }
 
     /** What the backup brought: the pins and the unpins, as merged. Nothing is dated or counted as an edit. */
-    @Synchronized fun applyBackup(context: Context, pins: List<Pin>, unpinned: Map<String, Long>) {
+    @Synchronized fun applyBackup(context: Context, pins: List<Pin>, unpinned: Map<String, Long>, orderedAt: Long = 0) {
         load(context)
+        setOrderedAt(context, orderedAt)
         _unpinned.value = unpinned
         saveUnpinned(context)
         save(context, pins)

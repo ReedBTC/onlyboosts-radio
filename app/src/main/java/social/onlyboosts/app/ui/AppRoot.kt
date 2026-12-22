@@ -352,6 +352,7 @@ fun AppRoot(
                             onPin = { st -> vm.updateStation(st.copy(pinned = !st.pinned)) },
                             onDelete = vm::deleteStation,
                             onGoToStations = { tab = Tab.Stations },
+                            onReorder = { ids -> Stations.reorderPinned(appContext, ids) },
                             onSearch = { searchOpen = true },
                         ) {
                             val directory by playlistsVm.directory.collectAsStateWithLifecycle()
@@ -394,6 +395,7 @@ fun AppRoot(
                                 },
                                 onToggle = vm::togglePlay,
                                 onUnpin = { pin -> playlistsVm.setPinned(pin, false) },
+                                onReorder = { keys -> Pins.reorder(appContext, keys) },
                                 onGoToPlaylists = { playlistStack = emptyList(); tab = Tab.Playlists },
                                 onGoToAlbums = { albumStack = emptyList(); tab = Tab.Albums },
                             )
@@ -609,6 +611,8 @@ private fun HomeScreen(
     onDelete: (String) -> Unit,
     /** The Stations tab, from the line shown when nothing is pinned. */
     onGoToStations: () -> Unit,
+    /** The pinned stations dragged into a new order: their ids, in it. */
+    onReorder: (List<String>) -> Unit,
     onSearch: () -> Unit,
     /** What follows the radio card: the listener's pins. */
     below: @Composable () -> Unit,
@@ -645,9 +649,13 @@ private fun HomeScreen(
                     Text("New Station")
                 }
             }
-            pinned.forEachIndexed { i, station ->
-                Spacer(Modifier.height(if (i == 0) 8.dp else 10.dp))
-                StationCard(ui, station, onPlay = { onPlay(station.id) }, onTune = { onTune(station.id) }, onPin = { onPin(station) }, onDelete = { onDelete(station.id) })
+            // In the order the listener drags them to (Reed, 2026-12-22), the Stations tab's order too.
+            ReorderableColumn(
+                pinned, key = { it.id }, onMove = onReorder, gap = 10.dp, firstGap = 8.dp, label = { it.name },
+            ) { station, handle ->
+                WithHandle(handle) {
+                    StationCard(ui, station, onPlay = { onPlay(station.id) }, onTune = { onTune(station.id) }, onPin = { onPin(station) }, onDelete = { onDelete(station.id) })
+                }
             }
         }
         ui.message?.let {

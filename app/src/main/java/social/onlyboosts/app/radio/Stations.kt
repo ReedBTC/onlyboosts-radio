@@ -44,6 +44,7 @@ object Stations {
                     p.edit { putString(KEY_STATIONS, json.encodeToString(serializer, list)); putInt(KEY_VERSION, VERSION) }
                 }
                 _gone.value = readGone(p.getString(KEY_GONE, null))
+                _orderedAt.value = p.getLong(KEY_ORDERED_AT, 0)
                 _deleted.value = readDeleted(p.getString(KEY_DELETED, null), System.currentTimeMillis())
                 _stations.value = list
                 loaded = true
@@ -196,8 +197,38 @@ object Stations {
     private val _edits = MutableStateFlow(0)
     val edits: StateFlow<Int> = _edits
 
+    /** When the listener last put the stations in order by hand; 0 for never (the backup's newer order wins). */
+    private val _orderedAt = MutableStateFlow(0L)
+    val orderedAt: StateFlow<Long> = _orderedAt
+
+    /**
+     * Home's Pinned Stations dragged into a new order (Reed, 2026-12-22). Home and the Stations tab keep one order, so
+     * the pinned stations take the places pinned stations held, in [pinnedIds]' order; the others stay where they are.
+     */
+    fun reorderPinned(context: Context, pinnedIds: List<String>) {
+        synchronized(this) {
+            val before = load(context)
+            val after = withPinnedOrder(before, pinnedIds)
+            if (after.map { it.id } == before.map { it.id }) return
+            val at = maxOf(System.currentTimeMillis(), _orderedAt.value + 1)
+            prefs(context).edit { putString(KEY_STATIONS, json.encodeToString(serializer, after)); putLong(KEY_ORDERED_AT, at) }
+            _orderedAt.value = at
+            _stations.value = after
+            _edits.value++
+        }
+    }
+
+    /** [list] with its pinned stations in [pinnedIds]' order, in the places pinned stations held; any not named keep theirs. */
+    internal fun withPinnedOrder(list: List<Station>, pinnedIds: List<String>): List<Station> {
+        val byId = list.associateBy { it.id }
+        val moving = pinnedIds.mapNotNull { id -> byId[id]?.takeIf { it.pinned } }.distinctBy { it.id }
+        val movingIds = moving.map { it.id }.toSet()
+        val queue = ArrayDeque(moving)
+        return list.map { s -> if (s.id in movingIds) queue.removeFirst() else s }
+    }
+
     /** What the backup brought: the stations and the deletions, as merged. Nothing is dated or counted as an edit. */
-    fun applyBackup(context: Context, list: List<Station>, gone: Map<String, Long>) {
+    fun applyBackup(context: Context, list: List<Station>, gone: Map<String, Long>, orderedAt: Long = 0) {
         synchronized(this) {
             load(context)
             // A station another phone deleted goes to Recently Deleted here too.
@@ -206,7 +237,9 @@ object Stations {
             prefs(context).edit {
                 putString(KEY_STATIONS, json.encodeToString(serializer, list))
                 putString(KEY_GONE, json.encodeToString(goneSerializer, gone))
+                putLong(KEY_ORDERED_AT, orderedAt)
             }
+            _orderedAt.value = orderedAt
             _gone.value = gone
             _stations.value = list
         }
@@ -303,6 +336,7 @@ object Stations {
     private const val KEY_VERSION = "version"
     private const val KEY_GONE = "gone"
     private const val KEY_DELETED = "deleted"
+    private const val KEY_ORDERED_AT = "orderedAt"
     /** 2: the favorites split into Your Favorite Songs and Your Favorite Albums. 3: stations dated, for the backup. */
     private const val VERSION = 3
 }
