@@ -5,7 +5,7 @@
 #                                           ~/apk-builds/onlyboosts-radio/ (reachable from his phone's
 #                                           file app through this machine's "home" share)
 #   scripts/drop.sh --publish --notes FILE  the same, then tag the commit and attach the APK to a
-#                                           GitHub Release on this private repository, where Obtainium
+#                                           GitHub Release on this (public) repository, where Obtainium
 #                                           on his phone offers it as an update, and put it on the
 #                                           invited testers' private page (scripts/tester-upload.sh)
 #
