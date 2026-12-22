@@ -13,7 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,6 +43,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -236,8 +242,20 @@ internal fun SearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
+    // The keyboard covers the screen from the window's foot, but this screen ends higher, above the tab bar and the
+    // mini player, so only the part of the keyboard that reaches above this screen's foot is kept clear. imePadding()
+    // counted the whole keyboard and left a blank band over it (Reed, 2026-12-22).
+    val density = LocalDensity.current
+    val keyboardHeight = WindowInsets.ime.getBottom(density)
+    var belowThis by remember { mutableIntStateOf(0) }
+    val keyboardOverlap = with(density) { (keyboardHeight - belowThis).coerceAtLeast(0).toDp() }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
+    Column(
+        Modifier.fillMaxSize()
+            .onGloballyPositioned { c -> belowThis = (c.findRootCoordinates().size.height - c.boundsInWindow().bottom).toInt().coerceAtLeast(0) }
+            .background(MaterialTheme.colorScheme.background)
+            .padding(bottom = keyboardOverlap),
+    ) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close Search") }
             TextField(
