@@ -904,6 +904,17 @@ class RadioService : MediaLibraryService() {
         if (removeCount > 0) player.removeMediaItems(0, removeCount)
     }
 
+    /**
+     * The player's X (Reed, 2026-12-22): the music stops and nothing is left queued, so the player leaves the screen
+     * and the notification goes. The next Play starts fresh. Where it was is kept, as when the app is swiped away.
+     */
+    private fun close() {
+        saveLastPlayed()
+        player.stop()
+        player.clearMediaItems()
+        setMode(Mode.RADIO)
+    }
+
     private fun saveLastPlayed() {
         val item = player.currentMediaItem ?: return
         lastPlayed.set(item.mediaId, player.currentPosition, playlistPositionOf(item) ?: playlistCarriesOnAt())
@@ -1219,6 +1230,7 @@ class RadioService : MediaLibraryService() {
                     .add(SessionCommand(COMMAND_PLAYLIST_SHUFFLE, Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_PLAYLIST_REPEAT, Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_PLAYLIST_JUMP, Bundle.EMPTY))
+                    .add(SessionCommand(COMMAND_CLOSE, Bundle.EMPTY))
             }
             val commands = builder.build()
             // No controller sets the player's own shuffle or repeat. The player holds part of a playlist at a time
@@ -1283,6 +1295,10 @@ class RadioService : MediaLibraryService() {
                 }
                 return@future if (failure == null) SessionResult(SessionResult.RESULT_SUCCESS)
                 else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
+            }
+            if (customCommand.customAction == COMMAND_CLOSE) {
+                close()
+                return@future SessionResult(SessionResult.RESULT_SUCCESS)
             }
             if (customCommand.customAction == COMMAND_END_PLAYLIST) {
                 if (mode == Mode.PLAYLIST && !player.hasNextMediaItem()) finishPlaylist()
@@ -1384,6 +1400,8 @@ class RadioService : MediaLibraryService() {
         const val COMMAND_START_PLAYLIST = "social.onlyboosts.app.START_PLAYLIST"
         /** Skip on a playlist's last song: the playlist ends, or starts over when Repeat is on. */
         const val COMMAND_END_PLAYLIST = "social.onlyboosts.app.END_PLAYLIST"
+        /** The player's X: stop, and empty the queue. */
+        const val COMMAND_CLOSE = "social.onlyboosts.app.CLOSE"
         /** The player's shuffle button, while a playlist plays: on or off in [EXTRA_PLAYLIST_SHUFFLE]. */
         const val COMMAND_PLAYLIST_SHUFFLE = "social.onlyboosts.app.PLAYLIST_SHUFFLE"
         /** The player's repeat button, while a playlist plays: a [PlaylistQueue.Repeat] name in [EXTRA_PLAYLIST_REPEAT]. */

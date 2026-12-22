@@ -428,6 +428,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         else if (_ui.value.playlist != null) c.sendCustomCommand(SessionCommand(RadioService.COMMAND_END_PLAYLIST, Bundle.EMPTY), Bundle.EMPTY)
     }
 
+    /** The mini player's X (Reed, 2026-12-22): the music stops and the player leaves the screen. */
+    fun close() {
+        controller?.sendCustomCommand(SessionCommand(RadioService.COMMAND_CLOSE, Bundle.EMPTY), Bundle.EMPTY)
+    }
+
     /** The standard Previous: back to the start of the song, or to the song before if near the start. */
     fun previous() {
         controller?.seekToPrevious()

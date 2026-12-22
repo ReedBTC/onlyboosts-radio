@@ -111,6 +111,7 @@ import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -280,7 +281,7 @@ fun AppRoot(
             contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             bottomBar = {
                 ui.nowPlaying?.let { np ->
-                    MiniPlayer(np, ui, onOpen = { nowPlayingOpen = true }, onToggle = vm::togglePlay, onSkip = vm::skip)
+                    MiniPlayer(np, ui, onOpen = { nowPlayingOpen = true }, onToggle = vm::togglePlay, onSkip = vm::skip, onClose = vm::close)
                 }
             },
         ) { padding ->
@@ -801,7 +802,7 @@ internal fun PlayingBars(playing: Boolean, color: Color, modifier: Modifier) {
 }
 
 @Composable
-private fun MiniPlayer(np: NowPlaying, ui: PlayerUi, onOpen: () -> Unit, onToggle: () -> Unit, onSkip: () -> Unit) {
+private fun MiniPlayer(np: NowPlaying, ui: PlayerUi, onOpen: () -> Unit, onToggle: () -> Unit, onSkip: () -> Unit, onClose: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
       Column {
         ui.durationMs?.let { d ->
@@ -824,6 +825,8 @@ private fun MiniPlayer(np: NowPlaying, ui: PlayerUi, onOpen: () -> Unit, onToggl
             }
             PlayPauseButton(ui, onToggle, size = 40)
             IconButton(onClick = onSkip) { Icon(Icons.Filled.SkipNext, contentDescription = "Skip") }
+            // Stops the music and takes the player off the screen (Reed, 2026-12-22).
+            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close Player") }
         }
       }
     }
