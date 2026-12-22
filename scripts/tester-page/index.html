@@ -6,9 +6,10 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>OB Radio Test Version</title>
-<!-- The tester page (Reed, 2026-12-19). scripts/drop.sh fills in @VERSION@, @APK@ and @UPDATES_URL@ and uploads it
-     to the private folder on the VPS. The folder's address is the only thing keeping it private: it lives in
-     ~/.config/onlyboosts-app/, never in this repository. -->
+<!-- The tester page (Reed, 2026-12-19). scripts/drop.sh fills in @VERSION@ and @APK@ and uploads it to the
+     testers' folder on the VPS, whose address lives in ~/.config/onlyboosts-app/, never in this repository. Since the
+     repository went public (Reed, 2026-12-22) the page installs from its GitHub Releases: Obtainium follows the
+     repository itself. updates.html stays, for the first testers' Obtainium, which still follows it. -->
 <style>
   :root { --brand: #00AFF0; --brand-dd: #0A6FA8; --ink: #0F2733; --muted: #5A7488; --bg: #E2EEF7; --card: #FFFFFF; }
   @media (prefers-color-scheme: dark) {
@@ -49,7 +50,7 @@
     </div>
   </header>
 
-  <p class="lead">You are one of a few people invited to try the OnlyBoosts Radio app before it is released. Please keep this page to yourself.</p>
+  <p class="lead">You are one of a few people invited to try the OnlyBoosts Radio app before its public release. It is an early test version, so expect changes.</p>
 
   <!-- walkthrough: scripts/tester-upload.sh drops this section when there is no walkthrough video. -->
   <section>
@@ -66,8 +67,8 @@
       <li>Get Obtainium, if you don't have it already. Chrome may warn that the file might be harmful; tap Download anyway. Open the file once it downloads. Android may ask you to allow installs from your browser; allow it.
         <a class="button secondary" href="https://github.com/ImranR98/Obtainium/releases/latest/download/app-release.apk">Download Obtainium</a>
       </li>
-      <li>Come back to this page and add OB Radio. The first time Obtainium opens, it shows a few notes; tap Okay on each. Then it shows OB Radio filled in; tap Add.
-        <a class="button" href="obtainium://add/@UPDATES_URL@">Add OB Radio to Obtainium</a>
+      <li>Come back to this page and add OB Radio. The first time Obtainium opens, it shows a few notes; tap Okay on each. Then it shows the app's GitHub address filled in; tap Add.
+        <a class="button" href="obtainium://add/https://github.com/ReedBTC/onlyboosts-app">Add OB Radio to Obtainium</a>
       </li>
       <li>In Obtainium, tap Install. The first time, Android asks you to allow installs from Obtainium; allow it.</li>
     </ol>
@@ -76,13 +77,13 @@
   <section>
     <h2>Install Without Obtainium</h2>
     <p class="note">Download the app and open the file; if Chrome warns that the file might be harmful, tap Download anyway. You won't be told about new versions; come back to this page for them. A new version installs over the old one and keeps your settings.</p>
-    <a class="button secondary" href="@APK@">Download OB Radio @VERSION@</a>
+    <a class="button secondary" href="https://github.com/ReedBTC/onlyboosts-app/releases/download/@VERSION@/@APK@">Download OB Radio @VERSION@</a>
     <p class="note"></p>
   </section>
 
   <section>
     <h2>After Installing</h2>
-    <p class="note">Press play; no account is needed to listen. To use your favorites and to boost, log in with Amber in the Settings tab. Tell Reed what you think, and what breaks.</p>
+    <p class="note">Press play; no account is needed to listen. To save favorites and back up your stations, open the Log In tab and log in with Amber, or by pasting your nsec. If the app ever closes on its own, Account → Share A Problem Report lets you send Reed what the phone recorded. Tell Reed what you think, and what breaks.</p>
   </section>
 
   <footer>OnlyBoosts</footer>
