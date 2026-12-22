@@ -36,8 +36,8 @@ trap 'rm -rf "$stage"' EXIT
 # Two trees, uploaded in order: the APK first, then the pages, so a page never links to a file still uploading.
 mkdir -p "$stage/apk/$TESTER_DIR" "$stage/pages/$TESTER_DIR"
 cp "$apk" "$stage/apk/$TESTER_DIR/$file"
-# Reed's walkthrough recording (2026-12-19) and its cover image, kept outside the repository. It goes up with the
-# APK, before the pages; without it, the page's walkthrough section is left out.
+# Reed's walkthrough recording (2026-12-22; the first was 2026-12-19) and its cover image, kept outside the repository. It goes up with the
+# APK, before the pages; without it, the page's link to it is left out.
 media=~/apk-builds/onlyboosts-radio/tester-media
 drop_walkthrough=()
 if [ -f "$media/walkthrough.mp4" ] && [ -f "$media/walkthrough.jpg" ]; then
