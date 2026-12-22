@@ -419,7 +419,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     fun togglePlaylistFavorite(guid: String) {
         whyNot()?.let { _message.value = it; return }
         if (guid.isBlank()) return
-        runChange(listOf(playlistChange(guid, add = !isPlaylistFavorite(guid))))
+        press(listOf(playlistChange(guid, add = !isPlaylistFavorite(guid))))
     }
 
     /**
@@ -435,7 +435,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     fun toggleAlbumFavorite(guid: String) {
         whyNot()?.let { _message.value = it; return }
         if (guid.isBlank()) return
-        runChange(listOf(albumChange(guid, add = !isAlbumFavorite(guid))))
+        press(listOf(albumChange(guid, add = !isAlbumFavorite(guid))))
     }
 
     /**
@@ -465,7 +465,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         whyNot()?.let { _message.value = it; return }
         val (albumGuid, itemGuid) = songId.split('\n').takeIf { it.size == 2 } ?: return
         val (itemHeld, albumHeld) = held(songId)
-        runChange(favoriteChanges(albumGuid, itemGuid, add = !isFavorite(songId), itemHeld, albumHeld))
+        press(favoriteChanges(albumGuid, itemGuid, add = !isFavorite(songId), itemHeld, albumHeld))
     }
 
     /** The member's answer to a card. */
@@ -486,6 +486,25 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * One heart's press: what it changes, and the song or the feed (a playlist's or an album's) whose heart shows it.
+     * [key] is its entry in [pending].
+     */
+    private class Press(val pubkey: String, val changes: List<FavoritesWriter.Change>, val songId: String?, val feedGuid: String?) {
+        val add get() = changes.first().add
+        val key get() = songId?.let { "fav:$it" } ?: feedGuid?.let { "fav-feed:$it" }
+    }
+
+    private fun pressOf(acct: Account, changes: List<FavoritesWriter.Change>): Press {
+        val song = changes.firstOrNull { it.kind == "item" } ?: changes.first()
+        val songId = changes.firstNotNullOfOrNull { c -> c.itemId?.removePrefix("podcast:item:guid:")?.let { "${Merge.feedGuidOf(c.feedId)}\n$it" } }
+            ?: (_favorites.value as? FavoritesState.Loaded)?.snapshot?.singleAlbumSong?.get(Merge.feedGuidOf(song.id ?: song.feedId))
+        // A playlist's or an album's heart: one feed entry, no song behind it.
+        val feedGuid = changes.singleOrNull()?.takeIf { it.kind == "feed" && songId == null }?.let { Merge.feedGuidOf(it.id) }
+        return Press(acct.pubkey, changes, songId, feedGuid)
+    }
+
+    /** A change saved at once, on its own: an answer to a card, or the unfavorite after a Don't Recommend. */
     private fun runChange(
         changes: List<FavoritesWriter.Change>,
         keep: List<FavoritesWriter.Keep> = emptyList(),
@@ -495,53 +514,119 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     ) {
         val acct = account.value ?: return
         if (changes.isEmpty()) return
-        // One heart, one direction: every change in it adds, or every change removes.
-        val add = changes.first().add
-        val song = changes.firstOrNull { it.kind == "item" } ?: changes.first()
-        val songId = changes.firstNotNullOfOrNull { c -> c.itemId?.removePrefix("podcast:item:guid:")?.let { "${Merge.feedGuidOf(c.feedId)}\n$it" } }
-            ?: (_favorites.value as? FavoritesState.Loaded)?.snapshot?.singleAlbumSong?.get(Merge.feedGuidOf(song.id ?: song.feedId))
-        songId?.let { setPending("fav:$it", add) }
-        // A playlist's or an album's heart: one feed entry, no song behind it.
-        val feedGuid = changes.singleOrNull()?.takeIf { it.kind == "feed" && songId == null }?.let { Merge.feedGuidOf(it.id) }
-        feedGuid?.let { setPending("fav-feed:$it", add) }
-        queued {
-            val w = writer(acct)
-            if (userChose && mode != null) w.saveMode(mode)
-            val r = w.sync(changes, mode = if (userChose) mode else w.loadMode(), userChose = userChose, keep = keep + keepsFor(acct.pubkey), expectEvent = expect)
-            _message.value = null
-            if (r.status == FavoritesWriter.Status.PUBLISHED && songId != null) {
-                // The heart stays as tapped while the list reloads behind it.
-                (_favorites.value as? FavoritesState.Loaded)?.let { l ->
-                    val k = songId.replace('\n', '|')
-                    val keys = if (add) l.snapshot.itemKeys + k else l.snapshot.itemKeys - k
-                    val singles = if (add) l.snapshot.singleAlbumSong else l.snapshot.singleAlbumSong - songId.substringBefore('\n')
-                    _favorites.value = FavoritesState.Loaded(l.snapshot.copy(itemKeys = keys, singleAlbumSong = singles))
+        val p = pressOf(acct, changes)
+        p.key?.let { setPending(it, p.add) }
+        queued { save(acct, listOf(p), keep, mode, userChose, expect) }
+    }
+
+    /**
+     * A heart's press, saved with the presses around it (Reed, 2026-12-22): Amber asked to approve each press, one
+     * after another, when a listener hearted several albums in a row. The heart shows the press at once; the save
+     * waits until no heart has been pressed for [BATCH_MS] (about as long as Amber takes to come up) and until the
+     * save before it is done, then every press waiting goes in one save, one approval. A second press on a heart
+     * still waiting takes the first back. If the save fails, every heart in it goes back.
+     */
+    private val presses = mutableListOf<Press>()
+    private var lastPressAt = 0L
+    private var flusher: kotlinx.coroutines.Job? = null
+
+    private fun press(changes: List<FavoritesWriter.Change>) {
+        val acct = account.value ?: return
+        if (changes.isEmpty()) return
+        val p = pressOf(acct, changes)
+        val same = p.key?.let { k -> presses.indexOfFirst { it.key == k } } ?: -1
+        if (same >= 0) {
+            presses.removeAt(same)
+            p.key?.let { setPending(it, null) }
+            return
+        }
+        p.key?.let { setPending(it, p.add) }
+        presses += p
+        lastPressAt = android.os.SystemClock.elapsedRealtime()
+        if (flusher?.isActive == true) return
+        running++
+        _busy.value = true
+        flusher = viewModelScope.launch {
+            try {
+                while (presses.isNotEmpty()) {
+                    while (true) {
+                        val wait = lastPressAt + BATCH_MS - android.os.SystemClock.elapsedRealtime()
+                        if (wait <= 0) break
+                        delay(wait)
+                    }
+                    writes.withLock {
+                        val taken = presses.toList()
+                        presses.clear()
+                        // Presses made under another login are not saved to this one.
+                        val acctNow = account.value
+                        val mine = taken.filter { it.pubkey == acctNow?.pubkey }
+                        (taken - mine.toSet()).forEach { t -> t.key?.let { setPending(it, null) } }
+                        if (acctNow != null && mine.isNotEmpty()) save(acctNow, mine)
+                    }
                 }
+            } finally {
+                running--
+                _busy.value = running > 0
             }
-            if (r.status == FavoritesWriter.Status.PUBLISHED && feedGuid != null) {
-                // The heart stays as tapped while the list reloads behind it; a playlist or an album taken off leaves its tab at once.
-                (_favorites.value as? FavoritesState.Loaded)?.let { l ->
-                    _favorites.value = FavoritesState.Loaded(l.snapshot.copy(
-                        feedKeys = if (add) l.snapshot.feedKeys + feedGuid else l.snapshot.feedKeys - feedGuid,
-                        playlists = if (add) l.snapshot.playlists else l.snapshot.playlists.filter { it.key != feedGuid },
-                        albums = if (add) l.snapshot.albums else l.snapshot.albums.filter { it.key != feedGuid },
-                    ))
+        }
+    }
+
+    /** Saves [saving] as one list (one signature), then shows what happened. Runs under [writes]. */
+    private suspend fun save(
+        acct: Account,
+        saving: List<Press>,
+        keep: List<FavoritesWriter.Keep> = emptyList(),
+        mode: String? = null,
+        userChose: Boolean = false,
+        expect: String? = null,
+    ) {
+        // Two presses on one entry (a single's song heart and its album's heart): the later one is what the listener wants.
+        val changes = saving.flatMap { it.changes }.associateBy { listOf(it.kind, it.id, it.feedId, it.itemId) }.values.toList()
+        val w = writer(acct)
+        if (userChose && mode != null) w.saveMode(mode)
+        val r = w.sync(changes, mode = if (userChose) mode else w.loadMode(), userChose = userChose, keep = keep + keepsFor(acct.pubkey), expectEvent = expect)
+        _message.value = null
+        if (r.status == FavoritesWriter.Status.PUBLISHED) {
+            // The hearts stay as tapped while the list reloads behind them; a playlist or an album taken off leaves
+            // its tab at once.
+            (_favorites.value as? FavoritesState.Loaded)?.let { l ->
+                var snap = l.snapshot
+                for (t in saving) {
+                    t.songId?.let { songId ->
+                        val k = songId.replace('\n', '|')
+                        snap = snap.copy(
+                            itemKeys = if (t.add) snap.itemKeys + k else snap.itemKeys - k,
+                            singleAlbumSong = if (t.add) snap.singleAlbumSong else snap.singleAlbumSong - songId.substringBefore('\n'),
+                        )
+                    }
+                    t.feedGuid?.let { g ->
+                        snap = snap.copy(
+                            feedKeys = if (t.add) snap.feedKeys + g else snap.feedKeys - g,
+                            playlists = if (t.add) snap.playlists else snap.playlists.filter { it.key != g },
+                            albums = if (t.add) snap.albums else snap.albums.filter { it.key != g },
+                        )
+                    }
                 }
+                _favorites.value = FavoritesState.Loaded(snap)
             }
-            songId?.let { setPending("fav:$it", null) }
-            feedGuid?.let { setPending("fav-feed:$it", null) }
-            when (r.status) {
-                FavoritesWriter.Status.PUBLISHED -> {
-                    _message.value = if (add) "Added to your favorites." else "Removed from your favorites."
-                    favoritesChanged = true
-                    refreshFavorites()
+        }
+        // A heart pressed again while this saved keeps showing that newer press.
+        saving.forEach { t -> t.key?.let { k -> if (presses.none { it.key == k }) setPending(k, null) } }
+        when (r.status) {
+            FavoritesWriter.Status.PUBLISHED -> {
+                _message.value = when {
+                    saving.all { it.add } -> "Added to your favorites."
+                    saving.none { it.add } -> "Removed from your favorites."
+                    else -> "Your favorites are saved."
                 }
-                FavoritesWriter.Status.UNCHANGED -> refreshFavorites()
-                FavoritesWriter.Status.SHRUNK -> _card.value = FavoriteCard.Shrunk(changes, r.shrunk!!)
-                FavoritesWriter.Status.UNCHECKABLE -> _card.value = FavoriteCard.Uncheckable(changes, r.uncheckable!!.current.id)
-                FavoritesWriter.Status.NEEDS_MODE -> _card.value = FavoriteCard.NeedsMode(changes, r.event?.id)
-                else -> _message.value = messageFor(r)
+                favoritesChanged = true
+                refreshFavorites()
             }
+            FavoritesWriter.Status.UNCHANGED -> refreshFavorites()
+            FavoritesWriter.Status.SHRUNK -> _card.value = FavoriteCard.Shrunk(changes, r.shrunk!!)
+            FavoritesWriter.Status.UNCHECKABLE -> _card.value = FavoriteCard.Uncheckable(changes, r.uncheckable!!.current.id)
+            FavoritesWriter.Status.NEEDS_MODE -> _card.value = FavoriteCard.NeedsMode(changes, r.event?.id)
+            else -> _message.value = messageFor(r)
         }
     }
 
@@ -564,6 +649,9 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         private const val PUBLISHER_PREFIX = "podcast:publisher:guid:"
         /** Messages the player shows with a button to the Account tab beside them. */
         const val NEEDS_LOGIN = "Log in to use this."
+
+        /** How long the hearts wait for another press before saving (Reed, 2026-12-22: about as long as Amber takes). */
+        const val BATCH_MS = 2_000L
         const val NEEDS_WRITING = "Turn on Save Favorites To Nostr to use this."
         private const val WRITE_KEY = "save_to_nostr"
 
@@ -663,6 +751,9 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun logOut() {
         loadJob?.cancel()
+        // Presses still waiting are dropped with the login, and no heart shows one.
+        presses.clear()
+        _pending.value = emptyMap()
         // Stations and pins go back to what a phone starts with; the account's backup keeps them (Reed, 2026-12-21).
         account.value?.let { social.onlyboosts.app.backup.Backup.resetPhone(app, it.pubkey) }
         AccountStore.logOut(app)

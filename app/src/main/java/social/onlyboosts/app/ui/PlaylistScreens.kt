@@ -481,7 +481,7 @@ internal fun feedHeart(vm: AccountViewModel, offered: Boolean, isOn: () -> Boole
     // screen: a later message belongs to some other button.
     LaunchedEffect(message) {
         val said = message
-        if (pressed && said != null) { pressed = false; say(said) }
+        if (pressed && said != null) { pressed = false; sayOnce(context, said) }
     }
     // Which way the press goes is read off the list, so a heart that can save waits for the list to be read. One
     // that cannot (logged out, saving off, a view-only login) says why on every press. It never waits for another
@@ -492,6 +492,18 @@ internal fun feedHeart(vm: AccountViewModel, offered: Boolean, isOn: () -> Boole
         val now = vm.whyNot()
         if (now != null) say(now) else { pressed = true; toggle() }
     }
+}
+
+/**
+ * A save's result, said once: hearts pressed together are saved together (Reed, 2026-12-22), and each would otherwise
+ * say the same thing over again.
+ */
+private var lastSaid: Pair<String, Long>? = null
+private fun sayOnce(context: android.content.Context, text: String) {
+    val now = android.os.SystemClock.elapsedRealtime()
+    lastSaid?.let { (t, at) -> if (t == text && now - at < 4_000) return }
+    lastSaid = text to now
+    android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
 }
 
 /** The hearts on a playlist's songs: whether a song is on the member's favorites, and the press that changes it. */
@@ -516,7 +528,7 @@ internal fun songHearts(vm: AccountViewModel): SongHearts {
     fun say(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
     LaunchedEffect(message) {
         val said = message
-        if (pressed && said != null) { pressed = false; say(said) }
+        if (pressed && said != null) { pressed = false; sayOnce(context, said) }
     }
     return SongHearts(
         isFavorite = { id -> vm.isFavorite(id) },
