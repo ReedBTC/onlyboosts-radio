@@ -883,10 +883,19 @@ leaves room for Discover.
   /api/v1/publishers chart) above Favorite Artists, each with its heart (`podcast:publisher:guid`,
   as the site writes it); an artist's page lists their albums on OnlyBoosts, each opening its album. A playlist or an album opened from the Library takes the whole screen, with
   its own Back. Room is left for discovery rails in each kind later, without overdoing it, since Discover is its own tab.
-- **Discover** (next, not built yet): the music side of the OnlyBoosts home page. Each chart becomes a card on a rail
-  (top 10 songs of the week, top artists of the week, the month, the year, and so on). A card can open a page, as on
-  the website, or a list of songs that plays (between a playlist and a station), each song with a way to add it to a
-  list or a station. Until then the tab says "Coming Soon".
+- **Discover** (approved by Reed, 2026-12-23): rails of square cards and nothing else, as the website's home page.
+  Each rail scrolls sideways. In order:
+  1. **Songs Recommended For You**: For You's songs; a tap plays them from that song.
+  2. **Charts**: nine cards, Weekly Song Chart, Weekly Artist Chart, Weekly Album Chart, then the three Monthly and
+     the three Yearly. A card shows its chart's current number one. It opens like a playlist: the chart's name, then
+     the ranked list. A song chart has Play, Shuffle and Add to Station and plays through once as a list; an artist or
+     album chart is a list to browse, each row opening its artist or album (Reed: "your suggestion is fine").
+  3. **Discover Playlists**.
+  4. **New and Noteworthy Music**: music first boosted in the last 90 days, as on the site.
+  5. **Top Songs From Your Nostr Follows**: by their boosts; logged in only.
+  6. **Most Favorited Songs** (later): needs a count of favorites across public lists, which nothing collects yet
+     (OB-back to collect, OB-web to serve). Only a list's public half can be counted.
+  Rails 1 to 3 use data the app already reads; 4 and 5 are confirmed with OB-web first.
 
 ## Logging In With a Pasted Key (Approved By Reed, 2026-12-22)
 
