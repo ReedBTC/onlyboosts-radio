@@ -401,7 +401,7 @@ fun AddSourceDialog(station: Station, onDismiss: () -> Unit, onPick: (StationSou
                 }
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
                     val fixed = listOf(
-                        Triple(StationSource.Kind.CHART, "The most boosted songs of the past month, the past year or all time", StationSource(StationSource.Kind.CHART, count = StationSource.DEFAULT_COUNT, range = RadioSettings.Start.YEAR.range)),
+                        Triple(StationSource.Kind.CHART, "The most boosted songs of the past week, month or year, or all time", StationSource(StationSource.Kind.CHART, count = StationSource.DEFAULT_COUNT, range = RadioSettings.Start.YEAR.range)),
                         Triple(StationSource.Kind.FOR_YOU, "Recommended from your favorites and boosts", StationSource(StationSource.Kind.FOR_YOU, count = StationSource.FOR_YOU_MAX)),
                         Triple(StationSource.Kind.FAVORITES, "Every song you favorited by itself", StationSource(StationSource.Kind.FAVORITES)),
                         Triple(StationSource.Kind.FAVORITE_ALBUMS, "Every song of your favorite albums", StationSource(StationSource.Kind.FAVORITE_ALBUMS)),

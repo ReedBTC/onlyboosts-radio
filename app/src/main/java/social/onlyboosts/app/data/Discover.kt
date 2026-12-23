@@ -40,15 +40,17 @@ class TopAlbums(
     private val dir: File,
     private val http: HttpGet = OkHttpGet,
     private val origin: String = BuildConfig.API_ORIGIN,
+    /** The chart's period, the API's `range`: Discover Albums reads the past year, Discover's charts each period. */
+    private val range: String = "1y",
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    constructor(context: Context) : this(File(context.filesDir, "discover"))
+    constructor(context: Context, range: String = "1y") : this(File(context.filesDir, "discover"), range = range)
 
     data class Page(val albums: List<DiscoverAlbum>, val next: Int?)
 
     /** The page at [offset], from the phone when it is fresh; null when it could not be read and the phone has none. */
     suspend fun page(offset: Int): Page? = withContext(Dispatchers.IO) {
-        val f = File(dir, "top-1y-$offset.json")
+        val f = File(dir, "top-$range-$offset.json")
         val saved = try { json.decodeFromString(Saved.serializer(), f.readText()) } catch (e: Exception) { null }
         if (saved != null && now() - saved.fetchedAt < MAX_AGE_MS) return@withContext saved.page()
         val r = try { http.get(url(offset), CAP, TIMEOUT_MS) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
@@ -64,7 +66,7 @@ class TopAlbums(
         fresh
     }
 
-    internal fun url(offset: Int) = "$origin/api/v1/podcasts?medium=music&sort=chart&range=1y&limit=$PAGE" + (if (offset > 0) "&offset=$offset" else "")
+    internal fun url(offset: Int) = "$origin/api/v1/podcasts?medium=music&sort=chart&range=$range&limit=$PAGE" + (if (offset > 0) "&offset=$offset" else "")
 
     @Serializable
     private data class Saved(val fetchedAt: Long, val albums: List<DiscoverAlbum>, val next: Int?) {

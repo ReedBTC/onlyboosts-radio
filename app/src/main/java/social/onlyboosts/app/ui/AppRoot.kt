@@ -45,6 +45,7 @@ import coil3.toBitmap
 import coil3.request.SuccessResult
 import coil3.SingletonImageLoader
 import social.onlyboosts.app.data.ArtCache
+import social.onlyboosts.app.data.AlbumRef
 import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.radio.PickReason
@@ -201,6 +202,8 @@ fun AppRoot(
     var songsStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
     // The Library's Artists: Discover Artists, an artist, or an album opened from an artist.
     var artistsStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // The Discover tab: a chart, a playlist, an album or an artist opened from it.
+    var discoverStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     // Your Favorites opened from the Account tab: Back goes back there.
@@ -239,6 +242,18 @@ fun AppRoot(
     // A station that couldn't start: the player closes, so the reason, on Home or Stations, can be read.
     LaunchedEffect(ui.message) { if (ui.message != null && (tab == Tab.Home || tab == Tab.Stations)) nowPlayingOpen = false }
     val pins by Pins.pins.collectAsStateWithLifecycle()
+    // An album opened from an artist or a chart: the same screen as the Library's Albums, with Back to where it was opened.
+    val LibraryAlbumScreen: @Composable (AlbumRef, () -> Unit) -> Unit = { ref, back ->
+        val favState by accountVm.favorites.collectAsStateWithLifecycle()
+        AlbumScreen(
+            albumsVm, accountVm, ref,
+            favoriteSongs = favoriteAlbumSongs((favState as? FavoritesState.Loaded)?.snapshot, ref.guid),
+            ui = ui, pinned = pins.any { it.kind == Pins.ALBUM && it.guid == ref.guid },
+            onPin = playlistsVm::setPinned, onBack = back,
+            onPlay = { r, ids, shuffle, position -> vm.playAlbum(r.guid, r.title, ids, shuffle, position) },
+            onToggle = vm::togglePlay, onBoost = boostVm::open,
+        )
+    }
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Pins.load(appContext) } }
     // The member's favorites arrived: pinned albums take their current names, pictures and songs.
@@ -419,7 +434,24 @@ fun AppRoot(
                         deleted = deletedStations,
                         onRestore = vm::restoreStation,
                     )
-                    Tab.Discover -> DiscoverScreen()
+                    Tab.Discover -> DiscoverTab(
+                        playlistsVm, accountVm, ui,
+                        stack = discoverStack, onNavigate = { discoverStack = it },
+                        onPlayList = vm::playSongList, onShuffleList = vm::shuffleSongList,
+                        onBoost = { boostVm.open(it.toNowPlaying()) },
+                        onAccount = { tab = Tab.Account },
+                        playlistScreen = { route, back ->
+                            PlaylistsTab(
+                                playlistsVm, accountVm, ui,
+                                stack = listOf(route), onNavigate = { if (it.isEmpty()) back() else discoverStack = discoverStack.dropLast(1) + it },
+                                onPlay = vm::playPlaylist, onToggle = vm::togglePlay,
+                                onAccount = { tab = Tab.Account },
+                                onBoost = boostVm::open,
+                                showTitle = false,
+                            )
+                        },
+                        albumScreen = { ref, back -> LibraryAlbumScreen(ref, back) },
+                    )
                     // The Library: its heading and the four kinds over the kind chosen. A playlist or an album opened
                     // from it takes the whole screen, with its own Back.
                     Tab.Library -> Column(Modifier.fillMaxSize()) {
@@ -451,17 +483,7 @@ fun AppRoot(
                                 LibraryView.Artists -> LibraryArtists(
                                     accountVm,
                                     stack = artistsStack, onNavigate = { artistsStack = it },
-                                    albumScreen = { ref, back ->
-                                        val favState by accountVm.favorites.collectAsStateWithLifecycle()
-                                        AlbumScreen(
-                                            albumsVm, accountVm, ref,
-                                            favoriteSongs = favoriteAlbumSongs((favState as? FavoritesState.Loaded)?.snapshot, ref.guid),
-                                            ui = ui, pinned = pins.any { it.kind == Pins.ALBUM && it.guid == ref.guid },
-                                            onPin = playlistsVm::setPinned, onBack = back,
-                                            onPlay = { r, ids, shuffle, position -> vm.playAlbum(r.guid, r.title, ids, shuffle, position) },
-                                            onToggle = vm::togglePlay, onBoost = boostVm::open,
-                                        )
-                                    },
+                                    albumScreen = { ref, back -> LibraryAlbumScreen(ref, back) },
                                     onAccount = { tab = Tab.Account },
                                 )
                                 // Discover Songs, then the songs favorited one by one (Reed, 2026-12-23).
@@ -541,6 +563,7 @@ fun AppRoot(
                   if (libraryView == LibraryView.Songs) songsStack = emptyList()
                   if (libraryView == LibraryView.Artists) artistsStack = emptyList()
               }
+              if (t == Tab.Discover && tab == Tab.Discover) discoverStack = emptyList()
               tab = t; nowPlayingOpen = false; editingStation = null; showingDontRecommend = false
           },
       )
@@ -612,6 +635,7 @@ fun AppRoot(
     BackHandler(enabled = playlistStack.isNotEmpty() && tab == Tab.Library && libraryView == LibraryView.Playlists && !nowPlayingOpen) { playlistStack = playlistStack.dropLast(1) }
     BackHandler(enabled = songsStack.isNotEmpty() && tab == Tab.Library && libraryView == LibraryView.Songs && !nowPlayingOpen) { songsStack = songsStack.dropLast(1) }
     BackHandler(enabled = artistsStack.isNotEmpty() && tab == Tab.Library && libraryView == LibraryView.Artists && !nowPlayingOpen) { artistsStack = artistsStack.dropLast(1) }
+    BackHandler(enabled = discoverStack.isNotEmpty() && tab == Tab.Discover && !nowPlayingOpen) { discoverStack = discoverStack.dropLast(1) }
     BackHandler(enabled = editingStation != null && !nowPlayingOpen && !showingDontRecommend) { editingStation = null }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
     LaunchedEffect(nowPlayingOpen) { if (!nowPlayingOpen) infoVm.close() }

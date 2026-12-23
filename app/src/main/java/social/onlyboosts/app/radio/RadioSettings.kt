@@ -15,6 +15,8 @@ object RadioSettings {
     enum class Start(val range: String?, val label: String, val pool: String, val rankLabel: String) {
         YEAR("1y", "Past Year", "the top 100 songs of the past year", "past 365 days"),
         MONTH("1m", "Past Month", "the top 100 songs of the past month", "past 30 days"),
+        /** Discover's past-week charts (2026-12-23): a rolling seven days, not the website's Monday-to-Sunday board. */
+        WEEK("1w", "Past Week", "the top songs of the past week", "past 7 days"),
         ALL_TIME("all", "All Time", "the top 100 songs of all time", "all time"),
         FAVORITES(null, "Favorites Only", "only your favorites", ""),
     }

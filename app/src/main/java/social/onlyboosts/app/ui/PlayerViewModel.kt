@@ -305,6 +305,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         startList(PlaylistQueue.SONGS, PlaylistQueue.SONGS_GUID, title, false, null, emptyList(), start.id, songs)
     }
 
+    /** A list of songs, every one once in a shuffled order: a chart's Shuffle. */
+    fun shuffleSongList(title: String, songs: List<Song>) {
+        if (songs.isEmpty()) return
+        startList(PlaylistQueue.SONGS, PlaylistQueue.SONGS_GUID, title, true, null, emptyList(), null, songs)
+    }
+
     private fun startList(
         kind: String, guid: String, title: String, shuffle: Boolean, startPosition: Int?, songIds: List<String>,
         startSongId: String? = null, songs: List<Song> = emptyList(),

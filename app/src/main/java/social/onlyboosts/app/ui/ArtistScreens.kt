@@ -88,6 +88,8 @@ object Artists {
         val art2: String? = null,
         /** How many albums of theirs OnlyBoosts lists. */
         val albums: Int = 0,
+        /** Their place on the chart they were read from. */
+        val rank: Int? = null,
     ) {
         val art get() = art2 ?: img
     }
@@ -109,10 +111,13 @@ object Artists {
     /** Each answer is kept this long on the phone: the artist figures move slowly, and the server's reads cost. */
     private const val MAX_AGE_MS = 6 * 60 * 60 * 1000L
 
-    /** The top artists of the past year by the OnlyBoosts chart, fifty at a time; null when OnlyBoosts didn't answer. */
-    suspend fun top(context: Context, offset: Int): Top? = withContext(Dispatchers.IO) {
-        val body = cached(context, "artists-top-$offset.json",
-            "${MusicSearch.origin}/api/v1/publishers?range=1y&sort=chart&limit=$PAGE&offset=$offset") ?: return@withContext null
+    /**
+     * The top artists by the OnlyBoosts chart over [range] (the API's: 1w, 1m, 1y), fifty at a time; null when
+     * OnlyBoosts didn't answer. The same address for a Discover card and the chart it opens, so both are one read.
+     */
+    suspend fun top(context: Context, offset: Int, range: String = "1y"): Top? = withContext(Dispatchers.IO) {
+        val body = cached(context, "artists-top-$range-$offset.json",
+            "${MusicSearch.origin}/api/v1/publishers?range=$range&sort=chart&limit=$PAGE&offset=$offset") ?: return@withContext null
         val page = try { json.decodeFromString<TopPage>(body) } catch (e: Exception) { return@withContext null }
         Top(page.publishers.filter { it.guid.isNotBlank() }, page.next_offset)
     }
@@ -411,7 +416,7 @@ private fun DiscoverArtists(accountVm: AccountViewModel, search: ArtistSearchVie
 
 /** One artist: who they are, their heart, then their albums on OnlyBoosts, each opening its own screen. */
 @Composable
-private fun ArtistScreen(accountVm: AccountViewModel, artist: Artists.Artist, onBack: () -> Unit, onOpenAlbum: (AlbumRef) -> Unit) {
+internal fun ArtistScreen(accountVm: AccountViewModel, artist: Artists.Artist, onBack: () -> Unit, onOpenAlbum: (AlbumRef) -> Unit) {
     val context = LocalContext.current
     var attempt by rememberSaveable { mutableIntStateOf(0) }
     val page by produceState<Artists.Page?>(null, artist.guid, attempt) { value = Artists.page(context, artist) }
@@ -466,7 +471,7 @@ private fun SectionHeading(text: String) = Text(
     modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
 )
 
-private fun albumsLine(n: Int): String? = when {
+internal fun albumsLine(n: Int): String? = when {
     n <= 0 -> null
     n == 1 -> "1 album"
     else -> "%,d albums".format(n)
@@ -474,12 +479,13 @@ private fun albumsLine(n: Int): String? = when {
 
 /** An artist in a list: their picture in a circle, as artists are shown elsewhere, their name, and their heart. */
 @Composable
-private fun ArtistRow(title: String, subtitle: String?, art: String?, heart: HeartChoice?, onClick: () -> Unit) {
+internal fun ArtistRow(title: String, subtitle: String?, art: String?, heart: HeartChoice?, rank: Int? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Open $title", onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        rank?.let { RankNumber(it) }
         Artwork(art, Modifier.size(56.dp).clip(CircleShape))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

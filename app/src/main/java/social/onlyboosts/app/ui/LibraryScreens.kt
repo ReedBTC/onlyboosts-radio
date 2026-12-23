@@ -112,13 +112,6 @@ internal fun ComingSoon(icon: ImageVector, title: String, line: String, modifier
     }
 }
 
-/** The Discover tab, for now (Reed, 2026-12-23: the Library first, Discover next). */
-@Composable
-internal fun DiscoverScreen() = ComingSoon(
-    Icons.Outlined.Explore, "Discover",
-    "The OnlyBoosts charts as lists you can play: the top songs and top artists of the week, the month and the year, " +
-        "and more ways to find new music.",
-)
 
 
 /** The Library's Songs: Discover Songs, then the songs favorited one by one, each with its heart (Reed, 2026-12-23). */
@@ -338,10 +331,15 @@ private const val TOP_TITLE = "Top Songs Of The Past Year"
 /** Discover Songs' two lists, from the phone's copies (For You as last fetched; the chart's six-hour copy). */
 internal data class DiscoverSongLists(val forYou: List<Song>, val top: List<Song>, val failed: Boolean) {
     companion object {
-        suspend fun load(context: Context, loggedIn: Boolean): DiscoverSongLists {
+        /** What a Discover list may show: no streams, nothing that isn't a song, nothing the member said Don't Recommend. */
+        suspend fun keep(context: Context): (Song) -> Boolean {
             val skip = NotSongs(context).all()
             val lists = ListsCache.load(context)
-            val ok = { s: Song -> s.id !in skip && !SongRules.isStream(s.audioUrl) && !lists.excludes(s) }
+            return { s: Song -> s.id !in skip && !SongRules.isStream(s.audioUrl) && !lists.excludes(s) }
+        }
+
+        suspend fun load(context: Context, loggedIn: Boolean): DiscoverSongLists {
+            val ok = keep(context)
             // The site fills a short For You with the most boosted songs; those are the chart's, listed below it.
             val forYou = if (loggedIn) ForYouRepository.savedSongs(context).filter { it.because?.kind != Song.Because.POPULAR && ok(it) } else emptyList()
             val chart = ChartRepository(context, RadioSettings.Start.YEAR.range!!).chart()
@@ -353,7 +351,7 @@ internal data class DiscoverSongLists(val forYou: List<Song>, val top: List<Song
 
 /** A song in a Library list: its art (with the moving bars while it plays), name and artist, its heart and, where offered, Boost. */
 @Composable
-private fun SongRow(
+internal fun SongRow(
     title: String,
     artist: String?,
     art: String?,
@@ -363,12 +361,15 @@ private fun SongRow(
     onHeart: () -> Unit,
     onClick: () -> Unit,
     onBoost: (() -> Unit)? = null,
+    /** Its place on a chart, shown before it. */
+    rank: Int? = null,
 ) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Play from $title", onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        rank?.let { RankNumber(it) }
         Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
             Artwork(art, Modifier.fillMaxSize())
             if (now) {
@@ -398,3 +399,11 @@ private fun SongRow(
         }
     }
 }
+
+/** A place on a chart, before its row's picture. */
+@Composable
+internal fun RankNumber(rank: Int) = Text(
+    "$rank", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
+    modifier = Modifier.width(36.dp).padding(end = 8.dp),
+)

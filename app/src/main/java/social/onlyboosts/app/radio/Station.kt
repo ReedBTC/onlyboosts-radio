@@ -55,7 +55,7 @@ data class RemovedSong(val id: String, val title: String, val artist: String, va
 /**
  * One source of a station. [count] is how many songs a ranked source brings (the chart's top N, For You's first N, a
  * playlist's first N by boosts, [ALL] for all of it); a whole source (the favorites, an album, songs added) brings
- * all of its songs and ignores it. [range] is the chart's period (the chart API's `range`: 1m, 1y or all).
+ * all of its songs and ignores it. [range] is the chart's period (the chart API's `range`: 1w, 1m, 1y or all).
  */
 @Serializable
 data class StationSource(

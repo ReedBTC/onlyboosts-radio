@@ -895,7 +895,10 @@ leaves room for Discover.
   5. **Top Songs From Your Nostr Follows**: by their boosts; logged in only.
   6. **Most Favorited Songs** (later): needs a count of favorites across public lists, which nothing collects yet
      (OB-back to collect, OB-web to serve). Only a list's public half can be counted.
-  Rails 1 to 3 use data the app already reads; 4 and 5 are confirmed with OB-web first.
+  Rails 1 to 3 use data the app already reads; built 2026-12-23. The chart cards say Past Week, Past Month and Past
+  Year: each is a rolling window, and the website's Weekly Chart (Monday to Sunday) can have another number one
+  (OB-web). New and Noteworthy waits for OB-web's /api/v1/discover/new-music; the Nostr follows rail is a POST of the
+  member's follows (kind 3, at most 5000), cached six hours.
 
 ## Logging In With a Pasted Key (Approved By Reed, 2026-12-22)
 

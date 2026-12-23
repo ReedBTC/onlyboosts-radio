@@ -1,0 +1,449 @@
+package social.onlyboosts.app.ui
+
+import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import social.onlyboosts.app.data.AlbumRef
+import social.onlyboosts.app.data.ChartRepository
+import social.onlyboosts.app.data.DiscoverAlbum
+import social.onlyboosts.app.data.ForYouRepository
+import social.onlyboosts.app.data.Playlist
+import social.onlyboosts.app.data.PlaylistRepository
+import social.onlyboosts.app.data.Song
+import social.onlyboosts.app.data.TopAlbums
+import social.onlyboosts.app.radio.RadioSettings
+import social.onlyboosts.app.radio.StationItem
+import social.onlyboosts.app.radio.StationSource
+
+/*
+ * The Discover tab (PLAN.md, Library and Discover; approved by Reed, 2026-12-23): rails of square cards and nothing
+ * else, as the website's home page. Songs Recommended For You, the nine charts, then Discover Playlists. New and
+ * Noteworthy Music and the songs your Nostr follows boost come next (the first waits for an endpoint from OB-web).
+ */
+
+/** What a chart ranks. */
+internal enum class ChartKind(val plural: String) { SONG("Songs"), ARTIST("Artists"), ALBUM("Albums") }
+
+/**
+ * A chart's period. Each is a rolling window (the API's `range`), so the labels say "Past Week", never "Weekly Chart":
+ * the website's weekly board runs Monday to Sunday and can have another number one (OB-web, 2026-12-23).
+ */
+internal enum class ChartPeriod(val start: RadioSettings.Start) {
+    WEEK(RadioSettings.Start.WEEK), MONTH(RadioSettings.Start.MONTH), YEAR(RadioSettings.Start.YEAR);
+    val range: String get() = start.range!!
+    val label: String get() = start.label
+}
+
+internal data class ChartId(val kind: ChartKind, val period: ChartPeriod) {
+    /** "Top Songs", under it "Past Week". */
+    val title: String get() = "Top ${kind.plural}"
+}
+
+/** The Charts rail, in Reed's order: song, artist and album, for the week, then the month, then the year. */
+internal val DISCOVER_CHARTS = ChartPeriod.entries.flatMap { p -> ChartKind.entries.map { ChartId(it, p) } }
+
+internal object DiscoverRoutes {
+    private const val CHART = "chart:"
+    fun chart(c: ChartId) = "$CHART${c.kind.name}:${c.period.name}"
+    fun chartOf(route: String): ChartId? {
+        val parts = route.takeIf { it.startsWith(CHART) }?.removePrefix(CHART)?.split(':') ?: return null
+        if (parts.size != 2) return null
+        val kind = ChartKind.entries.firstOrNull { it.name == parts[0] } ?: return null
+        val period = ChartPeriod.entries.firstOrNull { it.name == parts[1] } ?: return null
+        return ChartId(kind, period)
+    }
+}
+
+/** How many songs a song chart lists and plays. */
+private const val CHART_SONGS = 100
+
+/**
+ * The charts' rows. Each read is the address the site's own rails use, kept six hours on the phone, so a card's
+ * number one and the chart it opens are one answer (OB-web, 2026-12-23).
+ */
+internal object DiscoverCharts {
+    suspend fun songs(context: Context, period: ChartPeriod): List<Song>? {
+        val r = ChartRepository(context, period.range).chart() as? ChartRepository.Result.Ok ?: return null
+        val keep = DiscoverSongLists.keep(context)
+        return r.songs.filter(keep).take(CHART_SONGS)
+    }
+
+    /** The album chart, a page of fifty, less the albums the site excludes. */
+    suspend fun albums(context: Context, period: ChartPeriod, offset: Int): TopAlbums.Page? {
+        val page = TopAlbums(context, period.range).page(offset) ?: return null
+        val excluded = PlaylistRepository(context.applicationContext).excludes().shows
+        return page.copy(albums = page.albums.filter { it.guid !in excluded })
+    }
+
+    /** A chart's number one's picture, for its card. */
+    suspend fun cover(context: Context, c: ChartId): String? = when (c.kind) {
+        ChartKind.SONG -> songs(context, c.period)?.firstOrNull()?.artUrl
+        ChartKind.ARTIST -> Artists.top(context, 0, c.period.range)?.artists?.firstOrNull()?.art
+        ChartKind.ALBUM -> albums(context, c.period, 0)?.albums?.firstOrNull()?.artUrl
+    }
+}
+
+/** The Discover tab: its front page of rails, or what was opened from it, each with Back to the page before. */
+@Composable
+internal fun DiscoverTab(
+    playlistsVm: PlaylistsViewModel,
+    accountVm: AccountViewModel,
+    ui: PlayerUi,
+    stack: List<String>,
+    onNavigate: (List<String>) -> Unit,
+    onPlayList: (String, List<Song>, Song) -> Unit,
+    onShuffleList: (String, List<Song>) -> Unit,
+    onBoost: (Song) -> Unit,
+    onAccount: () -> Unit,
+    /** A playlist opened from Discover: its screen, with Back to Discover. */
+    playlistScreen: @Composable (route: String, onBack: () -> Unit) -> Unit,
+    albumScreen: @Composable (AlbumRef, onBack: () -> Unit) -> Unit,
+) {
+    val top = stack.lastOrNull()
+    val back = { onNavigate(stack.dropLast(1)) }
+    val push: (String) -> Unit = { onNavigate(stack + it) }
+    when {
+        top == null -> DiscoverFront(playlistsVm, accountVm, ui, push, onPlayList, onAccount)
+        PlaylistRoutes.guidOf(top) != null -> playlistScreen(top, back)
+        AlbumRoutes.refOf(top) != null -> albumScreen(AlbumRoutes.refOf(top)!!, back)
+        ArtistRoutes.artistOf(top) != null ->
+            ArtistScreen(accountVm, ArtistRoutes.artistOf(top)!!, onBack = back, onOpenAlbum = { push(AlbumRoutes.album(it)) })
+        DiscoverRoutes.chartOf(top) != null -> {
+            val c = DiscoverRoutes.chartOf(top)!!
+            when (c.kind) {
+                ChartKind.SONG -> SongChart(accountVm, ui, c, back, onPlayList, onShuffleList, onBoost)
+                ChartKind.ARTIST -> ArtistChart(accountVm, c, back) { push(ArtistRoutes.artist(it)) }
+                ChartKind.ALBUM -> AlbumChart(accountVm, c, back) { push(AlbumRoutes.album(it)) }
+            }
+        }
+        else -> LaunchedEffect(top) { back() }
+    }
+}
+
+/** The front page: one rail after another, each a row of square cards that scrolls sideways. */
+@Composable
+private fun DiscoverFront(
+    playlistsVm: PlaylistsViewModel,
+    accountVm: AccountViewModel,
+    ui: PlayerUi,
+    open: (String) -> Unit,
+    onPlayList: (String, List<Song>, Song) -> Unit,
+    onAccount: () -> Unit,
+) {
+    val context = LocalContext.current
+    val favorites by accountVm.favorites.collectAsStateWithLifecycle()
+    val loggedIn = favorites !is FavoritesState.LoggedOut
+    val forYou by produceState<List<Song>?>(null, loggedIn) {
+        val keep = DiscoverSongLists.keep(context)
+        value = if (!loggedIn) emptyList() else
+            ForYouRepository.savedSongs(context).filter { it.because?.kind != Song.Because.POPULAR && keep(it) }
+    }
+    val covers by produceState(emptyMap<ChartId, String?>()) {
+        value = coroutineScope { DISCOVER_CHARTS.map { c -> async { c to DiscoverCharts.cover(context, c) } }.awaitAll().toMap() }
+    }
+    val directory by playlistsVm.directory.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { playlistsVm.loadDirectory() }
+    val playlists = (directory as? DirectoryState.Ready)?.let { d -> d.playlists.filterNot { it.guid in d.noMusic } }
+
+    LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
+        item(key = "title") {
+            Text(
+                "Discover", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+        }
+        val songs = forYou
+        rail("forYou", "Songs Recommended For You") {
+            when {
+                !loggedIn -> item(key = "out") {
+                    Column(Modifier.width(240.dp)) {
+                        Text(
+                            "Log in and the songs picked for you from your favorites are here.",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = onAccount) { Text("Log In") }
+                    }
+                }
+                songs == null -> item(key = "loading") { CardSpinner() }
+                songs.isEmpty() -> item(key = "none") {
+                    Text(
+                        "Favorite a few songs and the songs picked for you appear here.", modifier = Modifier.width(240.dp),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                else -> items(songs, key = { "s" + it.id }) { s ->
+                    val playing = ui.nowPlaying?.id == s.id
+                    SquareCard(s.title, s.artist, s.artUrl, highlight = playing) { onPlayList("Songs Recommended For You", songs, s) }
+                }
+            }
+        }
+        rail("charts", "Charts") {
+            items(DISCOVER_CHARTS, key = { "c" + it.kind.name + it.period.name }) { c ->
+                SquareCard(c.title, c.period.label, covers[c], round = c.kind == ChartKind.ARTIST) { open(DiscoverRoutes.chart(c)) }
+            }
+        }
+        rail("playlists", "Discover Playlists") {
+            when {
+                directory is DirectoryState.Failed -> item(key = "failed") {
+                    Column(Modifier.width(240.dp)) {
+                        Text("Couldn't read the playlists.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { playlistsVm.loadDirectory() }) { Text("Try Again") }
+                    }
+                }
+                playlists == null -> item(key = "loading") { CardSpinner() }
+                else -> items(playlists, key = { "p" + it.guid }) { p: Playlist ->
+                    SquareCard(p.title, p.credit, p.artUrl) { open(PlaylistRoutes.playlist(p.guid)) }
+                }
+            }
+        }
+    }
+}
+
+/** One rail: its heading, then its cards in a row that scrolls sideways. */
+private fun LazyListScope.rail(key: String, title: String, cards: LazyListScope.() -> Unit) {
+    item(key = "rail-$key") {
+        Column(Modifier.padding(top = 16.dp)) {
+            Text(
+                title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { cards() }
+        }
+    }
+}
+
+/** A square card: the picture, then its name and the line under it. An artist's picture is round, as elsewhere. */
+@Composable
+private fun SquareCard(title: String, subtitle: String?, art: String?, round: Boolean = false, highlight: Boolean = false, onClick: () -> Unit) {
+    Column(Modifier.width(CARD).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Open $title", onClick = onClick)) {
+        Artwork(art, Modifier.size(CARD).clip(if (round) CircleShape else RoundedCornerShape(12.dp)))
+        Spacer(Modifier.height(8.dp))
+        Text(
+            title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
+        subtitle?.takeIf { it.isNotBlank() }?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private val CARD = 148.dp
+
+@Composable
+private fun CardSpinner() = Box(Modifier.size(CARD), contentAlignment = Alignment.Center) {
+    CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+}
+
+/** A chart's heading: Back, its name, and the period under it. */
+@Composable
+private fun ChartHeader(c: ChartId, onBack: () -> Unit) {
+    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+    Text(c.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+    Text(
+        "The OnlyBoosts chart, ${c.period.label.lowercase()}", style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun ChartFailed(onRetry: () -> Unit) = Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text("Couldn't read the chart. Check your connection.", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    TextButton(onClick = onRetry) { Text("Try Again") }
+}
+
+/**
+ * A song chart, as a playlist looks: Play, Shuffle and Add to Station, then the songs by rank. It plays as a list,
+ * through once; added to a station, it is the station's chart source for that period.
+ */
+@Composable
+private fun SongChart(
+    accountVm: AccountViewModel,
+    ui: PlayerUi,
+    c: ChartId,
+    onBack: () -> Unit,
+    onPlayList: (String, List<Song>, Song) -> Unit,
+    onShuffleList: (String, List<Song>) -> Unit,
+    onBoost: (Song) -> Unit,
+) {
+    val context = LocalContext.current
+    var attempt by rememberSaveable { mutableIntStateOf(0) }
+    var readFailed by remember { mutableStateOf(false) }
+    val songs by produceState<List<Song>?>(null, c, attempt) {
+        value = null
+        val got = DiscoverCharts.songs(context, c.period)
+        readFailed = got == null
+        value = got.orEmpty()
+    }
+    val hearts = songHearts(accountVm)
+    val name = "${c.title}, ${c.period.label}"
+    val station = StationItem.Source(StationSource(StationSource.Kind.CHART, count = StationSource.DEFAULT_COUNT, range = c.period.range, title = name))
+    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item(key = "top") {
+            ChartHeader(c, onBack)
+            Spacer(Modifier.height(16.dp))
+            val list = songs.orEmpty()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val tight = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                Button(onClick = { list.firstOrNull()?.let { onPlayList(name, list, it) } }, enabled = list.isNotEmpty(), contentPadding = tight) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Play", maxLines = 1)
+                }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { onShuffleList(name, list) }, enabled = list.isNotEmpty(), contentPadding = tight) {
+                    Icon(Icons.Filled.Shuffle, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Shuffle", maxLines = 1)
+                }
+                Spacer(Modifier.weight(1f))
+                AddToStationButton(station)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("Plays through once and stops.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(12.dp))
+        }
+        val list = songs
+        when {
+            list == null -> item(key = "loading") { Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            readFailed -> item(key = "failed") { ChartFailed { attempt++ } }
+            list.isEmpty() -> item(key = "none") {
+                Text("No song is on this chart yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            else -> itemsIndexed(list, key = { _, s -> "s" + s.id }) { i, s ->
+                SongRow(
+                    title = s.title, artist = s.artist, art = s.artUrl,
+                    now = ui.nowPlaying?.id == s.id, isPlaying = ui.isPlaying,
+                    favorite = hearts.isFavorite(s.id), onHeart = { hearts.press(s.id) },
+                    onClick = { onPlayList(name, list, s) }, onBoost = { onBoost(s) },
+                    rank = s.rank ?: (i + 1),
+                )
+            }
+        }
+    }
+}
+
+/** An artist chart: the artists by rank, fifty more each time its end is reached, each opening their page. */
+@Composable
+private fun ArtistChart(accountVm: AccountViewModel, c: ChartId, onBack: () -> Unit, onOpen: (Artists.Artist) -> Unit) {
+    val context = LocalContext.current
+    val paged = rememberPaged { offset -> Artists.top(context, offset, c.period.range)?.let { it.artists to it.next } }
+    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item(key = "top") { ChartHeader(c, onBack); Spacer(Modifier.height(12.dp)) }
+        itemsIndexed(paged.rows, key = { _, a -> "a" + a.guid }) { i, a ->
+            ArtistRow(a.title ?: "Unknown artist", albumsLine(a.albums), a.art, artistHeart(accountVm, a.guid), rank = a.rank ?: (i + 1)) { onOpen(a) }
+        }
+        item(key = "foot") { PagedFoot(paged, empty = "Nobody is on this chart yet.") }
+    }
+}
+
+/** An album chart: the albums by rank, fifty more each time its end is reached, each opening its album. */
+@Composable
+private fun AlbumChart(accountVm: AccountViewModel, c: ChartId, onBack: () -> Unit, onOpen: (AlbumRef) -> Unit) {
+    val context = LocalContext.current
+    val paged = rememberPaged { offset -> DiscoverCharts.albums(context, c.period, offset)?.let { it.albums to it.next } }
+    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item(key = "top") { ChartHeader(c, onBack); Spacer(Modifier.height(12.dp)) }
+        itemsIndexed(paged.rows, key = { _, a -> "al" + a.guid }) { i, a: DiscoverAlbum ->
+            val ref = a.ref()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RankNumber(i + 1)
+                Box(Modifier.weight(1f)) {
+                    PlaylistRow(
+                        title = ref.title, subtitle = ref.artist, art = ref.artUrl, dimmed = false,
+                        onClick = { onOpen(ref) }, heart = albumHeart(accountVm, ref.guid), station = StationItem.album(ref),
+                    )
+                }
+            }
+        }
+        item(key = "foot") { PagedFoot(paged, empty = "No album is on this chart yet.") }
+    }
+}
+
+/** A list read a page at a time: what is shown, where the next page starts, and whether the last read failed. */
+private class Paged<T>(val rows: List<T>, val loading: Boolean, val failed: Boolean, val done: Boolean, val more: () -> Unit)
+
+@Composable
+private fun <T : Any> rememberPaged(read: suspend (Int) -> Pair<List<T>, Int?>?): Paged<T> {
+    val scope = rememberCoroutineScope()
+    var rows by remember { mutableStateOf(emptyList<T>()) }
+    var next by remember { mutableStateOf<Int?>(0) }
+    var loading by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val more: () -> Unit = more@{
+        val at = next ?: return@more
+        if (loading) return@more
+        loading = true; failed = false
+        scope.launch {
+            val got = read(at)
+            loading = false
+            if (got == null) { failed = true; return@launch }
+            rows = (rows + got.first).distinct()
+            next = got.second?.takeIf { it > at }
+        }
+    }
+    LaunchedEffect(Unit) { if (rows.isEmpty()) more() }
+    return Paged(rows, loading, failed, done = next == null, more = more)
+}
+
+@Composable
+private fun <T> PagedFoot(p: Paged<T>, empty: String) {
+    when {
+        p.loading -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+        p.failed -> ChartFailed(p.more)
+        !p.done -> LaunchedEffect(p.rows.size) { p.more() }
+        p.rows.isEmpty() -> Text(empty, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
