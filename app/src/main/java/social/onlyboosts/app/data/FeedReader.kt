@@ -30,21 +30,25 @@ class FeedReader(context: Context) {
         val image: String?,
         val medium: String?,
         val items: List<Item>,
+        /** The artist's publisher feed, as the album names it (`podcast:remoteItem medium="publisher"`), and its title. */
+        val publisherGuid: String? = null,
+        val publisherTitle: String? = null,
     )
 
     @Serializable
     data class Item(val guid: String, val title: String, val audioUrl: String, val image: String?)
 
     @Serializable
-    private data class Cached(val fetchedAt: Long, val feed: Feed)
+    private data class Cached(val fetchedAt: Long, val feed: Feed, val v: Int = 1)
 
     suspend fun read(feedUrl: String): Feed? = withContext(Dispatchers.IO) {
         val file = File(dir, sha256Hex(feedUrl).take(32) + ".json")
         val cached = try { json.decodeFromString<Cached>(file.readText()) } catch (e: Exception) { null }
-        if (cached != null && System.currentTimeMillis() - cached.fetchedAt < MAX_AGE_MS) return@withContext cached.feed
+        // A copy written before the artist was read (v 1) is read again once; it still answers if the feed doesn't.
+        if (cached != null && cached.v >= CACHE_VERSION && System.currentTimeMillis() - cached.fetchedAt < MAX_AGE_MS) return@withContext cached.feed
         val fresh = try { fetch(feedUrl) } catch (e: Exception) { null }
         if (fresh != null) {
-            file.writeText(json.encodeToString(Cached.serializer(), Cached(System.currentTimeMillis(), fresh)))
+            file.writeText(json.encodeToString(Cached.serializer(), Cached(System.currentTimeMillis(), fresh, CACHE_VERSION)))
             fresh
         } else {
             cached?.feed
@@ -71,6 +75,7 @@ class FeedReader(context: Context) {
         p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         p.setInput(input, null)
         var title = ""; var author = ""; var image: String? = null; var guid: String? = null; var medium: String? = null
+        var publisherGuid: String? = null; var publisherTitle: String? = null
         val items = mutableListOf<Item>()
         var inItem = false
         var iTitle = ""; var iGuid: String? = null; var iAudio: String? = null; var iImage: String? = null
@@ -88,6 +93,11 @@ class FeedReader(context: Context) {
                     "itunes:author" -> if (!inItem && author.isEmpty()) author = p.nextText().trim()
                     "podcast:guid" -> if (!inItem) guid = p.nextText().trim()
                     "podcast:medium" -> if (!inItem) medium = p.nextText().trim()
+                    "podcast:remoteItem" -> if (!inItem && publisherGuid == null &&
+                        p.getAttributeValue(null, "medium").equals("publisher", ignoreCase = true)) {
+                        publisherGuid = p.getAttributeValue(null, "feedGuid")?.trim()?.takeIf { it.isNotEmpty() }
+                        publisherTitle = p.getAttributeValue(null, "title")?.trim()?.takeIf { it.isNotEmpty() }
+                    }
                 }
                 XmlPullParser.END_TAG -> when (p.name) {
                     "image" -> inImage = false
@@ -101,7 +111,7 @@ class FeedReader(context: Context) {
                 }
             }
         }
-        return Feed(guid, title, author, image, medium, items)
+        return Feed(guid, title, author, image, medium, items, publisherGuid, publisherTitle)
     }
 
     /**
@@ -191,6 +201,8 @@ class FeedReader(context: Context) {
         } catch (e: Exception) { null }
 
         const val MAX_AGE_MS = 24 * 60 * 60 * 1000L
+        /** 2: the album's artist is read (2026-12-23). */
+        private const val CACHE_VERSION = 2
         const val MAX_BYTES = 10L * 1024 * 1024
     }
 }

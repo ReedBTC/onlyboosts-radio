@@ -56,6 +56,7 @@ import social.onlyboosts.app.boost.OkHttpGet
 import social.onlyboosts.app.data.AlbumRef
 import social.onlyboosts.app.data.MusicSearch
 import social.onlyboosts.app.data.PlaylistRepository
+import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.radio.StationItem
 import java.io.File
 
@@ -103,25 +104,59 @@ object Artists {
         Top(page.publishers.filter { it.guid.isNotBlank() }, page.next_offset)
     }
 
-    /** One artist and their albums on OnlyBoosts, most sats first, less any the site excludes; null when unanswered. */
-    suspend fun page(context: Context, guid: String): Page? = withContext(Dispatchers.IO) {
+    /**
+     * One artist and their albums on OnlyBoosts, most sats first, less any the site excludes; null when unanswered.
+     * An artist OnlyBoosts has not indexed (one named only by a favorite album's feed) has no albums listed.
+     */
+    suspend fun page(context: Context, artist: Artist): Page? = withContext(Dispatchers.IO) {
+        val guid = artist.guid
         val body = cached(context, "artist-$guid.json", "${MusicSearch.origin}/api/v1/publishers/$guid") ?: return@withContext null
+        if (body == NOT_FOUND) return@withContext Page(artist, emptyList())
         val d = try { json.decodeFromString<Detail>(body) } catch (e: Exception) { return@withContext null }
-        val artist = d.publisher ?: return@withContext null
+        val found = d.publisher ?: return@withContext null
         val excluded = PlaylistRepository(context.applicationContext).excludes().shows
-        Page(artist, d.albums.filter { it.guid !in excluded && (it.medium == null || it.medium.equals("music", ignoreCase = true)) })
+        Page(found, d.albums.filter { it.guid !in excluded && (it.medium == null || it.medium.equals("music", ignoreCase = true)) })
     }
 
-    /** The phone's copy when fresh, else OnlyBoosts' answer (kept), else the last copy however old. */
+    @Serializable
+    private data class Names(val fetchedAt: Long, val rows: Map<String, Artist>)
+
+    /**
+     * The names and pictures of the artists behind the favorites, from one ask of the site's favorites lookup (the
+     * one the favorites themselves use), kept six hours; asked again sooner only for an artist it has not seen.
+     */
+    suspend fun named(context: Context, guids: List<String>): Map<String, Artist> = withContext(Dispatchers.IO) {
+        if (guids.isEmpty()) return@withContext emptyMap()
+        val file = File(dir(context), "favorite-artists.json")
+        val kept = try { json.decodeFromString<Names>(file.readText()) } catch (e: Exception) { null }
+        val fresh = kept != null && System.currentTimeMillis() - kept.fetchedAt < MAX_AGE_MS
+        if (kept != null && fresh && guids.all { it in kept.rows }) return@withContext kept.rows
+        val ask = guids.distinct().take(100)
+        val got = try { FavoritesRepository(context.applicationContext).lookup(emptyList(), emptyList(), ask) } catch (e: Exception) { null }
+            ?: return@withContext kept?.rows.orEmpty()
+        // A guid the site could not name is kept as known-unnamed, so it is not asked for again until the copy ages.
+        val rows = ask.associateWith { g -> got.publishers[g].let { n -> Artist(g, n?.title, n?.image) } }
+        file.writeText(json.encodeToString(Names.serializer(), Names(System.currentTimeMillis(), rows)))
+        rows
+    }
+
+    private const val NOT_FOUND = "\u0000not-found"
+
+    private fun dir(context: Context) = File(context.applicationContext.cacheDir, "artists").apply { mkdirs() }
+
+    /**
+     * The phone's copy when fresh, else OnlyBoosts' answer (kept), else the last copy however old. [NOT_FOUND] when
+     * OnlyBoosts does not know the artist.
+     */
     private suspend fun cached(context: Context, name: String, url: String): String? {
-        val dir = File(context.applicationContext.cacheDir, "artists").apply { mkdirs() }
-        val file = File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+        val file = File(dir(context), name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
         if (file.isFile && System.currentTimeMillis() - file.lastModified() < MAX_AGE_MS) return file.readText()
         val got = try { OkHttpGet.get(url, 4_000_000, 15_000) } catch (e: Exception) { null }
         if (got != null && got.status == 200 && got.body != null) {
             file.writeText(got.body)
             return got.body
         }
+        if (got?.status == 404) return NOT_FOUND
         return if (file.isFile) file.readText() else null
     }
 }
@@ -207,10 +242,23 @@ internal fun LibraryArtists(
     }
 }
 
-/** Discover Artists: the top artists of the past year, fifty more each time the list's end is reached. */
+/**
+ * Discover Artists: the artists behind the member's favorite albums and songs (Reed, 2026-12-23), then the top artists
+ * of the past year, fifty more each time the list's end is reached. Each artist once, in the first section it is in.
+ */
 @Composable
 private fun DiscoverArtists(accountVm: AccountViewModel, onBack: () -> Unit, onOpen: (Artists.Artist) -> Unit) {
     val context = LocalContext.current
+    val favorites by accountVm.favorites.collectAsStateWithLifecycle()
+    val behind = (favorites as? FavoritesState.Loaded)?.snapshot?.favoriteArtists.orEmpty()
+    val named by produceState(emptyMap<String, Artists.Artist>(), behind.map { it.guid }) {
+        value = Artists.named(context, behind.map { it.guid })
+    }
+    val mine = behind.map { b ->
+        val n = named[b.guid]
+        Artists.Artist(b.guid, n?.title ?: b.title, n?.img) to b.favorites
+    }
+    val mineGuids = mine.mapTo(HashSet()) { it.first.guid }
     val scope = rememberCoroutineScope()
     var shown by remember { mutableStateOf<List<Artists.Artist>>(emptyList()) }
     var next by remember { mutableStateOf<Int?>(0) }
@@ -237,12 +285,15 @@ private fun DiscoverArtists(accountVm: AccountViewModel, onBack: () -> Unit, onO
                 Spacer(Modifier.width(4.dp))
                 Text("Discover Artists", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
-            Text(
-                "Top Artists Of The Past Year", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
-            )
         }
-        items(shown, key = { "t" + it.guid }) { a ->
+        if (mine.isNotEmpty()) {
+            item(key = "mineHeading") { SectionHeading("Artists From Your Favorite Music") }
+            items(mine, key = { "f" + it.first.guid }) { (a, n) ->
+                ArtistRow(a.title ?: "Unknown artist", if (n == 1) "1 of your favorites" else "$n of your favorites", a.art, artistHeart(accountVm, a.guid)) { onOpen(a) }
+            }
+        }
+        item(key = "topHeading") { SectionHeading("Top Artists Of The Past Year") }
+        items(shown.filter { it.guid !in mineGuids }, key = { "t" + it.guid }) { a ->
             ArtistRow(a.title ?: "Unknown artist", albumsLine(a.albums), a.art, artistHeart(accountVm, a.guid)) { onOpen(a) }
         }
         item(key = "foot") {
@@ -265,7 +316,7 @@ private fun DiscoverArtists(accountVm: AccountViewModel, onBack: () -> Unit, onO
 private fun ArtistScreen(accountVm: AccountViewModel, artist: Artists.Artist, onBack: () -> Unit, onOpenAlbum: (AlbumRef) -> Unit) {
     val context = LocalContext.current
     var attempt by rememberSaveable { mutableIntStateOf(0) }
-    val page by produceState<Artists.Page?>(null, artist.guid, attempt) { value = Artists.page(context, artist.guid) }
+    val page by produceState<Artists.Page?>(null, artist.guid, attempt) { value = Artists.page(context, artist) }
     var tried by remember { mutableStateOf(false) }
     LaunchedEffect(page) { if (page == null) { kotlinx.coroutines.delay(15_000); tried = true } }
     val who = page?.artist ?: artist
@@ -310,6 +361,12 @@ private fun ArtistScreen(accountVm: AccountViewModel, artist: Artists.Artist, on
         }
     }
 }
+
+@Composable
+private fun SectionHeading(text: String) = Text(
+    text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+    modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+)
 
 private fun albumsLine(n: Int): String? = when {
     n <= 0 -> null

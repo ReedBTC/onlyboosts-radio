@@ -39,6 +39,9 @@ class FavoritesRepository(private val context: Context) {
     /** An album some of the member's favorite songs come from: [favorites] is how many. */
     data class SongAlbum(val guid: String, val title: String, val artist: String, val artUrl: String?, val feedUrl: String?, val favorites: Int)
 
+    /** An artist behind the member's favorite albums and songs: their publisher guid, the name the album gives, how many. */
+    data class FavoriteArtist(val guid: String, val title: String?, val favorites: Int)
+
     data class Snapshot(
         /** False when too few relays answered: what is shown may be stale, and nothing would ever be written on it. */
         val trusted: Boolean,
@@ -80,6 +83,11 @@ class FavoritesRepository(private val context: Context) {
          * songs first (Reed, 2026-12-20): Discover's first section. Built from the feeds this load already read.
          */
         val songAlbums: List<SongAlbum> = emptyList(),
+        /**
+         * The artists behind the favorite albums and songs, the most favorites first (Reed, 2026-12-23): Discover
+         * Artists' first section. Read off each album's own feed, which names its artist's publisher feed.
+         */
+        val favoriteArtists: List<FavoriteArtist> = emptyList(),
         /** The relay read behind what is shown, and the write relays it used: the writer keeps it as its floor. */
         val relayRead: RelayReader.Result? = null,
         val writeRelays: List<String> = emptyList(),
@@ -227,6 +235,9 @@ class FavoritesRepository(private val context: Context) {
             songAlbums = songAlbumsOf(musicItems.map { it.feedGuid to it.itemGuid }, wholeFeeds + singles.keys) { guid ->
                 rss[guid]?.let { f -> SongAlbumFeed(f.title, f.author, f.image, urlOf[guid], f.items.size) }
             },
+            favoriteArtists = favoriteArtistsOf(musicFeeds.map { it.feedGuid }, musicItems.map { it.feedGuid to it.itemGuid }, singles) { guid ->
+                rss[guid]?.let { f -> f.publisherGuid?.let { it to f.publisherTitle } }
+            },
             relayRead = read,
             writeRelays = writeRelays,
             opened = opened,
@@ -306,6 +317,24 @@ class FavoritesRepository(private val context: Context) {
     internal data class SongAlbumFeed(val title: String, val author: String, val image: String?, val feedUrl: String?, val songs: Int)
 
     companion object {
+        /**
+         * The artists of [albums] and [songs], each favorite counted once (a single on the list as its album and as
+         * its song is one), by the artist its feed names ([artistOf]: publisher guid and title). The most first.
+         */
+        internal fun favoriteArtistsOf(
+            albums: List<String>,
+            songs: List<Pair<String, String>>,
+            singles: Map<String, String>,
+            artistOf: (String) -> Pair<String, String?>?,
+        ): List<FavoriteArtist> {
+            val favorites = albums.map { f -> f to (singles[f] ?: f) } + songs.map { (f, i) -> f to "$f\n$i" }
+            return favorites.distinctBy { it.second }
+                .mapNotNull { (feed, _) -> artistOf(feed) }
+                .groupBy { it.first }
+                .map { (guid, all) -> FavoriteArtist(guid, all.firstNotNullOfOrNull { it.second }, all.size) }
+                .sortedByDescending { it.favorites }
+        }
+
         /**
          * The albums the favorite [songs] (album guid, item guid) come from, less those in [skip] (favorited whole, or
          * a single on the list as its album): one favorite song is enough (Reed: "I already like one song on this
