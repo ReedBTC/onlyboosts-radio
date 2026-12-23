@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.PushPin
@@ -278,8 +277,11 @@ private fun PinRow(
         if (addToStation != null && item != null && !gone) SwipeItem(Icons.Outlined.AddCircleOutline, "Station", MaterialTheme.colorScheme.primary) { addToStation(item) } else null,
     )
     SwipeReveal(swipe, actions, shape) { slide ->
+    // No ⋮ button: a long press opens the same menu and a swipe shows the same two actions, so the name keeps
+    // the room (Reed, 2026-12-23).
+    Box(slide.fillMaxWidth()) {
     Row(
-        slide.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.background)
+        Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.background)
             .combinedClickable(onClick = { if (swipe.isOpen) swipe.close() else onOpen() }, onLongClick = { menu = true }, onLongClickLabel = "More for ${pin.title}")
             .padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -297,7 +299,7 @@ private fun PinRow(
             )
         }
         if (!gone) {
-            // Shuffle and Play on every pin (Reed, 2026-12-20). The three buttons are kept narrow so the name keeps its room.
+            // Shuffle and Play on every pin (Reed, 2026-12-20). The two buttons are kept narrow so the name keeps its room.
             IconButton(onClick = { onPlay(true) }, enabled = !starting, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle ${pin.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -307,17 +309,15 @@ private fun PinRow(
                 else Icon(if (active) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (active) "Pause ${pin.title}" else "Play ${pin.title}")
             }
         }
-        Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${pin.title}") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Unpin From Home") },
-                    leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
-                    onClick = { menu = false; onUnpin() },
-                )
-                stationItemOf(pin)?.let { AddToStationMenuItem(it) { menu = false } }
-            }
-        }
+    }
+    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        DropdownMenuItem(
+            text = { Text("Unpin From Home") },
+            leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
+            onClick = { menu = false; onUnpin() },
+        )
+        stationItemOf(pin)?.let { AddToStationMenuItem(it) { menu = false } }
+    }
     }
     }
 }
