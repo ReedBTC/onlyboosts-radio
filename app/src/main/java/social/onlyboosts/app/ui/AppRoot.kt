@@ -197,6 +197,8 @@ fun AppRoot(
     val ui by vm.ui.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var libraryView by rememberSaveable { mutableStateOf(LibraryView.Playlists) }
+    // The Library's Songs: empty on its front page, or Discover Songs opened from it.
+    var songsStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     // Your Favorites opened from the Account tab: Back goes back there.
@@ -420,7 +422,8 @@ fun AppRoot(
                     // from it takes the whole screen, with its own Back.
                     Tab.Library -> Column(Modifier.fillMaxSize()) {
                         val inside = (libraryView == LibraryView.Playlists && playlistStack.isNotEmpty()) ||
-                            (libraryView == LibraryView.Albums && albumStack.isNotEmpty())
+                            (libraryView == LibraryView.Albums && albumStack.isNotEmpty()) ||
+                            (libraryView == LibraryView.Songs && songsStack.isNotEmpty())
                         if (!inside) LibraryHeader(libraryView) { libraryView = it }
                         Box(Modifier.weight(1f)) {
                             when (libraryView) {
@@ -443,18 +446,14 @@ fun AppRoot(
                                     showTitle = false,
                                 )
                                 LibraryView.Artists -> LibraryArtists()
-                                // Your Favorite Songs, the screen Home's Favorites card opens.
-                                LibraryView.Songs -> FavoritesScreen(
-                                    accountVm,
-                                    onPlay = { vm.playFavoriteSongs(shuffle = true); nowPlayingOpen = true },
-                                    onGoToAccount = { tab = Tab.Account },
-                                    playingId = ui.nowPlaying?.id,
-                                    isPlaying = ui.isPlaying,
-                                    onPlaySong = { id -> vm.playFavoriteSongsFrom(id) },
-                                    onPlayAlbum = { guid, title, ids, start -> vm.playAlbum(guid, title, ids, shuffle = false, startSongId = start) },
-                                    pinnedAlbums = remember(pins) { pins.filter { it.kind == Pins.ALBUM }.mapTo(HashSet()) { it.guid } },
-                                    onPin = playlistsVm::setPinned,
-                                    showTitle = false,
+                                // Discover Songs, then the songs favorited one by one (Reed, 2026-12-23).
+                                LibraryView.Songs -> LibrarySongs(
+                                    accountVm, ui,
+                                    stack = songsStack, onNavigate = { songsStack = it },
+                                    onPlayFavorite = { id -> vm.playFavoriteSongsFrom(id) },
+                                    onPlayList = vm::playSongList,
+                                    onBoost = { song -> boostVm.open(song.toNowPlaying()) },
+                                    onAccount = { tab = Tab.Account },
                                 )
                             }
                         }
@@ -521,6 +520,7 @@ fun AppRoot(
               if (t == Tab.Library && tab == Tab.Library) {
                   if (libraryView == LibraryView.Playlists) playlistStack = emptyList()
                   if (libraryView == LibraryView.Albums) albumStack = emptyList()
+                  if (libraryView == LibraryView.Songs) songsStack = emptyList()
               }
               tab = t; nowPlayingOpen = false; editingStation = null; showingDontRecommend = false
           },
@@ -591,6 +591,7 @@ fun AppRoot(
     BackHandler(enabled = albumStack.isNotEmpty() && tab == Tab.Library && libraryView == LibraryView.Albums && !nowPlayingOpen) { albumStack = albumStack.dropLast(1) }
     BackHandler(enabled = searchOpen && tab == Tab.Home && !nowPlayingOpen) { searchOpen = false }
     BackHandler(enabled = playlistStack.isNotEmpty() && tab == Tab.Library && libraryView == LibraryView.Playlists && !nowPlayingOpen) { playlistStack = playlistStack.dropLast(1) }
+    BackHandler(enabled = songsStack.isNotEmpty() && tab == Tab.Library && libraryView == LibraryView.Songs && !nowPlayingOpen) { songsStack = songsStack.dropLast(1) }
     BackHandler(enabled = editingStation != null && !nowPlayingOpen && !showingDontRecommend) { editingStation = null }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
     LaunchedEffect(nowPlayingOpen) { if (!nowPlayingOpen) infoVm.close() }

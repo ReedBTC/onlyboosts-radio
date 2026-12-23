@@ -874,7 +874,9 @@ leaves room for Discover.
 
 - **Library**: a Library heading with a button for each kind across the top, as YouTube Music's library has:
   Playlists, Albums, Artists, Songs (the four kinds the website has). Playlists and Albums are the former tabs as they
-  were (Browse Playlists and Discover Albums at the top, then the favorites); Songs is Your Favorite Songs; Artists is
+  were (Browse Playlists and Discover Albums at the top, then the favorites); Songs is built the same way (Reed,
+  2026-12-23): Discover Songs at the top (Songs For You, then the top songs of the past year, as Discover Albums is
+  built), then Favorite Songs, the songs favorited one by one, each with its heart and no pin; Artists is
   "Coming Soon" until artist pages exist. A playlist or an album opened from the Library takes the whole screen, with
   its own Back. Room is left for discovery rails in each kind later, without overdoing it, since Discover is its own tab.
 - **Discover** (next, not built yet): the music side of the OnlyBoosts home page. Each chart becomes a card on a rail
