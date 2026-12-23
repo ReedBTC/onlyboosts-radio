@@ -115,7 +115,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Settings
@@ -172,13 +173,13 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 
-// Home, Stations, Playlists, Albums, Settings (Reed, 2026-12-20, PLAN.md Albums). Favorites left the bar: Home's
-// Favorites row and its ⋮ menu open it.
+// Home, Stations, Discover, Library, Account (Reed, 2026-12-23): Playlists and Albums moved into the Library, which
+// leaves room for Discover. Favorites left the bar on 2026-12-20: Home's Favorites row opens it.
 private enum class Tab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
     Stations("Stations", Icons.Outlined.Radio),
-    Playlists("Playlists", Icons.AutoMirrored.Outlined.PlaylistPlay),
-    Albums("Albums", Icons.Outlined.Album),
+    Discover("Discover", Icons.Outlined.Explore),
+    Library("Library", Icons.Outlined.LibraryMusic),
     // Account (Reed, 2026-12-21): who is logged in, or Log In, the listener's lists and every setting. The tab
     // shows the listener's picture once logged in (see TabBar).
     Account("Account", Icons.Outlined.AccountCircle),
@@ -195,6 +196,7 @@ fun AppRoot(
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    var libraryView by rememberSaveable { mutableStateOf(LibraryView.Playlists) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     // Your Favorites opened from the Account tab: Back goes back there.
@@ -374,7 +376,7 @@ fun AppRoot(
                                 albums = if (acct == null) 0 else favSnap?.albums?.size ?: savedSplit.second,
                                 loggedIn = acct != null,
                                 onOpenSongs = { favoritesOpen = true },
-                                onOpenAlbums = { albumStack = emptyList(); tab = Tab.Albums },
+                                onOpenAlbums = { albumStack = emptyList(); libraryView = LibraryView.Albums; tab = Tab.Library },
                                 onPlaySongs = vm::playFavoriteSongs,
                                 onPlayAlbums = vm::playFavoriteAlbums,
                                 onToggle = vm::togglePlay,
@@ -397,8 +399,8 @@ fun AppRoot(
                                 onToggle = vm::togglePlay,
                                 onUnpin = { pin -> playlistsVm.setPinned(pin, false) },
                                 onReorder = { keys -> Pins.reorder(appContext, keys) },
-                                onGoToPlaylists = { playlistStack = emptyList(); tab = Tab.Playlists },
-                                onGoToAlbums = { albumStack = emptyList(); tab = Tab.Albums },
+                                onGoToPlaylists = { playlistStack = emptyList(); libraryView = LibraryView.Playlists; tab = Tab.Library },
+                                onGoToAlbums = { albumStack = emptyList(); libraryView = LibraryView.Albums; tab = Tab.Library },
                             )
                         }
                     }
@@ -413,22 +415,50 @@ fun AppRoot(
                         deleted = deletedStations,
                         onRestore = vm::restoreStation,
                     )
-                    Tab.Playlists -> PlaylistsTab(
-                        playlistsVm, accountVm, ui,
-                        stack = playlistStack, onNavigate = { playlistStack = it },
-                        onPlay = vm::playPlaylist, onToggle = vm::togglePlay,
-                        onAccount = { tab = Tab.Account },
-                        onBoost = boostVm::open,
-                    )
-                    Tab.Albums -> AlbumsTab(
-                        albumsVm, accountVm, ui,
-                        stack = albumStack, onNavigate = { albumStack = it },
-                        onPlay = { ref, ids, shuffle, position -> vm.playAlbum(ref.guid, ref.title, ids, shuffle, position) },
-                        onToggle = vm::togglePlay,
-                        onPin = playlistsVm::setPinned,
-                        onAccount = { tab = Tab.Account },
-                        onBoost = boostVm::open,
-                    )
+                    Tab.Discover -> DiscoverScreen()
+                    // The Library: its heading and the four kinds over the kind chosen. A playlist or an album opened
+                    // from it takes the whole screen, with its own Back.
+                    Tab.Library -> Column(Modifier.fillMaxSize()) {
+                        val inside = (libraryView == LibraryView.Playlists && playlistStack.isNotEmpty()) ||
+                            (libraryView == LibraryView.Albums && albumStack.isNotEmpty())
+                        if (!inside) LibraryHeader(libraryView) { libraryView = it }
+                        Box(Modifier.weight(1f)) {
+                            when (libraryView) {
+                                LibraryView.Playlists -> PlaylistsTab(
+                                    playlistsVm, accountVm, ui,
+                                    stack = playlistStack, onNavigate = { playlistStack = it },
+                                    onPlay = vm::playPlaylist, onToggle = vm::togglePlay,
+                                    onAccount = { tab = Tab.Account },
+                                    onBoost = boostVm::open,
+                                    showTitle = false,
+                                )
+                                LibraryView.Albums -> AlbumsTab(
+                                    albumsVm, accountVm, ui,
+                                    stack = albumStack, onNavigate = { albumStack = it },
+                                    onPlay = { ref, ids, shuffle, position -> vm.playAlbum(ref.guid, ref.title, ids, shuffle, position) },
+                                    onToggle = vm::togglePlay,
+                                    onPin = playlistsVm::setPinned,
+                                    onAccount = { tab = Tab.Account },
+                                    onBoost = boostVm::open,
+                                    showTitle = false,
+                                )
+                                LibraryView.Artists -> LibraryArtists()
+                                // Your Favorite Songs, the screen Home's Favorites card opens.
+                                LibraryView.Songs -> FavoritesScreen(
+                                    accountVm,
+                                    onPlay = { vm.playFavoriteSongs(shuffle = true); nowPlayingOpen = true },
+                                    onGoToAccount = { tab = Tab.Account },
+                                    playingId = ui.nowPlaying?.id,
+                                    isPlaying = ui.isPlaying,
+                                    onPlaySong = { id -> vm.playFavoriteSongsFrom(id) },
+                                    onPlayAlbum = { guid, title, ids, start -> vm.playAlbum(guid, title, ids, shuffle = false, startSongId = start) },
+                                    pinnedAlbums = remember(pins) { pins.filter { it.kind == Pins.ALBUM }.mapTo(HashSet()) { it.guid } },
+                                    onPin = playlistsVm::setPinned,
+                                    showTitle = false,
+                                )
+                            }
+                        }
+                    }
                     Tab.Account -> {
                         val w by boostVm.wallet.collectAsStateWithLifecycle()
                         val balance by boostVm.walletBalance.collectAsStateWithLifecycle()
@@ -488,8 +518,10 @@ fun AppRoot(
               if (t == Tab.Home && tab == Tab.Home) { searchOpen = false; homePin = null; favoritesOpen = false }
               favoritesFromAccount = false
               // The tab's own button, pressed while on it, goes back to its front page.
-              if (t == Tab.Playlists && tab == Tab.Playlists) playlistStack = emptyList()
-              if (t == Tab.Albums && tab == Tab.Albums) albumStack = emptyList()
+              if (t == Tab.Library && tab == Tab.Library) {
+                  if (libraryView == LibraryView.Playlists) playlistStack = emptyList()
+                  if (libraryView == LibraryView.Albums) albumStack = emptyList()
+              }
               tab = t; nowPlayingOpen = false; editingStation = null; showingDontRecommend = false
           },
       )
@@ -556,9 +588,9 @@ fun AppRoot(
         favoritesOpen = false
         if (favoritesFromAccount) { favoritesFromAccount = false; tab = Tab.Account }
     }
-    BackHandler(enabled = albumStack.isNotEmpty() && tab == Tab.Albums && !nowPlayingOpen) { albumStack = albumStack.dropLast(1) }
+    BackHandler(enabled = albumStack.isNotEmpty() && tab == Tab.Library && libraryView == LibraryView.Albums && !nowPlayingOpen) { albumStack = albumStack.dropLast(1) }
     BackHandler(enabled = searchOpen && tab == Tab.Home && !nowPlayingOpen) { searchOpen = false }
-    BackHandler(enabled = playlistStack.isNotEmpty() && tab == Tab.Playlists && !nowPlayingOpen) { playlistStack = playlistStack.dropLast(1) }
+    BackHandler(enabled = playlistStack.isNotEmpty() && tab == Tab.Library && libraryView == LibraryView.Playlists && !nowPlayingOpen) { playlistStack = playlistStack.dropLast(1) }
     BackHandler(enabled = editingStation != null && !nowPlayingOpen && !showingDontRecommend) { editingStation = null }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
     LaunchedEffect(nowPlayingOpen) { if (!nowPlayingOpen) infoVm.close() }

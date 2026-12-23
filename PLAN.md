@@ -867,6 +867,21 @@ What goes to OB-web as needs (OB-web maps them onto the API and measures the cos
 
 Each step goes on the Pixel 6a before the testers.
 
+## Library and Discover (Reed, 2026-12-23)
+
+The bottom bar becomes Home, Stations, Discover, Library, Account. Playlists and Albums move into the Library, which
+leaves room for Discover.
+
+- **Library**: a Library heading with a button for each kind across the top, as YouTube Music's library has:
+  Playlists, Albums, Artists, Songs (the four kinds the website has). Playlists and Albums are the former tabs as they
+  were (Browse Playlists and Discover Albums at the top, then the favorites); Songs is Your Favorite Songs; Artists is
+  "Coming Soon" until artist pages exist. A playlist or an album opened from the Library takes the whole screen, with
+  its own Back. Room is left for discovery rails in each kind later, without overdoing it, since Discover is its own tab.
+- **Discover** (next, not built yet): the music side of the OnlyBoosts home page. Each chart becomes a card on a rail
+  (top 10 songs of the week, top artists of the week, the month, the year, and so on). A card can open a page, as on
+  the website, or a list of songs that plays (between a playlist and a station), each song with a way to add it to a
+  list or a station. Until then the tab says "Coming Soon".
+
 ## Logging In With a Pasted Key (Approved By Reed, 2026-12-22)
 
 The next testers include at least one listener who does not use Amber, so the app accepts a pasted nsec as a second

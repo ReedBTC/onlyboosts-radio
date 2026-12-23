@@ -457,6 +457,8 @@ fun FavoritesScreen(
     onPin: (Pin, Boolean) -> Unit,
     /** Back to Home, where the Favorites screen opens from (it left the bottom bar, Reed 2026-12-20). */
     onBack: (() -> Unit)? = null,
+    /** False in the Library, whose own heading and buttons stand over it. */
+    showTitle: Boolean = true,
 ) {
     val state by vm.favorites.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
@@ -503,6 +505,7 @@ fun FavoritesScreen(
                 onPin = onPin,
                 onRefresh = { vm.refreshFavorites() },
                 onBack = onBack,
+                showTitle = showTitle,
                 // A pasted key opens the private part in the background; there is no signer app to open it with.
                 onUnlock = if (account?.let(Signers::isLocalKey) == true) null
                     else ({ s.snapshot.lockedCiphertext?.let { ct -> vm.decryptIntent(ct)?.let { decrypt.launch(it) } } }),
@@ -529,14 +532,16 @@ private fun FavoritesList(
     onBack: (() -> Unit)?,
     /** Null for a pasted key: a private part it can't open has no other way to be opened. */
     onUnlock: (() -> Unit)?,
+    showTitle: Boolean,
 ) {
     val byId = remember(snap) { snap.playable.associateBy { it.id } }
     var openAlbums by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(contentPadding = PaddingValues(20.dp, if (showTitle) 20.dp else 8.dp, 20.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 onBack?.let { IconButton(onClick = it, modifier = Modifier.padding(end = 4.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } }
-                Text("Favorites", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (showTitle) Text("Favorites", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                else Spacer(Modifier.weight(1f))
                 TextButton(onClick = onRefresh) { Text("Refresh") }
             }
             Spacer(Modifier.height(8.dp))

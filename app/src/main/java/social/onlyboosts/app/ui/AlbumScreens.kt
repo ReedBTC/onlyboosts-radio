@@ -297,6 +297,8 @@ internal fun AlbumsTab(
     onPin: (Pin, Boolean) -> Unit,
     onAccount: () -> Unit,
     onBoost: (NowPlaying) -> Unit,
+    /** False in the Library, whose own heading and buttons stand over it. */
+    showTitle: Boolean = true,
 ) {
     val favorites by accountVm.favorites.collectAsStateWithLifecycle()
     val snap = (favorites as? FavoritesState.Loaded)?.snapshot
@@ -325,6 +327,7 @@ internal fun AlbumsTab(
                 pinned = pinned, onPin = onPin, onOpen = open, onAccount = onAccount,
                 // Opened afresh: at the top, with the search box empty.
                 onDiscover = { discoverVisit++; vm.setQuery(""); onNavigate(stack + AlbumRoutes.DISCOVER) },
+                showTitle = showTitle,
             )
         }
     }
@@ -343,11 +346,14 @@ private fun FavoriteAlbums(
     onOpen: (AlbumRef) -> Unit,
     onAccount: () -> Unit,
     onDiscover: () -> Unit,
+    showTitle: Boolean,
 ) {
-    LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(contentPadding = PaddingValues(20.dp, if (showTitle) 20.dp else 8.dp, 20.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item(key = "title") {
-            Text("Albums", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(12.dp))
+            if (showTitle) {
+                Text("Albums", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+            }
             // Discover Albums at the top, where Browse Playlists is on the Playlists tab (Reed: "discover" over "browse").
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onDiscover).padding(vertical = 10.dp, horizontal = 4.dp),

@@ -244,6 +244,8 @@ internal fun PlaylistsTab(
     onAccount: () -> Unit,
     /** Boost a song from its row on a playlist's screen. */
     onBoost: (NowPlaying) -> Unit,
+    /** False in the Library, whose own heading and buttons stand over it. */
+    showTitle: Boolean = true,
 ) {
     val directory by vm.directory.collectAsStateWithLifecycle()
     val favorites by accountVm.favorites.collectAsStateWithLifecycle()
@@ -277,6 +279,7 @@ internal fun PlaylistsTab(
                 mine, accountVm, loading = favorites is FavoritesState.Loading, loggedOut = favorites is FavoritesState.LoggedOut,
                 directory = directory, pinned = pinned, onPin = vm::setPinned,
                 onBrowse = { onNavigate(stack + PlaylistRoutes.BROWSE) }, onOpen = open, onAccount = onAccount,
+                showTitle = showTitle,
             )
         }
     }
@@ -295,12 +298,15 @@ private fun YourPlaylists(
     onBrowse: () -> Unit,
     onOpen: (String) -> Unit,
     onAccount: () -> Unit,
+    showTitle: Boolean,
 ) {
     val listed = (directory as? DirectoryState.Ready)?.playlists?.associateBy { it.guid }
-    LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(contentPadding = PaddingValues(20.dp, if (showTitle) 20.dp else 8.dp, 20.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item(key = "title") {
-            Text("Playlists", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(12.dp))
+            if (showTitle) {
+                Text("Playlists", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+            }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onBrowse).padding(vertical = 10.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
