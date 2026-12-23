@@ -305,8 +305,9 @@ class RadioService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Swiping the app away keeps the music going; if nothing is playing, the service ends.
-        if (!player.playWhenReady || player.mediaItemCount == 0) stopSelf()
+        // Swiping the app away in the app switcher stops the music, as YouTube Music does (Reed, 2026-12-23). Leaving
+        // the app any other way (Home, another app) keeps it playing.
+        pauseAllPlayersAndStopSelf()
     }
 
     override fun onDestroy() {

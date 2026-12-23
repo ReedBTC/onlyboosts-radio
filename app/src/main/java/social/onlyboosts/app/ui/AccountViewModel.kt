@@ -419,7 +419,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     fun togglePlaylistFavorite(guid: String) {
         whyNot()?.let { _message.value = it; return }
         if (guid.isBlank()) return
-        press(listOf(playlistChange(guid, add = !isPlaylistFavorite(guid))))
+        press(listOf(playlistChange(guid, add = !isPlaylistFavorite(guid))), SavedMessage.Heart.PLAYLIST)
     }
 
     /**
@@ -435,7 +435,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     fun toggleAlbumFavorite(guid: String) {
         whyNot()?.let { _message.value = it; return }
         if (guid.isBlank()) return
-        press(listOf(albumChange(guid, add = !isAlbumFavorite(guid))))
+        press(listOf(albumChange(guid, add = !isAlbumFavorite(guid))), SavedMessage.Heart.ALBUM)
     }
 
     /**
@@ -465,7 +465,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         whyNot()?.let { _message.value = it; return }
         val (albumGuid, itemGuid) = songId.split('\n').takeIf { it.size == 2 } ?: return
         val (itemHeld, albumHeld) = held(songId)
-        press(favoriteChanges(albumGuid, itemGuid, add = !isFavorite(songId), itemHeld, albumHeld))
+        press(favoriteChanges(albumGuid, itemGuid, add = !isFavorite(songId), itemHeld, albumHeld), SavedMessage.Heart.SONG)
     }
 
     /** The member's answer to a card. */
@@ -490,18 +490,25 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
      * One heart's press: what it changes, and the song or the feed (a playlist's or an album's) whose heart shows it.
      * [key] is its entry in [pending].
      */
-    private class Press(val pubkey: String, val changes: List<FavoritesWriter.Change>, val songId: String?, val feedGuid: String?) {
+    private class Press(
+        val pubkey: String,
+        val changes: List<FavoritesWriter.Change>,
+        val songId: String?,
+        val feedGuid: String?,
+        /** What the heart was on, for the message after a batch; null for a card's answer. */
+        val what: SavedMessage.Heart? = null,
+    ) {
         val add get() = changes.first().add
         val key get() = songId?.let { "fav:$it" } ?: feedGuid?.let { "fav-feed:$it" }
     }
 
-    private fun pressOf(acct: Account, changes: List<FavoritesWriter.Change>): Press {
+    private fun pressOf(acct: Account, changes: List<FavoritesWriter.Change>, what: SavedMessage.Heart? = null): Press {
         val song = changes.firstOrNull { it.kind == "item" } ?: changes.first()
         val songId = changes.firstNotNullOfOrNull { c -> c.itemId?.removePrefix("podcast:item:guid:")?.let { "${Merge.feedGuidOf(c.feedId)}\n$it" } }
             ?: (_favorites.value as? FavoritesState.Loaded)?.snapshot?.singleAlbumSong?.get(Merge.feedGuidOf(song.id ?: song.feedId))
         // A playlist's or an album's heart: one feed entry, no song behind it.
         val feedGuid = changes.singleOrNull()?.takeIf { it.kind == "feed" && songId == null }?.let { Merge.feedGuidOf(it.id) }
-        return Press(acct.pubkey, changes, songId, feedGuid)
+        return Press(acct.pubkey, changes, songId, feedGuid, what)
     }
 
     /** A change saved at once, on its own: an answer to a card, or the unfavorite after a Don't Recommend. */
@@ -530,10 +537,10 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     private var lastPressAt = 0L
     private var flusher: kotlinx.coroutines.Job? = null
 
-    private fun press(changes: List<FavoritesWriter.Change>) {
+    private fun press(changes: List<FavoritesWriter.Change>, what: SavedMessage.Heart) {
         val acct = account.value ?: return
         if (changes.isEmpty()) return
-        val p = pressOf(acct, changes)
+        val p = pressOf(acct, changes, what)
         val same = p.key?.let { k -> presses.indexOfFirst { it.key == k } } ?: -1
         if (same >= 0) {
             presses.removeAt(same)
@@ -614,11 +621,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         saving.forEach { t -> t.key?.let { k -> if (presses.none { it.key == k }) setPending(k, null) } }
         when (r.status) {
             FavoritesWriter.Status.PUBLISHED -> {
-                _message.value = when {
-                    saving.all { it.add } -> "Added to your favorites."
-                    saving.none { it.add } -> "Removed from your favorites."
-                    else -> "Your favorites are saved."
-                }
+                _message.value = SavedMessage.of(saving.map { it.what to it.add })
                 favoritesChanged = true
                 refreshFavorites()
             }
