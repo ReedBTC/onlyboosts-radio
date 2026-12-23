@@ -23,7 +23,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.ImeAction
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -105,6 +118,19 @@ object Artists {
     }
 
     /**
+     * Artists on OnlyBoosts whose name holds [query] (Reed, 2026-12-23: Discover Artists gets a search, as Songs and
+     * Albums have). OnlyBoosts' own artists only: an artist page is OnlyBoosts' list of their albums, and Music Index
+     * searches songs, not artists. Null when OnlyBoosts didn't answer.
+     */
+    suspend fun search(query: String): List<Artist>? = withContext(Dispatchers.IO) {
+        val q = MusicSearch.normalize(query)
+        val url = "${MusicSearch.origin}/api/v1/publishers?range=all&sort=chart&limit=50&q=${java.net.URLEncoder.encode(q, "UTF-8")}"
+        val got = try { OkHttpGet.get(url, 2_000_000, 15_000) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        if (got?.status != 200 || got.body == null) return@withContext null
+        try { json.decodeFromString<TopPage>(got.body).publishers.filter { it.guid.isNotBlank() } } catch (e: Exception) { null }
+    }
+
+    /**
      * One artist and their albums on OnlyBoosts, most sats first, less any the site excludes; null when unanswered.
      * An artist OnlyBoosts has not indexed (one named only by a favorite album's feed) has no albums listed.
      */
@@ -161,6 +187,41 @@ object Artists {
     }
 }
 
+/**
+ * Discover Artists' search, kept while an artist opened from it is on screen, so Back returns to the results. A pause
+ * in typing, as the other searches, then one ask; a newer query cancels the one before.
+ */
+class ArtistSearchViewModel : ViewModel() {
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query
+    /** The query answered, and its artists; null artists when OnlyBoosts didn't answer. */
+    private val _found = MutableStateFlow<Pair<String, List<Artists.Artist>?>?>(null)
+    val found: StateFlow<Pair<String, List<Artists.Artist>?>?> = _found
+    private var job: Job? = null
+
+    fun setQuery(text: String) {
+        val before = MusicSearch.normalize(_query.value)
+        _query.value = text
+        val q = MusicSearch.normalize(text)
+        if (q == before) return
+        job?.cancel()
+        if (q.length < MusicSearch.MIN_CHARS) return
+        job = viewModelScope.launch { delay(SearchViewModel.DEBOUNCE_MS); run(q) }
+    }
+
+    fun submit() {
+        val q = MusicSearch.normalize(_query.value)
+        if (q.length < MusicSearch.MIN_CHARS) return
+        job?.cancel()
+        job = viewModelScope.launch { run(q) }
+    }
+
+    private suspend fun run(q: String) {
+        val got = Artists.search(q)
+        if (MusicSearch.normalize(_query.value) == q) _found.value = q to got
+    }
+}
+
 /** The routes inside the Library's Artists: Discover Artists, an artist, and an album opened from an artist. */
 internal object ArtistRoutes {
     const val DISCOVER = "discover-artists"
@@ -192,7 +253,8 @@ internal fun LibraryArtists(
     val openAlbum: (AlbumRef) -> Unit = { onNavigate(stack + AlbumRoutes.album(it)) }
     top?.let(AlbumRoutes::refOf)?.let { albumScreen(it, back); return }
     top?.let(ArtistRoutes::artistOf)?.let { ArtistScreen(accountVm, it, onBack = back, onOpenAlbum = openAlbum); return }
-    if (top == ArtistRoutes.DISCOVER) { DiscoverArtists(accountVm, onBack = back, onOpen = open); return }
+    val search: ArtistSearchViewModel = viewModel()
+    if (top == ArtistRoutes.DISCOVER) { DiscoverArtists(accountVm, search, onBack = back, onOpen = open); return }
 
     val favorites by accountVm.favorites.collectAsStateWithLifecycle()
     val note: @Composable (String) -> Unit = {
@@ -201,7 +263,7 @@ internal fun LibraryArtists(
     LazyColumn(contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item(key = "top") {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onNavigate(stack + ArtistRoutes.DISCOVER) }
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { search.setQuery(""); onNavigate(stack + ArtistRoutes.DISCOVER) }
                     .padding(vertical = 10.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -247,7 +309,7 @@ internal fun LibraryArtists(
  * of the past year, fifty more each time the list's end is reached. Each artist once, in the first section it is in.
  */
 @Composable
-private fun DiscoverArtists(accountVm: AccountViewModel, onBack: () -> Unit, onOpen: (Artists.Artist) -> Unit) {
+private fun DiscoverArtists(accountVm: AccountViewModel, search: ArtistSearchViewModel, onBack: () -> Unit, onOpen: (Artists.Artist) -> Unit) {
     val context = LocalContext.current
     val favorites by accountVm.favorites.collectAsStateWithLifecycle()
     val behind = (favorites as? FavoritesState.Loaded)?.snapshot?.favoriteArtists.orEmpty()
@@ -259,6 +321,9 @@ private fun DiscoverArtists(accountVm: AccountViewModel, onBack: () -> Unit, onO
         Artists.Artist(b.guid, n?.title ?: b.title, n?.img) to b.favorites
     }
     val mineGuids = mine.mapTo(HashSet()) { it.first.guid }
+    val query by search.query.collectAsStateWithLifecycle()
+    val found by search.found.collectAsStateWithLifecycle()
+    val q = MusicSearch.normalize(query)
     val scope = rememberCoroutineScope()
     var shown by remember { mutableStateOf<List<Artists.Artist>>(emptyList()) }
     var next by remember { mutableStateOf<Int?>(0) }
@@ -285,6 +350,39 @@ private fun DiscoverArtists(accountVm: AccountViewModel, onBack: () -> Unit, onO
                 Spacer(Modifier.width(4.dp))
                 Text("Discover Artists", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = query, onValueChange = search::setQuery,
+                placeholder = { Text("Search artists") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                singleLine = true, shape = RoundedCornerShape(28.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { search.submit() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (q.length >= MusicSearch.MIN_CHARS) {
+            item(key = "foundHeading") { SectionHeading("Artists Matching \u201c$q\u201d") }
+            val r = found
+            val list = r?.second
+            when {
+                r == null || r.first != q -> item(key = "searching") {
+                    Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                }
+                list == null -> item(key = "searchFailed") {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Couldn't search just now.", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = search::submit) { Text("Try Again") }
+                    }
+                }
+                list.isEmpty() -> item(key = "searchNone") {
+                    Text("No artist on OnlyBoosts matches that.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                }
+                else -> items(list, key = { "s" + it.guid }) { a ->
+                    ArtistRow(a.title ?: "Unknown artist", albumsLine(a.albums), a.art, artistHeart(accountVm, a.guid)) { onOpen(a) }
+                }
+            }
+            return@LazyColumn
         }
         if (mine.isNotEmpty()) {
             item(key = "mineHeading") { SectionHeading("Artists From Your Favorite Music") }
