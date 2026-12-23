@@ -28,8 +28,14 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.ImeAction
+import androidx.lifecycle.viewmodel.compose.viewModel
+import social.onlyboosts.app.data.MusicSearch
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -114,12 +120,6 @@ internal fun DiscoverScreen() = ComingSoon(
         "and more ways to find new music.",
 )
 
-/** The Library's Artists, for now. */
-@Composable
-internal fun LibraryArtists() = ComingSoon(
-    Icons.Outlined.Person, "Artists",
-    "The artists you favorite, each with a page of their songs and albums.",
-)
 
 /** The Library's Songs: Discover Songs, then the songs favorited one by one, each with its heart (Reed, 2026-12-23). */
 @Composable
@@ -137,9 +137,10 @@ internal fun LibrarySongs(
 ) {
     val favorites by accountVm.favorites.collectAsStateWithLifecycle()
     val hearts = songHearts(accountVm)
+    val search: SongSearchViewModel = viewModel()
     if (stack.lastOrNull() == DISCOVER_SONGS) {
         DiscoverSongs(
-            ui, hearts, loggedIn = favorites !is FavoritesState.LoggedOut,
+            ui, hearts, search, loggedIn = favorites !is FavoritesState.LoggedOut,
             onBack = { onNavigate(stack.dropLast(1)) }, onPlayList = onPlayList, onBoost = onBoost,
         )
         return
@@ -151,7 +152,7 @@ internal fun LibrarySongs(
         item(key = "top") {
             // Discover Songs at the top, where Discover Albums is on Albums.
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onNavigate(stack + DISCOVER_SONGS) }
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { search.setQuery(""); onNavigate(stack + DISCOVER_SONGS) }
                     .padding(vertical = 10.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -212,6 +213,7 @@ private const val TOP_SONGS = 100
 private fun DiscoverSongs(
     ui: PlayerUi,
     hearts: SongHearts,
+    search: SongSearchViewModel,
     loggedIn: Boolean,
     onBack: () -> Unit,
     onPlayList: (String, List<Song>, Song) -> Unit,
@@ -228,10 +230,16 @@ private fun DiscoverSongs(
     val note: @Composable (String) -> Unit = {
         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     }
-    val rows: LazyListScope.(String, String, List<Song>) -> Unit = { prefix, title, list ->
+    val query by search.query.collectAsStateWithLifecycle()
+    val boosted by search.boosted.collectAsStateWithLifecycle()
+    val indexed by search.indexed.collectAsStateWithLifecycle()
+    val searchingNow = MusicSearch.normalize(query).length >= MusicSearch.MIN_CHARS
+    val rows: LazyListScope.(String, String, List<Song>, Map<String, String>) -> Unit = { prefix, title, list, publishers ->
         items(list, key = { prefix + it.id }) { song ->
             SongRow(
-                title = song.title, artist = song.artist, art = song.artUrl,
+                // A Music Index copy names its publisher (e.g. Wavlake), which tells copies of one song apart.
+                title = song.title, artist = listOfNotNull(song.artist.takeIf { it.isNotBlank() }, publishers[song.id]).joinToString(" \u00b7 "),
+                art = song.artUrl,
                 now = ui.nowPlaying?.id == song.id, isPlaying = ui.isPlaying,
                 favorite = hearts.isFavorite(song.id), onHeart = { hearts.press(song.id) },
                 onClick = { onPlayList(title, list, song) }, onBoost = { onBoost(song) },
@@ -245,6 +253,57 @@ private fun DiscoverSongs(
                 Spacer(Modifier.width(4.dp))
                 Text("Discover Songs", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = query, onValueChange = search::setQuery,
+                placeholder = { Text("Search songs") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                singleLine = true, shape = RoundedCornerShape(28.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { search.submit() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (searchingNow) {
+            // Songs only, from the two indexes that list songs: OnlyBoosts' (boosted songs), then Music Index's.
+            val q = MusicSearch.normalize(query)
+            item(key = "obHeading") { heading("Songs Matching \u201c$q\u201d") }
+            val shown = (boosted as? SongSearchViewModel.Lane.Ready)?.songs.orEmpty()
+            when (val b = boosted) {
+                is SongSearchViewModel.Lane.Failed -> item(key = "obFailed") {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Couldn't search just now.", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = search::submit) { Text("Try Again") }
+                    }
+                }
+                is SongSearchViewModel.Lane.Ready -> {
+                    if (b.songs.isEmpty()) item(key = "obNone") { note("Nothing boosted on OnlyBoosts matches that.") }
+                    rows("q", "Songs Matching \u201c${b.query}\u201d", b.songs, emptyMap())
+                }
+                else -> item(key = "obLoading") {
+                    Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                }
+            }
+            if (q.length >= MusicSearch.OUTSIDE_MIN_CHARS) {
+                item(key = "miHeading") { heading("From Music Index") }
+                when (val m = indexed) {
+                    is SongSearchViewModel.Lane.Failed -> item(key = "miFailed") {
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Music Index didn't answer.", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = search::retryIndex) { Text("Try Again") }
+                        }
+                    }
+                    is SongSearchViewModel.Lane.Ready -> {
+                        val more = MusicSearch.notListed(shown, m.songs)
+                        if (more.isEmpty()) item(key = "miNone") { note("Music Index has no other songs for \u201c${m.query}\u201d.") }
+                        rows("m", "Music Index: ${m.query}", more, m.publishers)
+                    }
+                    else -> item(key = "miLoading") {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+                    }
+                }
+            }
+            return@LazyColumn
         }
         val l = lists
         if (l == null) {
@@ -257,7 +316,7 @@ private fun DiscoverSongs(
         when {
             !loggedIn -> item(key = "forYouOut") { note("Log in, and songs picked from what you favorite and boost are shown here first.") }
             l.forYou.isEmpty() -> item(key = "forYouNone") { note("Favorite or boost a few songs, and songs picked for you show up here.") }
-            else -> rows("y", FOR_YOU_TITLE, l.forYou)
+            else -> rows("y", FOR_YOU_TITLE, l.forYou, emptyMap())
         }
         item(key = "topHeading") { heading(TOP_TITLE) }
         if (l.failed && l.top.isEmpty()) {
@@ -268,7 +327,7 @@ private fun DiscoverSongs(
                 }
             }
         } else {
-            rows("c", TOP_TITLE, l.top)
+            rows("c", TOP_TITLE, l.top, emptyMap())
         }
     }
 }

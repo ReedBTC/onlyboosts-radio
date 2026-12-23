@@ -876,8 +876,11 @@ leaves room for Discover.
   Playlists, Albums, Artists, Songs (the four kinds the website has). Playlists and Albums are the former tabs as they
   were (Browse Playlists and Discover Albums at the top, then the favorites); Songs is built the same way (Reed,
   2026-12-23): Discover Songs at the top (Songs For You, then the top songs of the past year, as Discover Albums is
-  built), then Favorite Songs, the songs favorited one by one, each with its heart and no pin; Artists is
-  "Coming Soon" until artist pages exist. A playlist or an album opened from the Library takes the whole screen, with
+  built), then Favorite Songs, the songs favorited one by one, each with its heart and no pin. Discover Songs has a
+  search box for songs only (Reed, 2026-12-23): OnlyBoosts' boosted songs, then Music Index's others; never albums, and
+  not Podcast Index, which has no song search. Artists is built the same way: Discover Artists (the top artists of the
+  past year, the site's /api/v1/publishers chart) above Favorite Artists, each with its heart (`podcast:publisher:guid`,
+  as the site writes it); an artist's page lists their albums on OnlyBoosts, each opening its album. A playlist or an album opened from the Library takes the whole screen, with
   its own Back. Room is left for discovery rails in each kind later, without overdoing it, since Discover is its own tab.
 - **Discover** (next, not built yet): the music side of the OnlyBoosts home page. Each chart becomes a card on a rail
   (top 10 songs of the week, top artists of the week, the month, the year, and so on). A card can open a page, as on

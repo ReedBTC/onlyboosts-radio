@@ -90,6 +90,25 @@ object MusicSearch {
         return got
     }
 
+    private val songResults = object : LinkedHashMap<String, List<Song>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Song>>?) = size > 40
+    }
+
+    /**
+     * Songs alone, for Discover Songs' search box (Reed, 2026-12-23: songs only there, no albums): OnlyBoosts' own songs.
+     * Null when the search didn't answer. Podcast Index has no song search, so Music Index is the other lane.
+     */
+    suspend fun songs(http: HttpGet, query: String): List<Song>? {
+        val q = normalize(query)
+        if (q.length < MIN_CHARS) return emptyList()
+        synchronized(songResults) { songResults[q.lowercase()] }?.let { return it }
+        val r = http.get(url("episodes", q, SONGS), CAP, TIMEOUT_MS)
+        if (r.status != 200 || r.body == null) return null
+        val got = parseSongs(r.body)
+        synchronized(songResults) { songResults[q.lowercase()] = got }
+        return got
+    }
+
     /** Albums from Podcast Index, less any in [shown]; the search screen leaves out those OnlyBoosts already lists. */
     suspend fun more(http: HttpGet, query: String, shown: Collection<String>): More {
         val q = normalize(query)

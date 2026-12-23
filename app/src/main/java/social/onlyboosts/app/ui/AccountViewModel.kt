@@ -407,6 +407,22 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
      * Whether a playlist is on the list as read: a feed entry under its guid (the site's playlist favorite,
      * docs/favorites.md "A Playlist Favorite").
      */
+    /** Whether an artist is on the list as read (an artist entry under its publisher guid), or as just pressed. */
+    fun isArtistFavorite(guid: String): Boolean {
+        _pending.value["fav-artist:$guid"]?.let { return it }
+        return (favorites.value as? FavoritesState.Loaded)?.snapshot?.artists?.any { it.key == guid } == true
+    }
+
+    /**
+     * The heart on an artist (Reed, 2026-12-23): one artist entry, `podcast:publisher:guid:P`, as the site's artist heart
+     * writes it (docs/favorites.md; no medium, as the site's carries none).
+     */
+    fun toggleArtistFavorite(guid: String) {
+        whyNot()?.let { _message.value = it; return }
+        if (guid.isBlank()) return
+        press(listOf(artistChange(guid, add = !isArtistFavorite(guid))), SavedMessage.Heart.ARTIST)
+    }
+
     fun isPlaylistFavorite(guid: String): Boolean {
         _pending.value["fav-feed:$guid"]?.let { return it }
         return (favorites.value as? FavoritesState.Loaded)?.snapshot?.feedKeys?.contains(guid) == true
@@ -497,12 +513,17 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         val feedGuid: String?,
         /** What the heart was on, for the message after a batch; null for a card's answer. */
         val what: SavedMessage.Heart? = null,
+        /** An artist's heart: the artist's publisher guid. */
+        val artistGuid: String? = null,
     ) {
         val add get() = changes.first().add
-        val key get() = songId?.let { "fav:$it" } ?: feedGuid?.let { "fav-feed:$it" }
+        val key get() = songId?.let { "fav:$it" } ?: feedGuid?.let { "fav-feed:$it" } ?: artistGuid?.let { "fav-artist:$it" }
     }
 
     private fun pressOf(acct: Account, changes: List<FavoritesWriter.Change>, what: SavedMessage.Heart? = null): Press {
+        changes.singleOrNull()?.takeIf { it.kind == "artist" }?.let { c ->
+            return Press(acct.pubkey, changes, null, null, what, artistGuid = c.id?.removePrefix(PUBLISHER_PREFIX))
+        }
         val song = changes.firstOrNull { it.kind == "item" } ?: changes.first()
         val songId = changes.firstNotNullOfOrNull { c -> c.itemId?.removePrefix("podcast:item:guid:")?.let { "${Merge.feedGuidOf(c.feedId)}\n$it" } }
             ?: (_favorites.value as? FavoritesState.Loaded)?.snapshot?.singleAlbumSong?.get(Merge.feedGuidOf(song.id ?: song.feedId))
@@ -606,6 +627,8 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
                             singleAlbumSong = if (t.add) snap.singleAlbumSong else snap.singleAlbumSong - songId.substringBefore('\n'),
                         )
                     }
+                    // An artist taken off leaves Favorite Artists at once; one added shows when the list is read again.
+                    t.artistGuid?.let { g -> if (!t.add) snap = snap.copy(artists = snap.artists.filter { it.key != g }) }
                     t.feedGuid?.let { g ->
                         snap = snap.copy(
                             feedKeys = if (t.add) snap.feedKeys + g else snap.feedKeys - g,
@@ -665,6 +688,10 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
          */
         internal fun playlistChange(guid: String, add: Boolean) =
             FavoritesWriter.Change(add = add, kind = "feed", id = Merge.feedIdOf(guid), medium = PLAYLIST_MEDIUM)
+
+        /** An artist: the publisher entry, with no medium, as the site's artist heart sends it (favorite-button.js). */
+        internal fun artistChange(guid: String, add: Boolean) =
+            FavoritesWriter.Change(add = add, kind = "artist", id = PUBLISHER_PREFIX + guid, medium = null)
 
         /** A whole album: a feed entry in the list's music run (docs/favorites.md); the remove matches [favoriteChanges]'. */
         internal fun albumChange(guid: String, add: Boolean) =

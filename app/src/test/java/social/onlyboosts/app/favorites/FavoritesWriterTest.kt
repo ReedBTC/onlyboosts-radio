@@ -571,6 +571,18 @@ class FavoritesWriterTest {
         assertTrue(r.event!!.tags.any { it[0] == "k" && it[1] == "podcast:publisher:guid" })
     }
 
+    @Test fun `an artist heart adds the publisher entry with its k tag, and takes it off again`() = go {
+        val w = twoRelays()
+        val change = social.onlyboosts.app.ui.AccountViewModel.artistChange(ARTIST.removePrefix("podcast:publisher:guid:"), add = true)
+        val r = writer(w).sync(listOf(change))
+        assertEquals(Status.PUBLISHED, r.status)
+        assertEquals(listOf(listOf("i", ARTIST)), iTags(r.event!!))
+        assertTrue(r.event!!.tags.any { it[0] == "k" && it[1] == "podcast:publisher:guid" })
+        hold(w, r.event!!)
+        val off = writer(w).sync(listOf(change.copy(add = false)))
+        assertTrue(off.event == null || iTags(off.event!!).none { it == listOf("i", ARTIST) })
+    }
+
     @Test fun `a list holding a legacy two-element item is rewritten on the next publish`() = go {
         val w = twoRelays()
         hold(w, list(listOf(listOf("alt", ALT), listOf("visibility", "public"), listOf("medium", "podcast"), listOf("i", FEED2), listOf("i", ITEM), listOf("k", "podcast:guid"), listOf("k", "podcast:item:guid"))))

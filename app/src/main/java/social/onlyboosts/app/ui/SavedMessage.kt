@@ -9,6 +9,7 @@ object SavedMessage {
         SONG("song", "songs"),
         ALBUM("album", "albums"),
         PLAYLIST("playlist", "playlists"),
+        ARTIST("artist", "artists"),
     }
 
     /** [saved] is each press's heart (null when unknown) and whether it added. */
