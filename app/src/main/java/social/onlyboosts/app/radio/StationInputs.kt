@@ -26,8 +26,12 @@ object StationInputs {
         val failure: String?,
     )
 
-    /** The songs [station]'s sources need, each chart through its own six-hour copy on the phone. */
-    suspend fun load(context: Context, station: Station): Loaded {
+    /**
+     * The songs [station]'s sources need, each chart through its own six-hour copy on the phone. A chart is read as deep
+     * as it takes for its source to bring the songs its slider asks for ([forEditor]: the slider's top), past those
+     * the station's other sources and Don't Recommend take.
+     */
+    suspend fun load(context: Context, station: Station, forEditor: Boolean = false): Loaded {
         val skip = NotSongs(context).all()
         val lists = ListsCache.load(context)
         val isSong = { song: Song -> song.id !in skip && !SongRules.isStream(song.audioUrl) }
@@ -62,22 +66,40 @@ object StationInputs {
             .associate { s ->
                 s.ref!! to (Albums.songs(context, AlbumRef(s.ref, s.title.orEmpty(), s.subtitle, s.artUrl, s.feedUrl)) ?: emptyList())
             }
-        val charts = station.sources.filter { it.kind == StationSource.Kind.CHART }
-            .map { it.range ?: RadioSettings.Start.YEAR.range!! }.distinct()
-            .mapNotNull { range ->
-                when (val r = ChartRepository(context, range).chart()) {
-                    is ChartRepository.Result.Ok -> range to r.songs
-                    is ChartRepository.Result.Failed -> { failure = r.reason; null }
-                }
-            }.toMap()
         // DeMu Only: the list, read at most once a day; with none on the phone and none to be had, nothing plays.
         val demu = if (station.demuOnly) {
             DeMu(context).feeds() ?: null.also { failure = "Couldn't load the DeMu list. Check your connection and try again." }
         } else null
-        return Loaded(
-            StationPool.Inputs(favoriteSongs, favoriteAlbumSongs, forYou, charts, playlists, albums, demu),
-            { !recommendable(it) }, failure,
-        )
+        val excluded = { song: Song -> !recommendable(song) }
+        var inputs = StationPool.Inputs(favoriteSongs, favoriteAlbumSongs, forYou, emptyMap(), playlists, albums, demu)
+        // For the editor every slider is at its top, so whatever the listener sets, the chart already reaches far enough.
+        val wanted = if (forEditor) {
+            station.copy(sources = station.sources.map {
+                when (it.kind) {
+                    StationSource.Kind.CHART -> it.copy(count = StationSource.CHART_MAX)
+                    StationSource.Kind.FOR_YOU -> it.copy(count = StationSource.FOR_YOU_MAX)
+                    StationSource.Kind.PLAYLIST -> it.copy(count = StationSource.ALL)
+                    else -> it
+                }
+            })
+        } else station
+        val ranges = station.sources.filter { it.kind == StationSource.Kind.CHART }
+            .map { it.range ?: RadioSettings.Start.YEAR.range!! }.distinct()
+        for (range in ranges) {
+            val repo = ChartRepository(context, range)
+            var pages = 1
+            while (true) {
+                when (val r = repo.chart(pages)) {
+                    is ChartRepository.Result.Failed -> { failure = r.reason; break }
+                    is ChartRepository.Result.Ok -> {
+                        inputs = inputs.copy(charts = inputs.charts + (range to r.songs))
+                        if (!r.more || StationPool.chartFull(wanted, inputs, excluded, range)) break
+                        pages++
+                    }
+                }
+            }
+        }
+        return Loaded(inputs, excluded, failure)
     }
 
     /** [station]'s songs, and why a chart could not be read if one couldn't. */

@@ -265,9 +265,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         settingsChanged(id)
     }
 
-    /** What [station]'s sources draw from, for its editor: the same songs the player builds it from. */
+    /**
+     * What [station]'s sources draw from, for its editor: the same songs the player builds it from, each chart read
+     * deep enough for its slider at the top, so moving it needs no new read.
+     */
     suspend fun stationInputs(station: Station): StationInputs.Loaded =
-        withContext(Dispatchers.IO) { StationInputs.load(getApplication(), station) }
+        withContext(Dispatchers.IO) { StationInputs.load(getApplication(), station, forEditor = true) }
 
     /** Tells the player a station changed ([station]; any when null), so the one playing is heard as it is now. */
     private fun settingsChanged(station: String? = null) {

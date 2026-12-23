@@ -98,7 +98,7 @@ private val SourceColors = listOf(
 internal fun sourceColor(i: Int): Color = SourceColors[i % SourceColors.size]
 
 /** The steps the How Many Songs slider moves in (Reed, 2026-12-21: a song count, never a percentage). */
-private val CountSteps = listOf(10, 20, 30, 40, 50, 75, 100, 150, 200)
+private val CountSteps = listOf(10, 20, 30, 40, 50, 75, 100, 150, StationSource.CHART_MAX)
 
 /** A playlist's steps go on to its whole length. */
 private val PlaylistSteps = CountSteps + listOf(300, 500, 1000, StationSource.ALL)

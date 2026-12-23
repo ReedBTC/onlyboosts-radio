@@ -149,6 +149,19 @@ object StationPool {
         )
     }
 
+    /**
+     * Whether each of [station]'s charts for [range] brings all the songs its slider asks for from the songs in
+     * [inputs]; when one falls short, the chart must be read further. A station at its song limit is full.
+     */
+    fun chartFull(station: Station, inputs: Inputs, excluded: (Song) -> Boolean, range: String): Boolean {
+        val built = build(station, inputs, excluded)
+        if (built.overLimit) return true
+        return station.sources.withIndex().all { (i, s) ->
+            s.kind != StationSource.Kind.CHART || (s.range ?: RadioSettings.Start.YEAR.range!!) != range ||
+                built.counts[i] >= s.count
+        }
+    }
+
     private fun takeTop(
         songs: List<Song>,
         count: Int,

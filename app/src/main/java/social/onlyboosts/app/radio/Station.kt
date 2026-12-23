@@ -103,6 +103,8 @@ data class StationSource(
         const val DEFAULT_COUNT = 100
         /** For You is at most this long: the most the site's recommender returns. */
         const val FOR_YOU_MAX = 100
+        /** The chart slider's top: a chart source brings at most this many songs of its own. */
+        const val CHART_MAX = 200
         /** A playlist's whole length. */
         const val ALL = Int.MAX_VALUE
     }

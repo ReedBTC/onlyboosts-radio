@@ -472,4 +472,40 @@ class StationPoolTest {
             assertTrue(passes.all { p -> p.count { it.id == song(3).id } == 1 })
         }
     }
+
+    // Reed, 2026-12-23: "if they want 100 songs off the top charts we'll reach down to 150 if they have 50 favorited and
+    // if they favorite another we'd reach down to 151 automatically".
+
+    @Test fun theChartReachesPastFavoritesForItsOwnSongs() {
+        val station = radio.copy(sources = listOf(
+            StationSource(StationSource.Kind.CHART, count = 100, range = "1y"),
+            StationSource(StationSource.Kind.FAVORITES),
+        ))
+        val deep = (1..400).map { song(it) }
+        fun built(favorites: Int) = StationPool.build(
+            station, StationPool.Inputs(favoriteSongs = (1..favorites).map { song(it) }, charts = mapOf("1y" to deep)),
+        )
+        val fifty = built(50)
+        assertEquals(listOf(100, 50), fifty.counts)
+        assertEquals("item150", fifty.songs.filter { fifty.kindOf(it.id) == StationSource.Kind.CHART }.last().itemGuid)
+        val more = built(51)
+        assertEquals(listOf(100, 51), more.counts)
+        assertEquals("item151", more.songs.filter { more.kindOf(it.id) == StationSource.Kind.CHART }.last().itemGuid)
+    }
+
+    @Test fun aChartShortOfItsSliderAsksForMore() {
+        val station = radio.copy(sources = listOf(
+            StationSource(StationSource.Kind.CHART, count = 200, range = "1y"),
+            StationSource(StationSource.Kind.FAVORITES),
+        ))
+        val favorites = (1..57).map { song(it) }
+        val onePage = StationPool.Inputs(favoriteSongs = favorites, charts = mapOf("1y" to chart))
+        assertFalse(StationPool.chartFull(station, onePage, { false }, "1y"))
+        assertEquals(143, StationPool.build(station, onePage).counts[0])
+        val twoPages = onePage.copy(charts = mapOf("1y" to (1..400).map { song(it) }))
+        assertTrue(StationPool.chartFull(station, twoPages, { false }, "1y"))
+        assertEquals(200, StationPool.build(station, twoPages).counts[0])
+        // Another period's chart is not this one's business.
+        assertTrue(StationPool.chartFull(station, onePage, { false }, "1m"))
+    }
 }
