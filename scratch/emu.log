@@ -15,7 +15,7 @@ INFO         |   Checking: hasSufficientSystem
 INFO         |      Ok: System requirements to run avd: `onlyboosts-api36` are met
 WARNING      | Feature QuickbootFileBacked is disabled due to stability issues, if you really want that, the environment variable ANDROID_EMU_FORCE_QUICKBOOT_FILE_BACKED need to set to 1
 ERROR        | Unable to connect to adb daemon on port: 5037
-INFO         | Storing crashdata in: /tmp/android-reed/emu-crash-37.2.12.db, detection is enabled for process: 3878323
+INFO         | Storing crashdata in: /tmp/android-reed/emu-crash-37.2.12.db, detection is enabled for process: 3903576
 INFO         | Initializing gfxstream backend
 INFO         | startOpenglesRendererImpl: gpu info
 INFO         | 
@@ -87,14 +87,14 @@ INFO         |   androidboot.vbmeta.digest=7466b5c28e6a3e1427b22ed2c317c6c706629
 INFO         |   androidboot.vbmeta.hash_alg=sha256
 INFO         |   androidboot.vbmeta.size=6848
 INFO         |   androidboot.veritymode=enforcing
-WARNING: cannnot unmap ptr 0x7d17de601000 as it is in the protected range from 0x7d173e600000 to 0x7d17de800000
+WARNING: cannnot unmap ptr 0x785677801000 as it is in the protected range from 0x7855d7800000 to 0x785677a00000
 INFO         | Monitoring duration of emulator setup.
 WARNING      | The emulator now requires a signed jwt token for gRPC access! Use the -grpc flag if you really want an open unprotected grpc port
 INFO         | Using security allow list from: /home/reed/android-sdk/emulator/lib/emulator_access.json
-INFO         | The active JSON Web Key Sets can be found here: /run/user/1000/avd/running/3878323/jwks/84f0e6db-689f-46c5-8976-c53e204bb532/active.jwk
-INFO         | Scanning /run/user/1000/avd/running/3878323/jwks/84f0e6db-689f-46c5-8976-c53e204bb532 for jwk keys.
+INFO         | The active JSON Web Key Sets can be found here: /run/user/1000/avd/running/3903576/jwks/62bc8654-b076-4023-9186-4795045892ee/active.jwk
+INFO         | Scanning /run/user/1000/avd/running/3903576/jwks/62bc8654-b076-4023-9186-4795045892ee for jwk keys.
 INFO         | Started GRPC server at 127.0.0.1:8554, security: Local, auth: +token
-INFO         | Advertising in: /run/user/1000/avd/running/pid_3878323.ini
+INFO         | Advertising in: /run/user/1000/avd/running/pid_3903576.ini
 INFO         | Successfully initialized netsim WiFi
 INFO         | Activated packet streamer for uwb emulation
 INFO         | Activated packet streamer for bluetooth emulation
@@ -106,7 +106,7 @@ WARNING      | Device 'cache' does not have the requested snapshot 'default_boot
 
 WARNING      | Failed to load snapshot 'default_boot'
 USER_INFO    | The emulator is performing a cold boot without a saved state because there's no snapshot and you have configured it not to save on exit.
-INFO         | Boot completed in 26786 ms
+INFO         | Boot completed in 28251 ms
 INFO         | Increasing screen off timeout, logcat buffer size to 2M.
-INFO         | Created VkInstance:0x5d5859d09800 for application:'' engine:''.
-INFO         | Destroyed VkInstance:0x5d5859d09800 for application:'' engine:''.
+INFO         | Wait for emulator (pid 3903576) 20 seconds to shutdown gracefully before kill;you can set environment variable ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL(in seconds) to change the default value (20 seconds)
+

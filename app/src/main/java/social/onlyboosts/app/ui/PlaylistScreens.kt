@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
@@ -306,6 +307,7 @@ private fun YourPlaylists(
 ) {
     val listed = (directory as? DirectoryState.Ready)?.playlists?.associateBy { it.guid }
     val account by accountVm.account.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     // My Playlists: the ones OnlyBoosts names this member as the maker of, the site's rule for a member's page. Read
     // from the directory the tab already holds, so they cost no request of their own.
     val made = remember(directory, account?.pubkey) { (directory as? DirectoryState.Ready)?.playlists.orEmpty().madeBy(account?.pubkey) }
@@ -338,8 +340,20 @@ private fun YourPlaylists(
         }
         item(key = "made-head") {
             Spacer(Modifier.height(16.dp))
-            Text("My Playlists", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(4.dp))
+            // Create Playlist on the heading's row, as New Station is on Home's; making one is not built yet, so it says
+            // so (Reed, 2026-12-24: "when you click it, it just says coming soon").
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("My Playlists", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = { android.widget.Toast.makeText(context, "Making playlists in the app is coming soon.", android.widget.Toast.LENGTH_SHORT).show() },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Create Playlist")
+                }
+            }
             when {
                 account == null -> note("Log in and the playlists you make are listed here.")
                 directory is DirectoryState.Loading -> note("Reading the playlists on OnlyBoosts")
