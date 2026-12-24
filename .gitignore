@@ -43,3 +43,6 @@ captures/
 
 # --- Release APKs are build output, never committed ---
 zapstore/*.apk
+
+# Local emulator logs and other scratch files
+scratch/
