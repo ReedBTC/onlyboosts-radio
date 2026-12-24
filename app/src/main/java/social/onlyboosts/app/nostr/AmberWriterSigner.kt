@@ -44,7 +44,7 @@ class AmberWriterSigner(
         val unsigned = unsignedJson(template)
         query("SIGN_EVENT", arrayOf(unsigned, "", pubkey), "event")?.let { return parseSigned(it, template) }
         if (!prompts) return null
-        val answer = SignerPrompts.ask(request(unsigned, "sign_event")) ?: return null
+        val answer = SignerPrompts.ask(request(signerJson(unsigned), "sign_event")) ?: return null
         answer.getStringExtra("event")?.let { return parseSigned(it, template) }
         // Older signers answer with the signature alone.
         return answer.getStringExtra("result")?.let { sig -> withSig(template, sig) }
@@ -69,17 +69,37 @@ class AmberWriterSigner(
     }
 
     /**
-     * An on-screen request. A NIP-55 signer URL-decodes the whole `nostrsigner:` URI and then splits it on `?`,
-     * so the payload is percent-encoded and its `?` written as the JSON escape `?` (every JSON reader decodes
-     * it; the writer checks the signed event against its template either way).
+     * An on-screen request, its payload sent as it is. Amber 7.2.0 (2026-12-21) reads an app's payload raw, so a
+     * percent-encoded one is not JSON to it and it refuses the request ("Invalid request"); the app sent one until
+     * rc29. For an event see [signerJson]. A plaintext to encrypt is sent unchanged, since the writer checks the
+     * ciphertext against exactly that text.
      */
     private fun request(payload: String, type: String): Intent =
-        Intent(Intent.ACTION_VIEW, Uri.parse("nostrsigner:" + Uri.encode(payload.replace("?", "\\u003f")))).apply {
+        Intent(Intent.ACTION_VIEW, Uri.parse("nostrsigner:" + payload)).apply {
             setPackage(signerPackage)
             putExtra("type", type)
             putExtra("current_user", pubkey)
             putExtra("id", "$type-${System.nanoTime()}")
         }
+
+    internal companion object {
+        /**
+         * An unsigned event's JSON for an on-screen request. Raw for Amber 7.2.0 and later; the characters an older
+         * signer acts on, `%` and `+` (it URL-decodes a payload holding a `%XX`), `?` (some split on it) and `#` (a
+         * URI fragment), are written as JSON escapes, which every JSON reader turns back into the same character.
+         * They only ever stand inside strings here, so nothing else changes; the writer checks the signed event's
+         * fields against its template either way.
+         */
+        fun signerJson(json: String): String = buildString(json.length + 16) {
+            for (ch in json) when (ch) {
+                '?' -> append("\\u003f")
+                '%' -> append("\\u0025")
+                '+' -> append("\\u002b")
+                '#' -> append("\\u0023")
+                else -> append(ch)
+            }
+        }
+    }
 
     private suspend fun query(op: String, args: Array<String>, column: String): String? {
         if (!canDecrypt) return null
