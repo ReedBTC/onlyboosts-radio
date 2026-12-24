@@ -1438,7 +1438,7 @@ fun FavoriteCards(vm: AccountViewModel) {
     }
     val listCard by vm.listCard.collectAsStateWithLifecycle()
     listCard?.let { c ->
-        val name = if (c.dTag == social.onlyboosts.app.dontrecommend.PrivateListWriter.DONT_RECOMMEND) "Don't Recommend" else "Play Less Often"
+        val name = "Don't Recommend"
         AlertDialog(
             onDismissRequest = { vm.answerListCard(false) },
             title = { Text("Your $name List Got Smaller") },
@@ -1533,7 +1533,7 @@ private fun rememberArtTint(url: String?): Color? {
 
 /**
  * The last songs that played, newest first, each with Favorite and Boost only (Reed, 2026-12-13). Don't Recommend
- * and Play Less Often stay on the song playing now.
+ * stays on the song playing now.
  */
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 /**

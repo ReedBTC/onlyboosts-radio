@@ -457,18 +457,13 @@ class StationPoolTest {
         for (i in 1 until pass.size) assertTrue(pass[i].id != pass[i - 1].id)
     }
 
-    @Test fun halfAsOftenPlaysOnOnePassInTwoAndComposesWithPlayLessOften() {
+    @Test fun halfAsOftenPlaysOnOnePassInTwo() {
         val pool = chart.take(40)
         val half = song(1).id
-        val halfAndLess = song(2).id
         for (seed in 0 until 20) {
             val shuffler = Shuffler(Random(seed))
-            val passes = (0 until 16).map {
-                shuffler.nextPass(pool, playLessOften = setOf(halfAndLess), lessOftenEvery = 2,
-                    often = mapOf(half to Often.HALF, halfAndLess to Often.HALF))
-            }
+            val passes = (0 until 16).map { shuffler.nextPass(pool, often = mapOf(half to Often.HALF)) }
             assertEquals("seed $seed", 8, passes.count { p -> p.any { it.id == half } })
-            assertEquals("seed $seed", 4, passes.count { p -> p.any { it.id == halfAndLess } })
             assertTrue(passes.all { p -> p.count { it.id == song(3).id } == 1 })
         }
     }

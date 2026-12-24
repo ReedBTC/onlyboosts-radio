@@ -44,9 +44,8 @@ object SongPool {
 
 /**
  * Plays the pool in passes: every song once per pass, in a fresh order each pass. A song's [Often] says how much
- * more or less: twice or three times a pass, once in each part of it, or half as often (on one pass in two). A Play
- * Less Often song plays on one pass in [lessOftenEvery] (every other pass by default). A song is never played twice
- * in a row, within a pass or across its start.
+ * more or less: twice or three times a pass, once in each part of it, or half as often (on one pass in two). A song is
+ * never played twice in a row, within a pass or across its start.
  */
 class Shuffler(private val random: Random = Random.Default) {
     private var pass = 0
@@ -59,14 +58,11 @@ class Shuffler(private val random: Random = Random.Default) {
 
     fun nextPass(
         pool: List<Song>,
-        playLessOften: Set<String> = emptySet(),
         unavailable: Set<String> = emptySet(),
         lastPlayedId: String? = null,
         /** Played [favoriteTimes] times a pass, once in each of that many parts of it, unless [often] says otherwise. */
         favorites: Set<String> = emptySet(),
         favoriteTimes: Int = 2,
-        /** A Play Less Often song plays on one pass in this many (RadioSettings.EVERY). */
-        lessOftenEvery: Int = 2,
         /** Each song's Often, from its station source (StationPool); a song not in it plays as [favorites] says. */
         often: Map<String, Often> = emptyMap(),
         /** A duplicate a station allows (StationPool.Built.repeats): its plays a pass are multiplied by this. */
@@ -78,8 +74,7 @@ class Shuffler(private val random: Random = Random.Default) {
         val songs = pool
             .filter { it.id !in unavailable }
             .filter {
-                val every = oftenOf(it.id).everyRounds * (if (it.id in playLessOften) lessOftenEvery.coerceAtLeast(1) else 1)
-                (thisPass + phase) % every == 0
+                (thisPass + phase) % oftenOf(it.id).everyRounds == 0
             }
             .shuffled(random)
             .toMutableList()

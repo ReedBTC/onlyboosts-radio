@@ -124,11 +124,19 @@ class PrivateListWriterTest {
 
     @Test fun theRadioMatchesTheKeysTheListStores() {
         val s = social.onlyboosts.app.data.Song(itemGuid = "I1", albumGuid = "F1", title = "", artist = "", album = "", artUrl = null, audioUrl = "")
-        assertTrue(ListsCache(setOf(PrivateList.keyOf(PrivateList.songTag("F1", "I1"))!!), emptyMap()).excludes(s))
-        assertTrue(ListsCache(setOf(PrivateList.keyOf(PrivateList.songTag("F1", "I1"))!!), emptyMap()).excludesSong(s))
-        assertTrue(ListsCache(setOf(PrivateList.keyOf(PrivateList.albumTag("F1"))!!), emptyMap()).excludes(s))
-        assertTrue(!ListsCache(setOf(PrivateList.keyOf(PrivateList.albumTag("F1"))!!), emptyMap()).excludesSong(s))
-        assertTrue(ListsCache(emptySet(), mapOf(PrivateList.keyOf(PrivateList.albumTag("F1"))!! to null)).lessOften(s, 0))
+        assertTrue(ListsCache(setOf(PrivateList.keyOf(PrivateList.songTag("F1", "I1"))!!)).excludes(s))
+        assertTrue(ListsCache(setOf(PrivateList.keyOf(PrivateList.songTag("F1", "I1"))!!)).excludesSong(s))
+        assertTrue(ListsCache(setOf(PrivateList.keyOf(PrivateList.albumTag("F1"))!!)).excludes(s))
+        assertTrue(!ListsCache(setOf(PrivateList.keyOf(PrivateList.albumTag("F1"))!!)).excludesSong(s))
+    }
+
+    @Test fun aListsFileSavedBeforePlayLessOftenWentStillGivesTheRadioDontRecommend() {
+        // Written by an older app, with Play Less Often's part beside Don't Recommend's: the radio must still read it,
+        // or it would quietly stop leaving Don't Recommend songs out.
+        val old = """{"dont":["k1","k2"],"less":{"k3":null,"k4":1766000000}}"""
+        assertEquals(setOf("k1", "k2"), ListsCache.parse(old).dontRecommend)
+        assertEquals(setOf("k5"), ListsCache.parse("""{"dont":["k5"]}""").dontRecommend)
+        assertEquals(ListsCache.EMPTY, ListsCache.parse("not json"))
     }
 
     @Test fun anErrorMessageInPlaceOfCiphertextIsNeverPublished() = runBlocking {

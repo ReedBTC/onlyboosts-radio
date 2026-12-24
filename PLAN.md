@@ -16,7 +16,7 @@ This document records the decisions Reed has made about the app and the plan for
 | 4 | Debug builds may go on the Pixel 6a test phone. This agent never connects to Reed's daily phone; Reed installs release builds on it himself (from 2026-12-13). | 2026-12-12 |
 | 5 | The opening screen leads with a large Play Radio banner. The bottom tabs are Radio, Favorites, Playlists (Coming Soon) and Account; For You comes later. | 2026-12-12 |
 | 6 | **Don't Recommend** (never "ban", "block" or "mute") keeps an item out of recommendations and the radio's picks only. It applies to songs, albums, artists and shows, never people. It is always private. | 2026-12-12 |
-| 7 | **Play Less Often** is a separate, softer private list: the song stays in the radio but comes up less. | 2026-12-12 |
+| 7 | **Removed 2026-12-24** (Reed: "I don't think we're offering that at all as a thing anymore"; its button left the player 2026-12-21, and its list and settings later). **Play Less Often** is a separate, softer private list: the song stays in the radio but comes up less. | 2026-12-12 |
 | 8 | What the radio plays: see The Radio's Song Pool below. | 2026-12-12 |
 | 9 | Every standard Android media behavior works, as in any first-class music player; that is why this is a native app and not a web app. | 2026-12-12 |
 | 10 | Polish wanted: swipe down to close Now Playing, a dark Now Playing tinted to the album art, and casting to Chromecast and speakers. No sleep timer. | 2026-12-12 |
@@ -884,10 +884,16 @@ leaves room for Discover.
   as the site writes it); an artist's page lists their albums on OnlyBoosts, each opening its album. A playlist or an album opened from the Library takes the whole screen, with
   its own Back. Room is left for discovery rails in each kind later, without overdoing it, since Discover is its own tab.
 - **Discover** (approved by Reed, 2026-12-23): rails of square cards and nothing else, as the website's home page.
-  Each rail scrolls sideways. Reed's order since 2026-12-24: Charts, Discover Playlists, Recommended Songs,
-  Recommended Albums, Recommended Artists, Top Songs From Your Nostr Follows, New and Noteworthy Music. The three
-  Recommended headings open their Library page (Discover Songs, Albums, Artists); Recommended Albums is Discover
-  Albums' first two sections, Recommended Artists Discover Artists' first. As first planned:
+  Each rail scrolls sideways and shows at most 20 cards. Reed's order since 2026-12-24: Charts, Discover Playlists,
+  New and Noteworthy Music, Recommended Songs, Recommended Albums, Recommended Artists, Top Songs From Your Nostr
+  Follows. The three Recommended headings open their Library page (Discover Songs, Albums, Artists); Recommended
+  Albums is Discover Albums' first two sections, Recommended Artists Discover Artists' first. The New and Noteworthy
+  and follows headings open the whole list on a page of its own (the follows' with Play and Shuffle; no Add to
+  Station for now, Reed's call the same day). A New and Noteworthy single plays its song from its card or row; an
+  album opens. No All Time charts (Reed, 2026-12-24: the year is close enough).
+  **Back goes where the listener came from** (Reed, 2026-12-24): from a Library page a Recommended heading opened, Back
+  returns to Discover, where it was scrolled, and the Library is left as it was; a jump to another tab (a Log In
+  button) returns to that tab. As first planned:
   1. **Songs Recommended For You**: For You's songs; a tap plays them from that song.
   2. **Charts**: nine cards, songs, albums and artists (Reed, 2026-12-24: that order) for the past week, then the
      past month, then the past year. A card shows its chart's current number one. It opens like a playlist: the chart's name, then

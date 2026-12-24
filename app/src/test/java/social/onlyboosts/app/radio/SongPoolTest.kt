@@ -58,41 +58,14 @@ class SongPoolTest {
         assertEquals(pool.size, pass.size)
     }
 
-    @Test fun playLessOftenPlaysOnePassInN() {
+    @Test fun aFreshSessionDoesNotAlwaysStartWithHalfAsOftenSongs() {
+        // A session often ends inside its first pass; that pass must have the song about one time in two, not always.
         val pool = SongPool.build(chart)
-        val less = setOf(pool[0].id, pool[5].id)
-        for (every in listOf(2, 3, 4)) for (seed in 0 until 20) {
-            val shuffler = Shuffler(Random(seed))
-            val counts = (0 until 12).map { shuffler.nextPass(pool, playLessOften = less, lessOftenEvery = every).count { it.id in less } }
-            // Every run of n passes has exactly one with the songs (both of them), and the rest without.
-            for (start in 0..12 - every) {
-                val window = counts.subList(start, start + every)
-                assertEquals("every $every, seed $seed: $counts", listOf(2), window.filter { it > 0 })
-                assertEquals(every - 1, window.count { it == 0 })
-            }
-        }
-        // Every other song still plays every pass.
-        val pass = Shuffler(Random(9)).nextPass(pool, playLessOften = less, lessOftenEvery = 4)
-        assertTrue(pass.size == pool.size || pass.size == pool.size - 2)
-    }
-
-    @Test fun aFreshSessionDoesNotAlwaysStartWithPlayLessOftenSongs() {
-        // A session often ends inside its first pass; that pass must have the songs about one time in n, not always.
-        val pool = SongPool.build(chart)
-        val less = setOf(pool[0].id)
-        for (every in listOf(2, 3, 4)) {
-            val sessions = 600
-            val with = (0 until sessions).count { seed -> Shuffler(Random(seed)).nextPass(pool, playLessOften = less, lessOftenEvery = every).any { it.id in less } }
-            val share = with.toDouble() / sessions
-            assertTrue("every $every: $share", share > 1.0 / every - 0.08 && share < 1.0 / every + 0.08)
-        }
-    }
-
-    @Test fun playLessOftenSettingsReadAsWords() {
-        assertEquals(listOf("Half as often", "A third as often", "A quarter as often"), RadioSettings.EVERY.map { RadioSettings.everyLabel(it) })
-        assertEquals(7L * 86_400, RadioSettings.LessOftenFor.WEEK.seconds)
-        assertEquals(30L * 86_400, RadioSettings.LessOftenFor.MONTH.seconds)
-        assertEquals(null, RadioSettings.LessOftenFor.FOREVER.seconds)
+        val half = mapOf(pool[0].id to Often.HALF)
+        val sessions = 600
+        val with = (0 until sessions).count { seed -> Shuffler(Random(seed)).nextPass(pool, often = half).any { it.id == pool[0].id } }
+        val share = with.toDouble() / sessions
+        assertTrue("$share", share > 0.5 - 0.08 && share < 0.5 + 0.08)
     }
 
     @Test fun unavailableSongsAreSkipped() {

@@ -179,7 +179,6 @@ class PrivateListWriter(
     companion object {
         const val KIND = 30078
         const val DONT_RECOMMEND = "onlyboosts:dont-recommend"
-        const val PLAY_LESS_OFTEN = "onlyboosts:play-less-often"
         const val ALT = "OnlyBoosts private list (encrypted)"
         private val cycle = Mutex()
     }

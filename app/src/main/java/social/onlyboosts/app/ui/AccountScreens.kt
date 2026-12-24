@@ -333,10 +333,6 @@ private fun SwitchRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
     }
 }
 
-/** Play Less Often entries still in force: no date, or a date still ahead. */
-internal fun activeLessOften(list: social.onlyboosts.app.dontrecommend.PrivateList.Parsed?, nowS: Long = System.currentTimeMillis() / 1000): List<social.onlyboosts.app.dontrecommend.PrivateList.Tag> =
-    list?.entries?.filter { (k, _) -> list.until[k]?.let { it > nowS } ?: true }?.values?.toList().orEmpty()
-
 @Composable
 private fun SectionLabel(text: String) {
     Text(
@@ -857,14 +853,11 @@ internal fun PrivateListScreen(vm: AccountViewModel, dTag: String, onBack: () ->
     val busy by vm.busy.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val rows by vm.listRows.collectAsStateWithLifecycle()
-    val settings by vm.radioSettings.collectAsStateWithLifecycle()
-    val less = dTag == PrivateListWriter.PLAY_LESS_OFTEN
-    val list = if (less) lists.lessOften else lists.dontRecommend
-    val tags = if (less) activeLessOften(list) else list?.entries?.values?.toList().orEmpty()
+    val list = lists.dontRecommend
+    val tags = list?.entries?.values?.toList().orEmpty()
     // Names come from the phone first, then one call to the site; asked again only when the list opens.
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(tags) { if (tags.isNotEmpty()) vm.nameRows(tags, retry = first); first = false }
-    val fmt = remember { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM) }
     LazyColumn(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(vertical = 12.dp),
@@ -873,20 +866,17 @@ internal fun PrivateListScreen(vm: AccountViewModel, dTag: String, onBack: () ->
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 Spacer(Modifier.width(4.dp))
-                Text(if (less) "Play Less Often" else "Don't Recommend", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Don't Recommend", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
             Text(
-                if (less) "These come up ${RadioSettings.everyLabel(settings.lessOftenEvery).lowercase()} on the radio until the date shown. " +
-                    "This list is kept on this phone only."
-                else "These are left out of the radio and of recommendations. Only you can read this list.",
+                "These are left out of the radio and of recommendations. Only you can read this list.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
             Spacer(Modifier.height(8.dp))
             val empty = when {
-                list == null && !less -> "This list hasn't been read yet. Turn on Save Favorites To Nostr, open Your Favorites from Home, then come back."
-                tags.isEmpty() && less -> "Nothing here yet. Tap Play Less Often on the player to add the song playing."
+                list == null -> "This list hasn't been read yet. Turn on Save Favorites To Nostr, open Your Favorites from Home, then come back."
                 tags.isEmpty() -> "Nothing here yet. Tap Don't Recommend on the player to add the song playing."
                 else -> null
             }
@@ -906,11 +896,6 @@ internal fun PrivateListScreen(vm: AccountViewModel, dTag: String, onBack: () ->
                     row?.subtitle?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (less) {
-                        val until = key?.let { list?.until?.get(it) }
-                        Text(if (until == null) "For good" else "Until " + fmt.format(java.util.Date(until * 1000)),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 TextButton(enabled = !busy, onClick = { vm.removeListEntry(dTag, tag) }) { Text("Remove") }

@@ -45,7 +45,7 @@ object PlaylistQueue {
 
     /**
      * Whether the player shows Don't Recommend while a list of [kind] plays ([kind] is null for the radio). Don't
-     * Recommend and Play Less Often shape the stations, so the player has them for the radio only (Reed,
+     * Recommend shapes the stations, so the player has it for the radio only (Reed,
      * 2026-12-20). The exception is his too: with Skip Don't Recommend In Playlists on, the button does take a song
      * out of a playlist or an album, so it is there. That setting does not reach the favorites.
      */
