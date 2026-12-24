@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -225,9 +226,10 @@ private fun DiscoverFront(
         followsTried = true
     }
 
-    val songs = forYou
-    val albums = albumsSt.let { st -> (st.fromFavorites + st.forYou).distinctBy { it.guid } }
-    val artists = behind.map { b ->
+    // A rail shows the first 20; its heading opens the whole list (Reed, 2026-12-24).
+    val songs = forYou?.take(RAIL_MAX)
+    val albums = albumsSt.let { st -> (st.fromFavorites + st.forYou).distinctBy { it.guid } }.take(RAIL_MAX)
+    val artists = behind.take(RAIL_MAX).map { b ->
         val n = artistNames[b.guid]
         Artists.Artist(b.guid, n?.title ?: b.title, n?.img) to b.favorites
     }
@@ -363,17 +365,28 @@ private fun SquareCard(title: String, subtitle: String?, art: String?, round: Bo
     Column(Modifier.width(CARD).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Open $title", onClick = onClick)) {
         Artwork(art, Modifier.size(CARD).clip(if (round) CircleShape else RoundedCornerShape(12.dp)))
         Spacer(Modifier.height(8.dp))
-        Text(
-            title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        )
-        subtitle?.takeIf { it.isNotBlank() }?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Every card keeps room for two lines of name and one under it, so a rail stays one height as it scrolls
+        // (Reed, 2026-12-24: the rows below moved up and down with each longer name). The line under sits right
+        // under the name; what room is left over falls below it.
+        val name = MaterialTheme.typography.bodyLarge
+        val under = MaterialTheme.typography.bodySmall
+        val room = with(LocalDensity.current) { (name.lineHeight * 2).toDp() + under.lineHeight.toDp() }
+        Column(Modifier.height(room)) {
+            Text(
+                title, style = name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+            subtitle?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = under, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
 
 private val CARD = 148.dp
+
+/** The most cards a Recommended rail shows. */
+private const val RAIL_MAX = 20
 
 @Composable
 private fun CardSpinner() = Box(Modifier.size(CARD), contentAlignment = Alignment.Center) {

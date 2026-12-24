@@ -74,10 +74,11 @@ import social.onlyboosts.app.radio.SongRules
  * Favorite Songs; Artists waits for artist pages. The same four the website has.
  */
 enum class LibraryView(val label: String) {
+    // Reed's order (2026-12-24): Playlists, Songs, Albums, Artists.
     Playlists("Playlists"),
+    Songs("Songs"),
     Albums("Albums"),
     Artists("Artists"),
-    Songs("Songs"),
 }
 
 /** The Library's heading and, under it, a button for each kind, as YouTube Music's library has (Reed, 2026-12-23). */
