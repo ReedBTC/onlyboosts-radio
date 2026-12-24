@@ -25,4 +25,14 @@ class DiscoverRailsTest {
         val albums = TopAlbums.parse(body)!!.albums
         assertEquals(listOf(true, false, false), albums.map { it.single })
     }
+
+    @Test fun `Most Favorited Songs reads as songs with no chart rank`() {
+        val body = """{"count":1,"min_favorites":2,"episodes":[
+            {"guid":"i1","title":"Bloodshot Lies Funky","url":"https://example.com/a.mp3","favorites":4,"num":3,
+             "show":{"guid":"f1","title":"Bloodshot Lies","author":"The Doerfels"}}]}"""
+        val s = ChartRepository.songsOf(body, "all")!!.single()
+        assertEquals("Bloodshot Lies Funky", s.title)
+        assertEquals("The Doerfels", s.artist)
+        assertEquals(null, s.rank)
+    }
 }

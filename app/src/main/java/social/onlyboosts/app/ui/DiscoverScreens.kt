@@ -112,6 +112,7 @@ internal object DiscoverRoutes {
     /** The whole of Top Songs From Your Nostr Follows, and of New and Noteworthy Music (Reed, 2026-12-24). */
     const val FOLLOWS = "follows"
     const val NEW_MUSIC = "new-music"
+    const val MOST_FAVORITED = "most-favorited"
     fun chart(c: ChartId) = "$CHART${c.kind.name}:${c.period.name}"
     fun chartOf(route: String): ChartId? {
         val parts = route.takeIf { it.startsWith(CHART) }?.removePrefix(CHART)?.split(':') ?: return null
@@ -210,6 +211,7 @@ internal fun DiscoverTab(
         top == null -> DiscoverFront(playlistsVm, albumsVm, accountVm, ui, push, onPlayList, onAccount, onLibrary, singles, scroll)
         top == DiscoverRoutes.FOLLOWS -> FollowsPage(accountVm, ui, back, onPlayList, onShuffleList, onBoost)
         top == DiscoverRoutes.NEW_MUSIC -> NewMusicPage(accountVm, ui, back, singles)
+        top == DiscoverRoutes.MOST_FAVORITED -> MostFavoritedPage(accountVm, ui, back, onPlayList, onShuffleList, onBoost)
         PlaylistRoutes.guidOf(top) != null -> playlistScreen(top, back)
         AlbumRoutes.refOf(top) != null -> albumScreen(AlbumRoutes.refOf(top)!!, back)
         ArtistRoutes.artistOf(top) != null ->
@@ -258,6 +260,11 @@ private fun DiscoverFront(
     // Loading, then its albums; null once read means it couldn't be, and the rail stays away.
     var newMusicRead by remember { mutableStateOf(scroll.newMusic != null) }
     val newMusic by produceState(scroll.newMusic) { value = DiscoverRails.newMusic(context); newMusicRead = true; scroll.newMusic = value }
+    var mostFavoritedRead by remember { mutableStateOf(scroll.mostFavorited != null) }
+    val mostFavorited by produceState(scroll.mostFavorited) {
+        val keep = DiscoverSongLists.keep(context)
+        value = DiscoverRails.mostFavorited(context)?.filter(keep); mostFavoritedRead = true; scroll.mostFavorited = value
+    }
     // Recommended Albums: Discover Albums' first two sections (albums of your favorite songs, then Albums For You).
     val albumsSt by albumsVm.discover.collectAsStateWithLifecycle()
     LaunchedEffect(loggedIn) { if (loggedIn) albumsVm.openDiscover() }
@@ -286,6 +293,7 @@ private fun DiscoverFront(
     val albums = albumsSt.let { st -> (st.fromFavorites + st.forYou).distinctBy { it.guid } }.take(RAIL_MAX)
     val follows = followsSongs?.take(RAIL_MAX)
     val fresh = newMusic?.take(RAIL_MAX)
+    val favorited = mostFavorited?.take(RAIL_MAX)
     val artists = behind.take(RAIL_MAX).map { b ->
         val n = artistNames[b.guid]
         Artists.Artist(b.guid, n?.title ?: b.title, n?.img) to b.favorites
@@ -294,9 +302,9 @@ private fun DiscoverFront(
         Text(it, modifier = Modifier.width(240.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
-    // Reed's order (2026-12-24): Charts, Discover Playlists, New and Noteworthy Music, Recommended Songs, Albums and
-    // Artists (each heading opens its page in the Library), then Top Songs From Your Nostr Follows. New and Noteworthy
-    // and the follows' heading open their whole list.
+    // Reed's order (2026-12-24): Charts, Discover Playlists, New and Noteworthy Music, then Most Favorited Songs (my
+    // placement, his to move), Recommended Songs, Albums and Artists (each heading opens its page in the Library), then
+    // Top Songs From Your Nostr Follows. New and Noteworthy, Most Favorited and the follows' heading open their list.
     LazyColumn(state = scroll.column, contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
         item(key = "title") {
             Text(
@@ -329,6 +337,15 @@ private fun DiscoverFront(
                 if (fresh == null) item(key = "loading") { CardSpinner() }
                 else items(fresh, key = { "n" + it.guid }) { a ->
                     SquareCard(a.title, a.artist, a.artUrl, highlight = playingAlbum(ui, a.guid), busy = singles.busy == a.guid) { singles.play(a) }
+                }
+            }
+        }
+        // Most Favorited Songs (Reed, 2026-12-24), after New and Noteworthy; shown while it loads and once it has songs.
+        if (!mostFavoritedRead || !favorited.isNullOrEmpty()) {
+            rail(scroll, "mostFavorited", MOST_FAVORITED_TITLE, onMore = { open(DiscoverRoutes.MOST_FAVORITED) }.takeIf { !favorited.isNullOrEmpty() }) {
+                if (favorited == null) item(key = "loading") { CardSpinner() }
+                else items(favorited, key = { "m" + it.id }) { s ->
+                    SquareCard(s.title, s.artist, s.artUrl, highlight = ui.nowPlaying?.id == s.id) { onPlayList(MOST_FAVORITED_TITLE, favorited, s) }
                 }
             }
         }
@@ -399,6 +416,7 @@ private fun DiscoverFront(
 
 private const val FOLLOWS_TITLE = "Top Songs From Your Nostr Follows"
 private const val NEW_MUSIC_TITLE = "New and Noteworthy Music"
+private const val MOST_FAVORITED_TITLE = "Most Favorited Songs"
 
 /** Whether this album (a single among them) is what is playing now. */
 private fun playingAlbum(ui: PlayerUi, guid: String) = ui.nowPlaying?.let { it.playlistKind == Pins.ALBUM && it.playlistGuid == guid } == true
@@ -417,6 +435,7 @@ internal class DiscoverScroll(val column: LazyListState) {
     var newMusic: List<DiscoverAlbum>? = null
     var follows: List<Song>? = null
     var followsOf: String? = null
+    var mostFavorited: List<Song>? = null
 }
 
 /**
@@ -579,6 +598,26 @@ private fun FollowsPage(
         header = { PageHeader(FOLLOWS_TITLE, "What the people you follow on Nostr have boosted most", onBack) },
         station = null, empty = "Nobody you follow on Nostr has boosted a song yet.", failed = "your Nostr follows",
         read = { pk?.let { DiscoverRails.followsSongs(context, it)?.filter(DiscoverSongLists.keep(context)) } }, readKey = pk,
+        onPlayList = onPlayList, onShuffleList = onShuffleList, onBoost = onBoost,
+    )
+}
+
+/** Most Favorited Songs in full: the rail's one read, to play or shuffle as a list. */
+@Composable
+private fun MostFavoritedPage(
+    accountVm: AccountViewModel,
+    ui: PlayerUi,
+    onBack: () -> Unit,
+    onPlayList: (String, List<Song>, Song) -> Unit,
+    onShuffleList: (String, List<Song>) -> Unit,
+    onBoost: (Song) -> Unit,
+) {
+    val context = LocalContext.current
+    SongListPage(
+        accountVm, ui, MOST_FAVORITED_TITLE,
+        header = { PageHeader(MOST_FAVORITED_TITLE, "The songs on the most boosters' favorites lists", onBack) },
+        station = null, empty = "No song is on two favorites lists yet.", failed = MOST_FAVORITED_TITLE,
+        read = { DiscoverRails.mostFavorited(context)?.filter(DiscoverSongLists.keep(context)) }, readKey = Unit,
         onPlayList = onPlayList, onShuffleList = onShuffleList, onBoost = onBoost,
     )
 }

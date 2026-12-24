@@ -142,7 +142,8 @@ class ChartRepository(context: Context, private val range: String = "1y") {
                 sats = sats,
                 boosts = boosts,
                 boosters = boosters,
-                rank = rank,
+                // A row with no rank (Most Favorited Songs, say) has none, never a rank of 0.
+                rank = rank.takeIf { it > 0 },
                 rankRange = range,
                 feedUrl = show.feed?.takeIf { it.startsWith("https://") || it.startsWith("http://") },
             )

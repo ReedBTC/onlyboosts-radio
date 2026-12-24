@@ -885,8 +885,8 @@ leaves room for Discover.
   its own Back. Room is left for discovery rails in each kind later, without overdoing it, since Discover is its own tab.
 - **Discover** (approved by Reed, 2026-12-23): rails of square cards and nothing else, as the website's home page.
   Each rail scrolls sideways and shows at most 20 cards. Reed's order since 2026-12-24: Charts, Discover Playlists,
-  New and Noteworthy Music, Recommended Songs, Recommended Albums, Recommended Artists, Top Songs From Your Nostr
-  Follows. The three Recommended headings open their Library page (Discover Songs, Albums, Artists); Recommended
+  New and Noteworthy Music, Most Favorited Songs (added 2026-12-24 once OB-web's address was live; placed fourth, his to
+  move), Recommended Songs, Recommended Albums, Recommended Artists, Top Songs From Your Nostr Follows. The three Recommended headings open their Library page (Discover Songs, Albums, Artists); Recommended
   Albums is Discover Albums' first two sections, Recommended Artists Discover Artists' first. The New and Noteworthy
   and follows headings open the whole list on a page of its own (the follows' with Play and Shuffle; no Add to
   Station for now, Reed's call the same day). A New and Noteworthy single plays its song from its card or row; an

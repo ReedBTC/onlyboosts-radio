@@ -57,6 +57,30 @@ object DiscoverRails {
     }
 
     /**
+     * Most Favorited Songs (OB-web, 2026-12-24): the songs on the most boosters' public favorites lists, two lists at
+     * least, the whole list in one read (up to 100), kept six hours on the phone. Null when it couldn't be read. The
+     * site's exclusions are left out; the rows carry no chart rank, so the player shows none.
+     */
+    suspend fun mostFavorited(context: Context): List<Song>? = withContext(Dispatchers.IO) {
+        val body = cachedGet(context, "most-favorited.json", "${BuildConfig.API_ORIGIN}/api/v1/discover/most-favorited") ?: return@withContext null
+        val ex = PlaylistRepository(context.applicationContext).excludes()
+        ChartRepository.songsOf(body, "all")?.filter { it.itemGuid !in ex.episodes && it.albumGuid !in ex.shows }
+    }
+
+    /** A GET answer kept six hours on the phone; the last copy when a fresh read fails; null with neither. */
+    private suspend fun cachedGet(context: Context, name: String, url: String): String? {
+        val file = File(dir(context), name)
+        val saved = try { json.decodeFromString<SavedBody>(file.readText()) } catch (e: Exception) { null }
+        if (saved != null && System.currentTimeMillis() - saved.fetchedAt < MAX_AGE_MS) return saved.body
+        val r = try { OkHttpGet.get(url, 1_000_000, 20_000) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        if (r?.status == 200 && r.body != null) {
+            try { file.writeText(json.encodeToString(SavedBody.serializer(), SavedBody(System.currentTimeMillis(), r.body))) } catch (e: Exception) { }
+            return r.body
+        }
+        return saved?.body
+    }
+
+    /**
      * The songs the member's Nostr follows boosted most, all time, as the website's rail of that name: their follow
      * list (kind 3) from the relays, then one ask of OnlyBoosts with it. Null when it couldn't be read; empty when they
      * follow nobody, or nobody they follow has boosted a song.
