@@ -85,6 +85,34 @@ class PlaylistRepositoryTest {
         assertNull(PlaylistRepository(tmp.newFolder(), web, origin) { clock }.directory())
     }
 
+    @Test fun `My Playlists are the ones whose maker is the member, matched by key`() = runBlocking {
+        val me = "ab".repeat(32)
+        val mine = social.onlyboosts.app.nostr.Bech32.npubFromHex(me)
+        val other = social.onlyboosts.app.nostr.Bech32.npubFromHex("cd".repeat(32))
+        serve(
+            row("a").replace("\"rank\"", "\"owner_npub\":\"$mine\",\"rank\""),
+            row("b").replace("\"rank\"", "\"owner_npub\":\"$other\",\"rank\""),
+            row("c"),
+            row("d").replace("\"rank\"", "\"owner_npub\":\" ${mine.uppercase()} \",\"rank\""),
+        )
+        val d = repo().directory()!!
+        assertEquals(listOf("a", "d"), d.playlists.madeBy(me).map { it.guid })
+        assertEquals(listOf("a", "d"), d.playlists.madeBy(me.uppercase()).map { it.guid })
+        assertEquals(emptyList<String>(), d.playlists.madeBy(null).map { it.guid })
+        assertNull(d.playlists.first { it.guid == "c" }.ownerNpub)
+    }
+
+    @Test fun `a directory saved before the makers were read is asked for again once`() = runBlocking {
+        // The shape the phones saved before: no version, no makers.
+        java.io.File(tmp.root, "directory.json").writeText(
+            """{"fetchedAt":$clock,"playlists":[{"guid":"a","title":"List a","songs":3,"inPi":true}]}"""
+        )
+        serve(row("a").replace("\"rank\"", "\"owner_npub\":\"${social.onlyboosts.app.nostr.Bech32.npubFromHex("ab".repeat(32))}\",\"rank\""))
+        assertEquals(listOf("a"), repo().directory()!!.playlists.madeBy("ab".repeat(32)).map { it.guid })
+        repo().directory()
+        assertEquals(1, web.count("/api/v1/playlists?"))
+    }
+
     @Test fun `a playlist opens on its first page, and play reads the rest once`() = runBlocking {
         serve(row("a", songs = 4))
         web.answers[songsUrl("a")] = 200 to page(song(1), song(2), next = 2)

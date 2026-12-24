@@ -32,7 +32,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
 import kotlin.math.roundToInt
@@ -206,7 +205,6 @@ fun AppRoot(
     // The Discover tab: a chart, a playlist, an album or an artist opened from it.
     var discoverStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
     // Your Favorites opened from the Account tab: Back goes back there.
     var favoritesFromAccount by rememberSaveable { mutableStateOf(false) }
     // Where the listener is inside the Playlists tab, newest last; empty is its front page.
@@ -353,16 +351,7 @@ fun AppRoot(
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when (tab) {
                     // Play Radio opens the full player straight away (Reed, 2026-12-12).
-                    Tab.Home -> if (searchOpen) {
-                        SearchScreen(
-                            searchVm, accountVm, playingId = ui.nowPlaying?.id, isPlaying = ui.isPlaying,
-                            onPlayList = vm::playSongList,
-                            onPlayAlbum = { guid, title, ids, start -> vm.playAlbum(guid, title, ids, shuffle = false, startSongId = start) },
-                            onBoost = { song -> boostVm.open(song.toNowPlaying()) },
-                            onAccount = { searchOpen = false; goTo(Tab.Account) },
-                            onClose = { searchOpen = false },
-                        )
-                    } else if (favoritesOpen) {
+                    Tab.Home -> if (favoritesOpen) {
                         FavoritesScreen(
                             accountVm,
                             // The favorites play as a list, with the player's shuffle, repeat and queue panel (Reed, 2026-12-20).
@@ -418,7 +407,6 @@ fun AppRoot(
                             onDelete = vm::deleteStation,
                             onGoToStations = { goTo(Tab.Stations) },
                             onReorder = { ids -> Stations.reorderPinned(appContext, ids) },
-                            onSearch = { searchOpen = true },
                         ) {
                             val directory by playlistsVm.directory.collectAsStateWithLifecycle()
                             // The phone's copy only, so a pin OnlyBoosts no longer lists can say so. Home asks no one.
@@ -512,6 +500,17 @@ fun AppRoot(
                         albumScreen = { ref, back -> LibraryAlbumScreen(ref, back) },
                         onPlaySingle = { ref, ids -> vm.playAlbum(ref.guid, ref.title, ids, shuffle = false, startSongId = ids.first()) },
                         scroll = discoverScroll,
+                        // Search, moved here from Home (Reed, 2026-12-24). Back from the Account tab returns to it.
+                        searchScreen = { back ->
+                            SearchScreen(
+                                searchVm, accountVm, playingId = ui.nowPlaying?.id, isPlaying = ui.isPlaying,
+                                onPlayList = vm::playSongList,
+                                onPlayAlbum = { guid, title, ids, start -> vm.playAlbum(guid, title, ids, shuffle = false, startSongId = start) },
+                                onBoost = { song -> boostVm.open(song.toNowPlaying()) },
+                                onAccount = { goTo(Tab.Account) },
+                                onClose = back,
+                            )
+                        },
                     )
                     // The Library: its heading and the four kinds over the kind chosen. A playlist or an album opened
                     // from it takes the whole screen, with its own Back.
@@ -567,7 +566,7 @@ fun AppRoot(
                             onWallet = { boostVm.walletSheet.value = true },
                             onRefreshWallet = boostVm::refreshWallet,
                             // Your Favorites is Home's screen; Back from it comes here.
-                            onFavorites = { favoritesFromAccount = true; favoritesOpen = true; searchOpen = false; homePin = null; tab = Tab.Home },
+                            onFavorites = { favoritesFromAccount = true; favoritesOpen = true; homePin = null; tab = Tab.Home },
                         )
                     }
                 }
@@ -615,7 +614,7 @@ fun AppRoot(
           loggedIn = accountVm.account.collectAsStateWithLifecycle().value != null,
           picture = accountVm.profile.collectAsStateWithLifecycle().value?.picture,
           onSelect = { t ->
-              if (t == Tab.Home && tab == Tab.Home) { searchOpen = false; homePin = null; favoritesOpen = false }
+              if (t == Tab.Home && tab == Tab.Home) { homePin = null; favoritesOpen = false }
               favoritesFromAccount = false
               // A tab chosen from the bar starts a new path: Back from it goes Home, as before.
               cameFrom = null; fromDiscover = null
@@ -692,13 +691,12 @@ fun AppRoot(
         cameFrom = null
         tab = back ?: Tab.Home
     }
-    BackHandler(enabled = homePin != null && !searchOpen && tab == Tab.Home && !nowPlayingOpen) { homePin = null }
-    BackHandler(enabled = favoritesOpen && homePin == null && !searchOpen && tab == Tab.Home && !nowPlayingOpen) {
+    BackHandler(enabled = homePin != null && tab == Tab.Home && !nowPlayingOpen) { homePin = null }
+    BackHandler(enabled = favoritesOpen && homePin == null && tab == Tab.Home && !nowPlayingOpen) {
         favoritesOpen = false
         if (favoritesFromAccount) { favoritesFromAccount = false; goTo(Tab.Account) }
     }
     BackHandler(enabled = albumStack.isNotEmpty() && tab == Tab.Library && libraryView == LibraryView.Albums && !nowPlayingOpen) { libraryMove(LibraryView.Albums, albumStack.dropLast(1)) }
-    BackHandler(enabled = searchOpen && tab == Tab.Home && !nowPlayingOpen) { searchOpen = false }
     BackHandler(enabled = playlistStack.isNotEmpty() && tab == Tab.Library && libraryView == LibraryView.Playlists && !nowPlayingOpen) { libraryMove(LibraryView.Playlists, playlistStack.dropLast(1)) }
     BackHandler(enabled = songsStack.isNotEmpty() && tab == Tab.Library && libraryView == LibraryView.Songs && !nowPlayingOpen) { libraryMove(LibraryView.Songs, songsStack.dropLast(1)) }
     BackHandler(enabled = artistsStack.isNotEmpty() && tab == Tab.Library && libraryView == LibraryView.Artists && !nowPlayingOpen) { libraryMove(LibraryView.Artists, artistsStack.dropLast(1)) }
@@ -758,26 +756,12 @@ private fun HomeScreen(
     onGoToStations: () -> Unit,
     /** The pinned stations dragged into a new order: their ids, in it. */
     onReorder: (List<String>) -> Unit,
-    onSearch: () -> Unit,
     /** What follows the radio card: the listener's pins. */
     below: @Composable () -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
-        // Search first: the logo row and Home's settings left, for room (Reed, 2026-12-21).
-        Surface(
-            onClick = onSearch, shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-        ) {
-            Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(12.dp))
-                Text("Search songs, artists and albums", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
-            }
-        }
-        Spacer(Modifier.height(16.dp))
         // The stations' place on Home (Reed, 2026-12-20): the stations pinned here, then a way to make one (Reed,
         // 2026-12-21). With none pinned, as with playlists and albums, one line leads to their tab (Reed, 2026-12-21).
         if (pinned.isEmpty()) {

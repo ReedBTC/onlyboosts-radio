@@ -883,7 +883,13 @@ leaves room for Discover.
   /api/v1/publishers chart) above Favorite Artists, each with its heart (`podcast:publisher:guid`,
   as the site writes it); an artist's page lists their albums on OnlyBoosts, each opening its album. A playlist or an album opened from the Library takes the whole screen, with
   its own Back. Room is left for discovery rails in each kind later, without overdoing it, since Discover is its own tab.
-- **Discover** (approved by Reed, 2026-12-23): rails of square cards and nothing else, as the website's home page.
+  **My Playlists** (Reed, 2026-12-24): on Playlists, between Browse Playlists and Favorite Playlists, the playlists
+  the member made, by the rule of the site's member page: the maker the directory names (`owner_npub`, the account a
+  playlist made on Boost Me Bitch was made under, or the npub a feed declares). Read from the directory the app
+  already holds, so no request of its own; a playlist made today shows once OnlyBoosts lists it and the phone's six-hour
+  copy is read again.
+- **Discover** (approved by Reed, 2026-12-23): rails of square cards under the search bar, which moved there from Home
+  (Reed, 2026-12-24), as the website's home page.
   Each rail scrolls sideways and shows at most 20 cards. Reed's order since 2026-12-24: Charts, Discover Playlists,
   New and Noteworthy Music, Most Favorited Songs (added 2026-12-24 once OB-web's address was live; placed fourth, his to
   move), Recommended Songs, Recommended Albums, Recommended Artists, Top Songs From Your Nostr Follows. The three Recommended headings open their Library page (Discover Songs, Albums, Artists); Recommended

@@ -28,10 +28,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -113,6 +115,8 @@ internal object DiscoverRoutes {
     const val FOLLOWS = "follows"
     const val NEW_MUSIC = "new-music"
     const val MOST_FAVORITED = "most-favorited"
+    /** Search, opened from the bar at the top (Reed, 2026-12-24: moved here from Home). */
+    const val SEARCH = "search"
     fun chart(c: ChartId) = "$CHART${c.kind.name}:${c.period.name}"
     fun chartOf(route: String): ChartId? {
         val parts = route.takeIf { it.startsWith(CHART) }?.removePrefix(CHART)?.split(':') ?: return null
@@ -202,6 +206,8 @@ internal fun DiscoverTab(
     onPlaySingle: (AlbumRef, List<String>) -> Unit,
     /** Where the front page was scrolled to, kept while other pages and tabs are shown. */
     scroll: DiscoverScroll,
+    /** Search, with Back to the page it was opened from. */
+    searchScreen: @Composable (onBack: () -> Unit) -> Unit,
 ) {
     val top = stack.lastOrNull()
     val back = { onNavigate(stack.dropLast(1)) }
@@ -209,6 +215,7 @@ internal fun DiscoverTab(
     val singles = rememberSinglePlay(onPlaySingle) { push(AlbumRoutes.album(it)) }
     when {
         top == null -> DiscoverFront(playlistsVm, albumsVm, accountVm, ui, push, onPlayList, onAccount, onLibrary, singles, scroll)
+        top == DiscoverRoutes.SEARCH -> searchScreen(back)
         top == DiscoverRoutes.FOLLOWS -> FollowsPage(accountVm, ui, back, onPlayList, onShuffleList, onBoost)
         top == DiscoverRoutes.NEW_MUSIC -> NewMusicPage(accountVm, ui, back, singles)
         top == DiscoverRoutes.MOST_FAVORITED -> MostFavoritedPage(accountVm, ui, back, onPlayList, onShuffleList, onBoost)
@@ -311,6 +318,20 @@ private fun DiscoverFront(
                 "Discover", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
+        }
+        // The search bar, moved here from Home (Reed, 2026-12-24).
+        item(key = "search") {
+            Surface(
+                onClick = { open(DiscoverRoutes.SEARCH) }, shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().height(52.dp),
+            ) {
+                Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Search songs, artists and albums", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
         }
         rail(scroll, "charts", "Charts") {
             items(DISCOVER_CHARTS, key = { "c" + it.kind.name + it.period.name }) { c ->

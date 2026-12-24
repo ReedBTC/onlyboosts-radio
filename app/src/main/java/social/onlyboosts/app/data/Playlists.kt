@@ -38,12 +38,27 @@ data class Playlist(
      * test as [PlaylistTrack.isMusic]). Null until the site sends it, which reads as none.
      */
     val nonMusic: Int? = null,
+    /**
+     * The npub of the playlist's maker, as the site's directory names it (`owner_npub`): the account a playlist made on
+     * Boost Me Bitch was made under, or the npub its own feed declares. My Playlists is the member's own (Reed,
+     * 2026-12-24). Never shown.
+     */
+    val ownerNpub: String? = null,
 ) {
     /** The size the app shows: the playlist's music. The app never lists, counts or plays the rest. */
     val musicSongs: Int get() = (songs - (nonMusic ?: 0)).coerceAtLeast(0)
 
     /** The site says it has entries and not one of them is music: the app does not show it. */
     val hasNoMusic: Boolean get() = nonMusic != null && songs > 0 && nonMusic >= songs
+}
+
+/**
+ * The playlists the member with [pubkeyHex] made: the site's own rule for a member's page (the maker the directory
+ * names), in the directory's order. None when logged out.
+ */
+internal fun List<Playlist>.madeBy(pubkeyHex: String?): List<Playlist> {
+    val npub = pubkeyHex?.let { runCatching { social.onlyboosts.app.nostr.Bech32.npubFromHex(it.lowercase()) }.getOrNull() } ?: return emptyList()
+    return filter { it.ownerNpub == npub }
 }
 
 /** One entry of a playlist, at the curator's [position] (positions skip; they are never renumbered). */
@@ -131,11 +146,12 @@ class PlaylistRepository(
     suspend fun directory(): Directory? = directoryLock.withLock {
         withContext(Dispatchers.IO) {
             val saved = readDirectory()
-            if (saved != null && now() - saved.fetchedAt < DIRECTORY_MAX_AGE_MS) return@withContext saved.visible()
+            // A copy saved before the app read the makers is read again once, so My Playlists has them at once.
+            if (saved != null && saved.version >= DIRECTORY_VERSION && now() - saved.fetchedAt < DIRECTORY_MAX_AGE_MS) return@withContext saved.visible()
             refreshExcludes()
             val fresh = try { fetchDirectory() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
             if (fresh != null) {
-                val out = SavedDirectory(now(), fresh)
+                val out = SavedDirectory(now(), fresh, DIRECTORY_VERSION)
                 write(directoryFile, json.encodeToString(SavedDirectory.serializer(), out))
                 out.visible()
             } else {
@@ -338,7 +354,7 @@ class PlaylistRepository(
     }
 
     @Serializable
-    private data class SavedDirectory(val fetchedAt: Long, val playlists: List<Playlist>)
+    private data class SavedDirectory(val fetchedAt: Long, val playlists: List<Playlist>, val version: Int = 0)
 
     @Serializable
     private data class SavedExcludes(val fetchedAt: Long, val excludes: Excludes)
@@ -383,6 +399,7 @@ class PlaylistRepository(
         val changed: Long? = null,
         @SerialName("in_pi") val inPi: Boolean? = null,
         @SerialName("non_music") val nonMusic: Int? = null,
+        @SerialName("owner_npub") val ownerNpub: String? = null,
     ) {
         fun toPlaylist(): Playlist? {
             val g = guid?.trim()?.takeIf { it.isNotEmpty() && it.length <= GUID_MAX } ?: return null
@@ -397,6 +414,7 @@ class PlaylistRepository(
                 // False and null both mean no heart (the site's rule).
                 inPi = inPi == true,
                 nonMusic = nonMusic?.takeIf { it >= 0 },
+                ownerNpub = ownerNpub?.trim()?.lowercase()?.takeIf { it.startsWith("npub1") && it.length <= NPUB_MAX },
             )
         }
     }
@@ -475,6 +493,9 @@ class PlaylistRepository(
         private val locks = ConcurrentHashMap<String, Mutex>()
 
         const val DIRECTORY_MAX_AGE_MS = 6 * 60 * 60 * 1000L
+        /** The saved directory's shape: 1 since it carries each playlist's maker. An older copy is read again once. */
+        const val DIRECTORY_VERSION = 1
+        private const val NPUB_MAX = 100
         /** Until the site's `changed` stamp is live, a copy is read again after a week whatever the directory says. */
         const val SAFETY_REFETCH_MS = 7 * 24 * 60 * 60 * 1000L
         /** The API's largest page of songs. */

@@ -79,6 +79,7 @@ import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.data.Pin
 import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.data.Playlist
+import social.onlyboosts.app.data.madeBy
 import social.onlyboosts.app.data.PlaylistRepository
 import social.onlyboosts.app.data.PlaylistTrack
 import social.onlyboosts.app.favorites.FavoritesRepository
@@ -225,7 +226,8 @@ internal object PlaylistRoutes {
 }
 
 /**
- * The Playlists tab (Reed, 2026-12-20): Browse Playlists at the top, then the playlists the member has favorited.
+ * The Playlists tab (Reed, 2026-12-20): Browse Playlists at the top, then the playlists the member made (Reed,
+ * 2026-12-24: "browse playlist and then My Playlists and then favorite playlist below that"), then the ones favorited.
  * The front page is the same for everyone, so the way to the favorites is always in one place: with none favorited,
  * or logged out, it says how they get there (Reed, after trying it logged out: "I don't know how to get back to my
  * favorite playlists"). [stack] is where the listener is inside the tab, newest last; empty is the front page.
@@ -279,13 +281,14 @@ internal fun PlaylistsTab(
                 mine, accountVm, loading = favorites is FavoritesState.Loading, loggedOut = favorites is FavoritesState.LoggedOut,
                 directory = directory, pinned = pinned, onPin = vm::setPinned,
                 onBrowse = { onNavigate(stack + PlaylistRoutes.BROWSE) }, onOpen = open, onAccount = onAccount,
+                onRetry = vm::retryDirectory,
                 showTitle = showTitle,
             )
         }
     }
 }
 
-/** The tab's front page: Browse Playlists, then the member's favorite playlists, or how a playlist gets there. */
+/** The tab's front page: Browse Playlists, then the member's own playlists and favorite playlists, or how they get there. */
 @Composable
 private fun YourPlaylists(
     mine: List<FavoritesRepository.Row>,
@@ -298,9 +301,17 @@ private fun YourPlaylists(
     onBrowse: () -> Unit,
     onOpen: (String) -> Unit,
     onAccount: () -> Unit,
+    onRetry: () -> Unit,
     showTitle: Boolean,
 ) {
     val listed = (directory as? DirectoryState.Ready)?.playlists?.associateBy { it.guid }
+    val account by accountVm.account.collectAsStateWithLifecycle()
+    // My Playlists: the ones OnlyBoosts names this member as the maker of, the site's rule for a member's page. Read
+    // from the directory the tab already holds, so they cost no request of their own.
+    val made = remember(directory, account?.pubkey) { (directory as? DirectoryState.Ready)?.playlists.orEmpty().madeBy(account?.pubkey) }
+    val note: @Composable (String) -> Unit = {
+        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     LazyColumn(contentPadding = PaddingValues(20.dp, if (showTitle) 20.dp else 8.dp, 20.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item(key = "title") {
             if (showTitle) {
@@ -324,6 +335,30 @@ private fun YourPlaylists(
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+        item(key = "made-head") {
+            Spacer(Modifier.height(16.dp))
+            Text("My Playlists", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            when {
+                account == null -> note("Log in and the playlists you make are listed here.")
+                directory is DirectoryState.Loading -> note("Reading the playlists on OnlyBoosts")
+                directory is DirectoryState.Failed -> {
+                    note("Couldn't reach OnlyBoosts.")
+                    TextButton(onClick = onRetry, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("Try Again") }
+                }
+                made.isEmpty() -> note("None yet. A playlist you make on Boost Me Bitch is listed here once OnlyBoosts carries it.")
+            }
+        }
+        items(made, key = { "made" + it.guid }) { p ->
+            PlaylistRow(
+                p.title, sizeAndMaker(p), p.artUrl, dimmed = false, onClick = { onOpen(p.guid) },
+                pin = PinChoice(p.guid in pinned) { on -> onPin(Pins.of(p), on) },
+                heart = playlistHeart(accountVm, p.guid, inPi = p.inPi),
+                station = StationItem.Source(playlistSource(p)),
+            )
+        }
+        item(key = "fav-head") {
             Spacer(Modifier.height(16.dp))
             Text("Favorite Playlists", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
