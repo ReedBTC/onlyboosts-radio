@@ -26,6 +26,8 @@ data class DiscoverAlbum(
     val publisher: String? = null,
     /** How many of the member's favorite songs it holds, for Albums From Your Favorite Songs; 0 elsewhere. */
     val favoriteSongs: Int = 0,
+    /** A feed of one song, where the site says so (New and Noteworthy Music); false where it doesn't. */
+    val single: Boolean = false,
 ) {
     fun ref() = AlbumRef(guid, title, artist.ifBlank { null }, artUrl, feedUrl)
 }
@@ -77,6 +79,7 @@ class TopAlbums(
     private data class Row(
         val guid: String? = null, val title: String? = null, val img: String? = null, val art2: String? = null,
         val feed: String? = null, val medium: String? = null, val author: String? = null, val publisher: String? = null,
+        val single: Boolean? = null,
     )
 
     @Serializable
@@ -100,6 +103,7 @@ class TopAlbums(
                 DiscoverAlbum(
                     guid, r.title?.trim().orEmpty().ifEmpty { "Untitled" }, r.author?.trim().orEmpty(), web(r.art2) ?: web(r.img), web(r.feed),
                     publisher = r.publisher?.trim()?.takeIf { it.isNotEmpty() },
+                    single = r.single == true,
                 )
             }
             return Page(albums, a.nextOffset)
