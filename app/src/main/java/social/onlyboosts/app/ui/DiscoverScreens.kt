@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
@@ -69,9 +70,9 @@ import social.onlyboosts.app.radio.StationItem
 import social.onlyboosts.app.radio.StationSource
 
 /*
- * The Discover tab (PLAN.md, Library and Discover; approved by Reed, 2026-12-23): rails of square cards and nothing
- * else, as the website's home page. Songs Recommended For You, the nine charts, Discover Playlists, New and
- * Noteworthy Music (shown once OB-web's address answers) and Top Songs From Your Nostr Follows.
+ * The Discover tab (PLAN.md, Library and Discover; approved by Reed, 2026-12-23, ordered 2026-12-24): rails of square
+ * cards and nothing else, as the website's home page. Charts, Discover Playlists, Recommended Songs, Albums and
+ * Artists, Top Songs From Your Nostr Follows, and New and Noteworthy Music (shown once OB-web's address answers).
  */
 
 /** What a chart ranks. */
@@ -140,6 +141,7 @@ internal object DiscoverCharts {
 @Composable
 internal fun DiscoverTab(
     playlistsVm: PlaylistsViewModel,
+    albumsVm: AlbumsViewModel,
     accountVm: AccountViewModel,
     ui: PlayerUi,
     stack: List<String>,
@@ -148,6 +150,8 @@ internal fun DiscoverTab(
     onShuffleList: (String, List<Song>) -> Unit,
     onBoost: (Song) -> Unit,
     onAccount: () -> Unit,
+    /** A rail's heading: its page in the Library (Discover Songs, Albums or Artists). */
+    onLibrary: (LibraryView) -> Unit,
     /** A playlist opened from Discover: its screen, with Back to Discover. */
     playlistScreen: @Composable (route: String, onBack: () -> Unit) -> Unit,
     albumScreen: @Composable (AlbumRef, onBack: () -> Unit) -> Unit,
@@ -156,7 +160,7 @@ internal fun DiscoverTab(
     val back = { onNavigate(stack.dropLast(1)) }
     val push: (String) -> Unit = { onNavigate(stack + it) }
     when {
-        top == null -> DiscoverFront(playlistsVm, accountVm, ui, push, onPlayList, onAccount)
+        top == null -> DiscoverFront(playlistsVm, albumsVm, accountVm, ui, push, onPlayList, onAccount, onLibrary)
         PlaylistRoutes.guidOf(top) != null -> playlistScreen(top, back)
         AlbumRoutes.refOf(top) != null -> albumScreen(AlbumRoutes.refOf(top)!!, back)
         ArtistRoutes.artistOf(top) != null ->
@@ -177,11 +181,13 @@ internal fun DiscoverTab(
 @Composable
 private fun DiscoverFront(
     playlistsVm: PlaylistsViewModel,
+    albumsVm: AlbumsViewModel,
     accountVm: AccountViewModel,
     ui: PlayerUi,
     open: (String) -> Unit,
     onPlayList: (String, List<Song>, Song) -> Unit,
     onAccount: () -> Unit,
+    onLibrary: (LibraryView) -> Unit,
 ) {
     val context = LocalContext.current
     val favorites by accountVm.favorites.collectAsStateWithLifecycle()
@@ -198,6 +204,16 @@ private fun DiscoverFront(
     LaunchedEffect(Unit) { playlistsVm.loadDirectory() }
     val playlists = (directory as? DirectoryState.Ready)?.let { d -> d.playlists.filterNot { it.guid in d.noMusic } }
     val newMusic by produceState<List<DiscoverAlbum>?>(null) { value = DiscoverRails.newMusic(context) }
+    // Recommended Albums: Discover Albums' first two sections (albums of your favorite songs, then Albums For You).
+    val albumsSt by albumsVm.discover.collectAsStateWithLifecycle()
+    LaunchedEffect(loggedIn) { if (loggedIn) albumsVm.openDiscover() }
+    val snap = (favorites as? FavoritesState.Loaded)?.snapshot
+    LaunchedEffect(snap?.songAlbums) { albumsVm.setFavoriteSongAlbums(snap?.songAlbums.orEmpty()) }
+    // Recommended Artists: Discover Artists' first section, the artists behind the favorite albums and songs.
+    val behind = snap?.favoriteArtists.orEmpty()
+    val artistNames by produceState(emptyMap<String, Artists.Artist>(), behind.map { it.guid }) {
+        value = Artists.named(context, behind.map { it.guid })
+    }
     val account by accountVm.account.collectAsStateWithLifecycle()
     var followsAttempt by remember { mutableIntStateOf(0) }
     var followsTried by remember { mutableStateOf(false) }
@@ -209,37 +225,24 @@ private fun DiscoverFront(
         followsTried = true
     }
 
+    val songs = forYou
+    val albums = albumsSt.let { st -> (st.fromFavorites + st.forYou).distinctBy { it.guid } }
+    val artists = behind.map { b ->
+        val n = artistNames[b.guid]
+        Artists.Artist(b.guid, n?.title ?: b.title, n?.img) to b.favorites
+    }
+    val note: @Composable (String) -> Unit = {
+        Text(it, modifier = Modifier.width(240.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    // Reed's order (2026-12-24): Charts, Discover Playlists, Recommended Songs, Albums and Artists (each heading opens
+    // its page in the Library), Top Songs From Your Nostr Follows, then New and Noteworthy Music.
     LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
         item(key = "title") {
             Text(
                 "Discover", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
-        }
-        val songs = forYou
-        rail("forYou", "Songs Recommended For You") {
-            when {
-                !loggedIn -> item(key = "out") {
-                    Column(Modifier.width(240.dp)) {
-                        Text(
-                            "Log in and the songs picked for you from your favorites are here.",
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        TextButton(onClick = onAccount) { Text("Log In") }
-                    }
-                }
-                songs == null -> item(key = "loading") { CardSpinner() }
-                songs.isEmpty() -> item(key = "none") {
-                    Text(
-                        "Favorite a few songs and the songs picked for you appear here.", modifier = Modifier.width(240.dp),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                else -> items(songs, key = { "s" + it.id }) { s ->
-                    val playing = ui.nowPlaying?.id == s.id
-                    SquareCard(s.title, s.artist, s.artUrl, highlight = playing) { onPlayList("Songs Recommended For You", songs, s) }
-                }
-            }
         }
         rail("charts", "Charts") {
             items(DISCOVER_CHARTS, key = { "c" + it.kind.name + it.period.name }) { c ->
@@ -260,11 +263,38 @@ private fun DiscoverFront(
                 }
             }
         }
-        // Shown once OnlyBoosts answers its address (OB-web's, on its way), and never empty.
-        newMusic?.takeIf { it.isNotEmpty() }?.let { albums ->
-            rail("newMusic", "New and Noteworthy Music") {
-                items(albums, key = { "n" + it.guid }) { a ->
+        rail("songs", "Recommended Songs", onMore = { onLibrary(LibraryView.Songs) }) {
+            when {
+                // Logged out, one note says what logging in brings; the album and artist rails wait for it.
+                !loggedIn -> item(key = "out") {
+                    Column(Modifier.width(240.dp)) {
+                        Text(
+                            "Log in and the songs, albums and artists picked for you from your favorites are here.",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = onAccount) { Text("Log In") }
+                    }
+                }
+                songs == null -> item(key = "loading") { CardSpinner() }
+                songs.isEmpty() -> item(key = "none") { note("Favorite a few songs and the songs picked for you appear here.") }
+                else -> items(songs, key = { "s" + it.id }) { s ->
+                    SquareCard(s.title, s.artist, s.artUrl, highlight = ui.nowPlaying?.id == s.id) { onPlayList("Recommended Songs", songs, s) }
+                }
+            }
+        }
+        if (loggedIn) {
+            rail("albums", "Recommended Albums", onMore = { onLibrary(LibraryView.Albums) }) {
+                if (albums.isEmpty()) item(key = "none") { note("Favorite a few songs and the albums picked for you appear here.") }
+                else items(albums, key = { "a" + it.guid }) { a ->
                     SquareCard(a.title, a.artist, a.artUrl) { open(AlbumRoutes.album(a.ref())) }
+                }
+            }
+            rail("artists", "Recommended Artists", onMore = { onLibrary(LibraryView.Artists) }) {
+                if (artists.isEmpty()) item(key = "none") { note("Favorite some music and the artists behind it appear here.") }
+                else items(artists, key = { "r" + it.first.guid }) { (a, n) ->
+                    SquareCard(a.title ?: "Unknown artist", if (n == 1) "1 of your favorites" else "$n of your favorites", a.art, round = true) {
+                        open(ArtistRoutes.artist(a))
+                    }
                 }
             }
         }
@@ -287,12 +317,7 @@ private fun DiscoverFront(
                     }
                 }
                 fromFollows == null -> item(key = "loading") { CardSpinner() }
-                fromFollows.isEmpty() -> item(key = "none") {
-                    Text(
-                        "Nobody you follow on Nostr has boosted a song yet.", modifier = Modifier.width(240.dp),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                fromFollows.isEmpty() -> item(key = "none") { note("Nobody you follow on Nostr has boosted a song yet.") }
                 else -> items(fromFollows, key = { "f" + it.id }) { s ->
                     SquareCard(s.title, s.artist, s.artUrl, highlight = ui.nowPlaying?.id == s.id) {
                         onPlayList("Top Songs From Your Nostr Follows", fromFollows, s)
@@ -300,17 +325,33 @@ private fun DiscoverFront(
                 }
             }
         }
+        // Shown once OnlyBoosts answers its address (OB-web's, on its way), and never empty.
+        newMusic?.takeIf { it.isNotEmpty() }?.let { fresh ->
+            rail("newMusic", "New and Noteworthy Music") {
+                items(fresh, key = { "n" + it.guid }) { a ->
+                    SquareCard(a.title, a.artist, a.artUrl) { open(AlbumRoutes.album(a.ref())) }
+                }
+            }
+        }
     }
 }
 
-/** One rail: its heading, then its cards in a row that scrolls sideways. */
-private fun LazyListScope.rail(key: String, title: String, cards: LazyListScope.() -> Unit) {
+/** One rail: its heading (a link, with an arrow, where [onMore] is given), then its cards in a row that scrolls sideways. */
+private fun LazyListScope.rail(key: String, title: String, onMore: (() -> Unit)? = null, cards: LazyListScope.() -> Unit) {
     item(key = "rail-$key") {
         Column(Modifier.padding(top = 16.dp)) {
-            Text(
-                title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            )
+            Row(
+                Modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(8.dp))
+                    .then(if (onMore != null) Modifier.clickable(onClickLabel = "Open $title", onClick = onMore) else Modifier)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                if (onMore != null) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                }
+            }
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { cards() }
         }
     }

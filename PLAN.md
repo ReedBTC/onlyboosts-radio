@@ -884,7 +884,10 @@ leaves room for Discover.
   as the site writes it); an artist's page lists their albums on OnlyBoosts, each opening its album. A playlist or an album opened from the Library takes the whole screen, with
   its own Back. Room is left for discovery rails in each kind later, without overdoing it, since Discover is its own tab.
 - **Discover** (approved by Reed, 2026-12-23): rails of square cards and nothing else, as the website's home page.
-  Each rail scrolls sideways. In order:
+  Each rail scrolls sideways. Reed's order since 2026-12-24: Charts, Discover Playlists, Recommended Songs,
+  Recommended Albums, Recommended Artists, Top Songs From Your Nostr Follows, New and Noteworthy Music. The three
+  Recommended headings open their Library page (Discover Songs, Albums, Artists); Recommended Albums is Discover
+  Albums' first two sections, Recommended Artists Discover Artists' first. As first planned:
   1. **Songs Recommended For You**: For You's songs; a tap plays them from that song.
   2. **Charts**: nine cards, songs, albums and artists (Reed, 2026-12-24: that order) for the past week, then the
      past month, then the past year. A card shows its chart's current number one. It opens like a playlist: the chart's name, then

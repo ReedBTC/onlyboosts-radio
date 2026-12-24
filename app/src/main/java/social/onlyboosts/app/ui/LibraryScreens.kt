@@ -193,7 +193,7 @@ internal fun LibrarySongs(
     }
 }
 
-private const val DISCOVER_SONGS = "discover-songs"
+internal const val DISCOVER_SONGS = "discover-songs"
 
 /** How many of the chart's songs Discover Songs lists. */
 private const val TOP_SONGS = 100

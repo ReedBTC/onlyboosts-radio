@@ -242,6 +242,9 @@ fun AppRoot(
     // A station that couldn't start: the player closes, so the reason, on Home or Stations, can be read.
     LaunchedEffect(ui.message) { if (ui.message != null && (tab == Tab.Home || tab == Tab.Stations)) nowPlayingOpen = false }
     val pins by Pins.pins.collectAsStateWithLifecycle()
+    // The Library's own searches, cleared when a Discover heading opens their page fresh.
+    val songSearch: SongSearchViewModel = viewModel()
+    val artistSearch: ArtistSearchViewModel = viewModel()
     // An album opened from an artist or a chart: the same screen as the Library's Albums, with Back to where it was opened.
     val LibraryAlbumScreen: @Composable (AlbumRef, () -> Unit) -> Unit = { ref, back ->
         val favState by accountVm.favorites.collectAsStateWithLifecycle()
@@ -435,11 +438,22 @@ fun AppRoot(
                         onRestore = vm::restoreStation,
                     )
                     Tab.Discover -> DiscoverTab(
-                        playlistsVm, accountVm, ui,
+                        playlistsVm, albumsVm, accountVm, ui,
                         stack = discoverStack, onNavigate = { discoverStack = it },
                         onPlayList = vm::playSongList, onShuffleList = vm::shuffleSongList,
                         onBoost = { boostVm.open(it.toNowPlaying()) },
                         onAccount = { tab = Tab.Account },
+                        onLibrary = { view ->
+                            // The Library's Discover page for that kind, with Back to the kind's front page there.
+                            when (view) {
+                                LibraryView.Songs -> { songSearch.setQuery(""); songsStack = listOf(DISCOVER_SONGS) }
+                                LibraryView.Albums -> albumStack = listOf(AlbumRoutes.DISCOVER)
+                                LibraryView.Artists -> { artistSearch.setQuery(""); artistsStack = listOf(ArtistRoutes.DISCOVER) }
+                                LibraryView.Playlists -> playlistStack = emptyList()
+                            }
+                            libraryView = view
+                            tab = Tab.Library
+                        },
                         playlistScreen = { route, back ->
                             PlaylistsTab(
                                 playlistsVm, accountVm, ui,
