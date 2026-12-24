@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -49,6 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -89,8 +92,9 @@ internal enum class ChartKind(val plural: String) { SONG("Songs"), ALBUM("Albums
  * A chart's period. Each is a rolling window (the API's `range`), so the labels say "Past Week", never "Weekly Chart":
  * the website's weekly board runs Monday to Sunday and can have another number one (OB-web, 2026-12-23).
  */
-internal enum class ChartPeriod(val start: RadioSettings.Start) {
-    WEEK(RadioSettings.Start.WEEK), MONTH(RadioSettings.Start.MONTH), YEAR(RadioSettings.Start.YEAR);
+/** Each period's card color (Reed, 2026-12-24: the charts get their own cards), so a period's three cards go together. */
+internal enum class ChartPeriod(val start: RadioSettings.Start, val color: CardColor) {
+    WEEK(RadioSettings.Start.WEEK, CardColor.BLUE), MONTH(RadioSettings.Start.MONTH, CardColor.PURPLE), YEAR(RadioSettings.Start.YEAR, CardColor.ORANGE);
     val range: String get() = start.range!!
     val label: String get() = start.label
 }
@@ -139,11 +143,39 @@ internal object DiscoverCharts {
         return page.copy(albums = page.albums.filter { it.guid !in excluded })
     }
 
-    /** A chart's number one's picture, for its card. */
-    suspend fun cover(context: Context, c: ChartId): String? = when (c.kind) {
-        ChartKind.SONG -> songs(context, c.period)?.firstOrNull()?.artUrl
-        ChartKind.ARTIST -> Artists.top(context, 0, c.period.range)?.artists?.firstOrNull()?.art
-        ChartKind.ALBUM -> albums(context, c.period, 0)?.albums?.firstOrNull()?.artUrl
+    /** A chart's number one, for its card: its picture in the card's middle, its name under the card. */
+    suspend fun numberOne(context: Context, c: ChartId): NumberOne? = when (c.kind) {
+        ChartKind.SONG -> songs(context, c.period)?.firstOrNull()?.let { NumberOne(it.artUrl, it.title, it.artist) }
+        ChartKind.ARTIST -> Artists.top(context, 0, c.period.range)?.artists?.firstOrNull()?.let { NumberOne(it.art, it.title ?: "Unknown artist", null) }
+        ChartKind.ALBUM -> albums(context, c.period, 0)?.albums?.firstOrNull()?.let { NumberOne(it.artUrl, it.title, it.artist.ifBlank { null }) }
+    }
+}
+
+internal data class NumberOne(val art: String?, val name: String, val by: String?)
+
+/**
+ * A chart's own card (Reed, 2026-12-24: the number one's picture alone made a period's three cards look alike, "it's
+ * all because of that song"): the period's color, OnlyBoosts and the chart's name on it, and the number one's picture
+ * small in its middle. Under it, the number one by name; the chart's name until that is known.
+ */
+@Composable
+private fun ChartCard(c: ChartId, one: NumberOne?, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    val white = Color.White
+    Column(Modifier.width(CARD).clip(shape).clickable(onClickLabel = "Open ${c.title}, ${c.period.label}", onClick = onClick)) {
+        Column(Modifier.size(CARD).clip(shape).background(Brush.linearGradient(listOf(c.period.color.light, c.period.color.dark))).padding(12.dp)) {
+            Text("OnlyBoosts", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = white.copy(alpha = 0.85f), maxLines = 1)
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val inset = if (c.kind == ChartKind.ARTIST) CircleShape else RoundedCornerShape(8.dp)
+                Box(Modifier.size(56.dp).shadow(6.dp, inset).clip(inset).background(white.copy(alpha = 0.2f))) {
+                    one?.art?.let { Artwork(it, Modifier.fillMaxSize()) }
+                }
+            }
+            Text(c.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = white, maxLines = 1)
+            Text(c.period.label, style = MaterialTheme.typography.labelMedium, color = white.copy(alpha = 0.85f), maxLines = 1)
+        }
+        Spacer(Modifier.height(8.dp))
+        CardCaption(one?.let { "No. 1: ${it.name}" } ?: "${c.title}, ${c.period.label}", one?.by, highlight = false)
     }
 }
 
@@ -217,8 +249,8 @@ private fun DiscoverFront(
             ForYouRepository.savedSongs(context).filter { it.because?.kind != Song.Because.POPULAR && keep(it) }
         scroll.forYou = value
     }
-    val covers by produceState(emptyMap<ChartId, String?>()) {
-        value = coroutineScope { DISCOVER_CHARTS.map { c -> async { c to DiscoverCharts.cover(context, c) } }.awaitAll().toMap() }
+    val numberOnes by produceState(emptyMap<ChartId, NumberOne?>()) {
+        value = coroutineScope { DISCOVER_CHARTS.map { c -> async { c to DiscoverCharts.numberOne(context, c) } }.awaitAll().toMap() }
     }
     val directory by playlistsVm.directory.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { playlistsVm.loadDirectory() }
@@ -274,7 +306,7 @@ private fun DiscoverFront(
         }
         rail(scroll, "charts", "Charts") {
             items(DISCOVER_CHARTS, key = { "c" + it.kind.name + it.period.name }) { c ->
-                SquareCard(c.title, c.period.label, covers[c], round = c.kind == ChartKind.ARTIST) { open(DiscoverRoutes.chart(c)) }
+                ChartCard(c, numberOnes[c]) { open(DiscoverRoutes.chart(c)) }
             }
         }
         rail(scroll, "playlists", "Discover Playlists") {
@@ -450,20 +482,27 @@ private fun SquareCard(
             }
         }
         Spacer(Modifier.height(8.dp))
-        // Every card keeps room for two lines of name and one under it, so a rail stays one height as it scrolls
-        // (Reed, 2026-12-24: the rows below moved up and down with each longer name). The line under sits right
-        // under the name; what room is left over falls below it.
-        val name = MaterialTheme.typography.bodyLarge
-        val under = MaterialTheme.typography.bodySmall
-        val room = with(LocalDensity.current) { (name.lineHeight * 2).toDp() + under.lineHeight.toDp() }
-        Column(Modifier.height(room)) {
-            Text(
-                title, style = name, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
-            subtitle?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = under, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        CardCaption(title, subtitle, highlight)
+    }
+}
+
+/**
+ * A card's name and the line under it. Every card keeps room for two lines of name and one under it, so a rail stays
+ * one height as it scrolls (Reed, 2026-12-24: the rows below moved up and down with each longer name). The line under
+ * sits right under the name; what room is left over falls below it.
+ */
+@Composable
+private fun CardCaption(title: String, subtitle: String?, highlight: Boolean) {
+    val name = MaterialTheme.typography.bodyLarge
+    val under = MaterialTheme.typography.bodySmall
+    val room = with(LocalDensity.current) { (name.lineHeight * 2).toDp() + under.lineHeight.toDp() }
+    Column(Modifier.height(room)) {
+        Text(
+            title, style = name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
+        subtitle?.takeIf { it.isNotBlank() }?.let {
+            Text(it, style = under, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -890,7 +890,9 @@ leaves room for Discover.
   Albums is Discover Albums' first two sections, Recommended Artists Discover Artists' first. The New and Noteworthy
   and follows headings open the whole list on a page of its own (the follows' with Play and Shuffle; no Add to
   Station for now, Reed's call the same day). A New and Noteworthy single plays its song from its card or row; an
-  album opens. No All Time charts (Reed, 2026-12-24: the year is close enough).
+  album opens. No All Time charts (Reed, 2026-12-24: the year is close enough). A chart's card is its own design (Reed, the same day: the number one's picture made a period's three
+  cards look alike): the period's color, OnlyBoosts and the chart's name on it, the number one's picture small in its
+  middle, and the number one named under it.
   **Back goes where the listener came from** (Reed, 2026-12-24): from a Library page a Recommended heading opened, Back
   returns to Discover, where it was scrolled, and the Library is left as it was; a jump to another tab (a Log In
   button) returns to that tab. As first planned:
