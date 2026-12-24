@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 import social.onlyboosts.app.data.AlbumRef
 import social.onlyboosts.app.data.ChartRepository
 import social.onlyboosts.app.data.DiscoverAlbum
+import social.onlyboosts.app.data.DiscoverRails
 import social.onlyboosts.app.data.ForYouRepository
 import social.onlyboosts.app.data.Playlist
 import social.onlyboosts.app.data.PlaylistRepository
@@ -69,12 +70,12 @@ import social.onlyboosts.app.radio.StationSource
 
 /*
  * The Discover tab (PLAN.md, Library and Discover; approved by Reed, 2026-12-23): rails of square cards and nothing
- * else, as the website's home page. Songs Recommended For You, the nine charts, then Discover Playlists. New and
- * Noteworthy Music and the songs your Nostr follows boost come next (the first waits for an endpoint from OB-web).
+ * else, as the website's home page. Songs Recommended For You, the nine charts, Discover Playlists, New and
+ * Noteworthy Music (shown once OB-web's address answers) and Top Songs From Your Nostr Follows.
  */
 
 /** What a chart ranks. */
-internal enum class ChartKind(val plural: String) { SONG("Songs"), ARTIST("Artists"), ALBUM("Albums") }
+internal enum class ChartKind(val plural: String) { SONG("Songs"), ALBUM("Albums"), ARTIST("Artists") }
 
 /**
  * A chart's period. Each is a rolling window (the API's `range`), so the labels say "Past Week", never "Weekly Chart":
@@ -91,7 +92,7 @@ internal data class ChartId(val kind: ChartKind, val period: ChartPeriod) {
     val title: String get() = "Top ${kind.plural}"
 }
 
-/** The Charts rail, in Reed's order: song, artist and album, for the week, then the month, then the year. */
+/** The Charts rail, in Reed's order (2026-12-24): song, album and artist, for the week, then the month, then the year. */
 internal val DISCOVER_CHARTS = ChartPeriod.entries.flatMap { p -> ChartKind.entries.map { ChartId(it, p) } }
 
 internal object DiscoverRoutes {
@@ -196,6 +197,17 @@ private fun DiscoverFront(
     val directory by playlistsVm.directory.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { playlistsVm.loadDirectory() }
     val playlists = (directory as? DirectoryState.Ready)?.let { d -> d.playlists.filterNot { it.guid in d.noMusic } }
+    val newMusic by produceState<List<DiscoverAlbum>?>(null) { value = DiscoverRails.newMusic(context) }
+    val account by accountVm.account.collectAsStateWithLifecycle()
+    var followsAttempt by remember { mutableIntStateOf(0) }
+    var followsTried by remember { mutableStateOf(false) }
+    val followsSongs by produceState<List<Song>?>(null, account?.pubkey, followsAttempt) {
+        value = null; followsTried = false
+        val pk = account?.pubkey ?: return@produceState
+        val keep = DiscoverSongLists.keep(context)
+        value = DiscoverRails.followsSongs(context, pk)?.filter(keep)
+        followsTried = true
+    }
 
     LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
         item(key = "title") {
@@ -245,6 +257,46 @@ private fun DiscoverFront(
                 playlists == null -> item(key = "loading") { CardSpinner() }
                 else -> items(playlists, key = { "p" + it.guid }) { p: Playlist ->
                     SquareCard(p.title, p.credit, p.artUrl) { open(PlaylistRoutes.playlist(p.guid)) }
+                }
+            }
+        }
+        // Shown once OnlyBoosts answers its address (OB-web's, on its way), and never empty.
+        newMusic?.takeIf { it.isNotEmpty() }?.let { albums ->
+            rail("newMusic", "New and Noteworthy Music") {
+                items(albums, key = { "n" + it.guid }) { a ->
+                    SquareCard(a.title, a.artist, a.artUrl) { open(AlbumRoutes.album(a.ref())) }
+                }
+            }
+        }
+        val fromFollows = followsSongs
+        rail("follows", "Top Songs From Your Nostr Follows") {
+            when {
+                account == null -> item(key = "out") {
+                    Column(Modifier.width(240.dp)) {
+                        Text(
+                            "Log in and the songs the people you follow on Nostr boost most are here.",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = onAccount) { Text("Log In") }
+                    }
+                }
+                fromFollows == null && followsTried -> item(key = "failed") {
+                    Column(Modifier.width(240.dp)) {
+                        Text("Couldn't read your Nostr follows.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { followsAttempt++ }) { Text("Try Again") }
+                    }
+                }
+                fromFollows == null -> item(key = "loading") { CardSpinner() }
+                fromFollows.isEmpty() -> item(key = "none") {
+                    Text(
+                        "Nobody you follow on Nostr has boosted a song yet.", modifier = Modifier.width(240.dp),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                else -> items(fromFollows, key = { "f" + it.id }) { s ->
+                    SquareCard(s.title, s.artist, s.artUrl, highlight = ui.nowPlaying?.id == s.id) {
+                        onPlayList("Top Songs From Your Nostr Follows", fromFollows, s)
+                    }
                 }
             }
         }

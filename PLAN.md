@@ -886,8 +886,8 @@ leaves room for Discover.
 - **Discover** (approved by Reed, 2026-12-23): rails of square cards and nothing else, as the website's home page.
   Each rail scrolls sideways. In order:
   1. **Songs Recommended For You**: For You's songs; a tap plays them from that song.
-  2. **Charts**: nine cards, Weekly Song Chart, Weekly Artist Chart, Weekly Album Chart, then the three Monthly and
-     the three Yearly. A card shows its chart's current number one. It opens like a playlist: the chart's name, then
+  2. **Charts**: nine cards, songs, albums and artists (Reed, 2026-12-24: that order) for the past week, then the
+     past month, then the past year. A card shows its chart's current number one. It opens like a playlist: the chart's name, then
      the ranked list. A song chart has Play, Shuffle and Add to Station and plays through once as a list; an artist or
      album chart is a list to browse, each row opening its artist or album (Reed: "your suggestion is fine").
   3. **Discover Playlists**.
@@ -897,8 +897,8 @@ leaves room for Discover.
      (OB-back to collect, OB-web to serve). Only a list's public half can be counted.
   Rails 1 to 3 use data the app already reads; built 2026-12-23. The chart cards say Past Week, Past Month and Past
   Year: each is a rolling window, and the website's Weekly Chart (Monday to Sunday) can have another number one
-  (OB-web). New and Noteworthy waits for OB-web's /api/v1/discover/new-music; the Nostr follows rail is a POST of the
-  member's follows (kind 3, at most 5000), cached six hours.
+  (OB-web). New and Noteworthy reads OB-web's /api/v1/discover/new-music and is hidden until it answers; the Nostr
+  follows rail (built 2026-12-24) is a POST of the member's follows (kind 3, at most 5000), cached six hours.
 
 ## Logging In With a Pasted Key (Approved By Reed, 2026-12-22)
 

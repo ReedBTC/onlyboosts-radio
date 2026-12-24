@@ -170,6 +170,12 @@ class ChartRepository(context: Context, private val range: String = "1y") {
         const val MAX_PAGES = 5
 
         // `range` is one of the API's 1w, 1m, 1y, all; the radio offers 1m, 1y and all (RadioSettings).
+        private val rowsJson = Json { ignoreUnknownKeys = true }
+
+        /** Songs from an episodes answer in the chart's shape (a follows chart's, say); null when it can't be read. */
+        internal fun songsOf(body: String, range: String): List<Song>? =
+            try { rowsJson.decodeFromString<ApiPage>(body).episodes.mapNotNull { it.toSong(range) } } catch (e: Exception) { null }
+
         fun chartUrl(range: String, offset: Int = 0) =
             "https://onlyboosts.social/api/v1/episodes?medium=music&sort=chart&range=$range&limit=$PAGE" +
                 (if (offset > 0) "&offset=$offset" else "")
