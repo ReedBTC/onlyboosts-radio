@@ -211,10 +211,11 @@ private fun DiscoverFront(
     val context = LocalContext.current
     val favorites by accountVm.favorites.collectAsStateWithLifecycle()
     val loggedIn = favorites !is FavoritesState.LoggedOut
-    val forYou by produceState<List<Song>?>(null, loggedIn) {
+    val forYou by produceState(scroll.forYou.takeIf { loggedIn }, loggedIn) {
         val keep = DiscoverSongLists.keep(context)
         value = if (!loggedIn) emptyList() else
             ForYouRepository.savedSongs(context).filter { it.because?.kind != Song.Because.POPULAR && keep(it) }
+        scroll.forYou = value
     }
     val covers by produceState(emptyMap<ChartId, String?>()) {
         value = coroutineScope { DISCOVER_CHARTS.map { c -> async { c to DiscoverCharts.cover(context, c) } }.awaitAll().toMap() }
@@ -223,8 +224,8 @@ private fun DiscoverFront(
     LaunchedEffect(Unit) { playlistsVm.loadDirectory() }
     val playlists = (directory as? DirectoryState.Ready)?.let { d -> d.playlists.filterNot { it.guid in d.noMusic } }
     // Loading, then its albums; null once read means it couldn't be, and the rail stays away.
-    var newMusicRead by remember { mutableStateOf(false) }
-    val newMusic by produceState<List<DiscoverAlbum>?>(null) { value = DiscoverRails.newMusic(context); newMusicRead = true }
+    var newMusicRead by remember { mutableStateOf(scroll.newMusic != null) }
+    val newMusic by produceState(scroll.newMusic) { value = DiscoverRails.newMusic(context); newMusicRead = true; scroll.newMusic = value }
     // Recommended Albums: Discover Albums' first two sections (albums of your favorite songs, then Albums For You).
     val albumsSt by albumsVm.discover.collectAsStateWithLifecycle()
     LaunchedEffect(loggedIn) { if (loggedIn) albumsVm.openDiscover() }
@@ -238,12 +239,14 @@ private fun DiscoverFront(
     val account by accountVm.account.collectAsStateWithLifecycle()
     var followsAttempt by remember { mutableIntStateOf(0) }
     var followsTried by remember { mutableStateOf(false) }
-    val followsSongs by produceState<List<Song>?>(null, account?.pubkey, followsAttempt) {
-        value = null; followsTried = false
+    val followsSongs by produceState(scroll.follows.takeIf { scroll.followsOf == account?.pubkey }, account?.pubkey, followsAttempt) {
+        // Another account's list, or Try Again: start from the spinner. Otherwise the last list shows while it's read.
+        if (scroll.followsOf != account?.pubkey || followsAttempt > 0) { value = null; followsTried = false }
         val pk = account?.pubkey ?: return@produceState
         val keep = DiscoverSongLists.keep(context)
         value = DiscoverRails.followsSongs(context, pk)?.filter(keep)
         followsTried = true
+        scroll.follows = value; scroll.followsOf = pk
     }
 
     // A rail shows the first 20; its heading opens the whole list (Reed, 2026-12-24).
@@ -373,10 +376,15 @@ private fun playingAlbum(ui: PlayerUi, guid: String) = ui.nowPlaying?.let { it.p
  * Discover, from another tab or a page opened from it, finds it where the listener left it (Reed, 2026-12-24: "back
  * should take you back to where you came from").
  */
-internal class DiscoverScroll {
-    val column = LazyListState()
+internal class DiscoverScroll(val column: LazyListState) {
     private val rails = HashMap<String, LazyListState>()
     fun rail(key: String) = rails.getOrPut(key) { LazyListState() }
+    // The last lists the rails that load showed, so on return a rail has its cards at once (a rail showing only its
+    // spinner would lose its place along them).
+    var forYou: List<Song>? = null
+    var newMusic: List<DiscoverAlbum>? = null
+    var follows: List<Song>? = null
+    var followsOf: String? = null
 }
 
 /**
@@ -392,9 +400,9 @@ private fun rememberSinglePlay(onPlay: (AlbumRef, List<String>) -> Unit, onOpen:
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf<String?>(null) }
     return SinglePlay(busy) play@{ a ->
-        if (busy != null) return@play
         val ref = a.ref()
         if (!a.single) { onOpen(ref); return@play }
+        if (busy != null) return@play
         busy = a.guid
         scope.launch {
             val songs = try { Albums.songs(context, ref) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
@@ -483,8 +491,8 @@ private fun PageHeader(title: String, line: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun ChartFailed(onRetry: () -> Unit) = Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text("Couldn't read the chart. Check your connection.", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ChartFailed(what: String = "the chart", onRetry: () -> Unit) = Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text("Couldn't read $what. Check your connection.", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
     TextButton(onClick = onRetry) { Text("Try Again") }
 }
 
@@ -506,7 +514,7 @@ private fun SongChart(
     val name = "${c.title}, ${c.period.label}"
     val station = StationItem.Source(StationSource(StationSource.Kind.CHART, count = StationSource.DEFAULT_COUNT, range = c.period.range, title = name))
     SongListPage(
-        accountVm, ui, name, header = { ChartHeader(c, onBack) }, station = station, empty = "No song is on this chart yet.",
+        accountVm, ui, name, header = { ChartHeader(c, onBack) }, station = station, empty = "No song is on this chart yet.", failed = "the chart",
         read = { DiscoverCharts.songs(context, c.period) }, readKey = c, onPlayList = onPlayList, onShuffleList = onShuffleList, onBoost = onBoost,
     )
 }
@@ -530,7 +538,7 @@ private fun FollowsPage(
     SongListPage(
         accountVm, ui, FOLLOWS_TITLE,
         header = { PageHeader(FOLLOWS_TITLE, "What the people you follow on Nostr have boosted most", onBack) },
-        station = null, empty = "Nobody you follow on Nostr has boosted a song yet.",
+        station = null, empty = "Nobody you follow on Nostr has boosted a song yet.", failed = "your Nostr follows",
         read = { pk?.let { DiscoverRails.followsSongs(context, it)?.filter(DiscoverSongLists.keep(context)) } }, readKey = pk,
         onPlayList = onPlayList, onShuffleList = onShuffleList, onBoost = onBoost,
     )
@@ -548,6 +556,8 @@ private fun SongListPage(
     header: @Composable () -> Unit,
     station: StationItem?,
     empty: String,
+    /** What a failed read couldn't read, for its line. */
+    failed: String,
     read: suspend () -> List<Song>?,
     readKey: Any?,
     onPlayList: (String, List<Song>, Song) -> Unit,
@@ -591,7 +601,7 @@ private fun SongListPage(
         val list = songs
         when {
             list == null -> item(key = "loading") { Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
-            readFailed -> item(key = "failed") { ChartFailed { attempt++ } }
+            readFailed -> item(key = "failed") { ChartFailed(failed) { attempt++ } }
             list.isEmpty() -> item(key = "none") {
                 Text(empty, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -625,7 +635,7 @@ private fun NewMusicPage(accountVm: AccountViewModel, ui: PlayerUi, onBack: () -
         }
         val list = albums
         when {
-            list == null && read -> item(key = "failed") { ChartFailed { attempt++ } }
+            list == null && read -> item(key = "failed") { ChartFailed(NEW_MUSIC_TITLE) { attempt++ } }
             list == null -> item(key = "loading") { Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             list.isEmpty() -> item(key = "none") {
                 Text("No music had its first boost in the past 90 days.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -714,7 +724,7 @@ private fun <T : Any> rememberPaged(read: suspend (Int) -> Pair<List<T>, Int?>?)
 private fun <T> PagedFoot(p: Paged<T>, empty: String) {
     when {
         p.loading -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
-        p.failed -> ChartFailed(p.more)
+        p.failed -> ChartFailed(onRetry = p.more)
         !p.done -> LaunchedEffect(p.rows.size) { p.more() }
         p.rows.isEmpty() -> Text(empty, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

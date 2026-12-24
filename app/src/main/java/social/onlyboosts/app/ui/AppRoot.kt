@@ -148,6 +148,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -263,7 +264,9 @@ fun AppRoot(
         }
     }
     // Where Discover's front page was scrolled to, kept while other pages and tabs show.
-    val discoverScroll = remember { DiscoverScroll() }
+    // The page's own place survives a turn of the phone, as a list's does.
+    val discoverColumn = rememberLazyListState()
+    val discoverScroll = remember(discoverColumn) { DiscoverScroll(discoverColumn) }
     val stations by vm.stations.collectAsStateWithLifecycle()
     val deletedStations by Stations.deleted.collectAsStateWithLifecycle()
     // A card's play. A station with nothing in it yet opens its editor instead, where a source is added. While a
