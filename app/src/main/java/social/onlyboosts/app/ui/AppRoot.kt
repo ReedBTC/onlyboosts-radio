@@ -205,8 +205,10 @@ fun AppRoot(
     // The Discover tab: a chart, a playlist, an album or an artist opened from it.
     var discoverStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
     // An album or an artist opened from Song Info (Reed, 2026-12-25), and what was opened from it, newest last. It
-    // shows over whatever tab was under the player, and Back walks back through it to that tab as it was left.
+    // shows over the tab that was under the player ([infoTab]), and Back walks back through it to that tab as it was
+    // left. A jump to another tab (Log In, say) keeps it, so Back from there returns to it; the tab bar drops it.
     var infoStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var infoTab by rememberSaveable { mutableStateOf<Tab?>(null) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     // Your Favorites opened from the Account tab: Back goes back there.
     var favoritesFromAccount by rememberSaveable { mutableStateOf(false) }
@@ -232,7 +234,7 @@ fun AppRoot(
     // Back goes where the listener came from, not one level up (Reed, 2026-12-24). A jump to another tab (a Log In
     // button, say) remembers the tab it left, and Back from the new tab's front page returns there, not Home.
     var cameFrom by rememberSaveable { mutableStateOf<String?>(null) }
-    fun goTo(t: Tab) { if (t != tab) { cameFrom = tab.name; tab = t }; infoStack = emptyList() }
+    fun goTo(t: Tab) { if (t != tab) { cameFrom = tab.name; tab = t } }
     // A Library page opened from a Discover heading: which kind (null if none), and the Library as it was before, so
     // Back from that page returns to Discover and leaves the Library as the listener had it.
     var fromDiscover by rememberSaveable { mutableStateOf<String?>(null) }
@@ -263,6 +265,13 @@ fun AppRoot(
         } else {
             setStack(v, next)
         }
+    }
+    // Song Info's album or artist: over the tab under the player, after what was opened there from Song Info before.
+    fun openFromInfo(route: String) {
+        infoVm.close()
+        nowPlayingOpen = false
+        infoStack = if (infoTab == tab) infoStack + route else listOf(route)
+        infoTab = tab
     }
     // Where Discover's front page was scrolled to, kept while other pages and tabs show.
     // The page's own place survives a turn of the phone, as a list's does.
@@ -575,9 +584,10 @@ fun AppRoot(
                 }
                 // Song Info's album or artist, over the tab, which stays as it was underneath. Its Back is composed
                 // with it, so it comes before the tab's own; the open player's Back still comes first.
-                infoStack.lastOrNull()?.let { top ->
+                infoStack.lastOrNull()?.takeIf { infoTab == tab }?.let { top ->
                     val back = { infoStack = infoStack.dropLast(1) }
-                    BackHandler(enabled = !nowPlayingOpen, onBack = back)
+                    // A station's editor, opened over it from Add to Station, takes Back first.
+                    BackHandler(enabled = !nowPlayingOpen && editingStation == null, onBack = back)
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         val ref = AlbumRoutes.refOf(top)
                         val artist = ArtistRoutes.artistOf(top)
@@ -635,7 +645,7 @@ fun AppRoot(
               if (t == Tab.Home && tab == Tab.Home) { homePin = null; favoritesOpen = false }
               favoritesFromAccount = false
               // A tab chosen from the bar starts a new path: Back from it goes Home, as before.
-              cameFrom = null; fromDiscover = null; infoStack = emptyList()
+              cameFrom = null; fromDiscover = null; infoStack = emptyList(); infoTab = null
               // The tab's own button, pressed while on it, goes back to its front page.
               if (t == Tab.Library && tab == Tab.Library) {
                   if (libraryView == LibraryView.Playlists) playlistStack = emptyList()
@@ -689,8 +699,8 @@ fun AppRoot(
                 info = {
                     SongInfoSheet(
                         infoVm, onDismiss = infoVm::close,
-                        onOpenAlbum = { ref -> infoVm.close(); nowPlayingOpen = false; infoStack = infoStack + AlbumRoutes.album(ref) },
-                        onOpenArtist = { a -> infoVm.close(); nowPlayingOpen = false; infoStack = infoStack + ArtistRoutes.artist(a) },
+                        onOpenAlbum = { ref -> openFromInfo(AlbumRoutes.album(ref)) },
+                        onOpenArtist = { a -> openFromInfo(ArtistRoutes.artist(a)) },
                     )
                 },
                 onClose = { nowPlayingOpen = false },
