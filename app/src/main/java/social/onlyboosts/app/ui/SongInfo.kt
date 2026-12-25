@@ -1,6 +1,7 @@
 package social.onlyboosts.app.ui
 
 import android.app.Application
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +51,7 @@ import social.onlyboosts.app.boost.Boostagram
 import social.onlyboosts.app.boost.OkHttpGet
 import social.onlyboosts.app.boost.Recipient
 import social.onlyboosts.app.boost.ValueApi
+import social.onlyboosts.app.data.AlbumRef
 import social.onlyboosts.app.data.Albums
 import social.onlyboosts.app.data.FeedReader
 import java.time.format.DateTimeFormatter
@@ -57,7 +60,8 @@ import java.time.format.FormatStyle
 /** What the feed says about the song, as Song Info loads it. */
 sealed interface DetailsState {
     data object Loading : DetailsState
-    data class Ready(val details: FeedReader.Details) : DetailsState
+    /** [feedUrl] is the album's address as found, kept so the album opened from here need not look for it again. */
+    data class Ready(val details: FeedReader.Details, val feedUrl: String) : DetailsState
     /** No feed address, or the feed could not be read. */
     data object Missing : DetailsState
 }
@@ -92,7 +96,7 @@ class SongInfoViewModel(app: Application) : AndroidViewModel(app) {
                 // Only the description reads this; the splits below keep the song's own (possibly empty) address.
                 val url = np.feedUrl ?: try { Albums.feedUrlFor(getApplication(), guids[0]) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
                 val got = if (url == null) null else try { feeds.details(url, guids[1]) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-                _details.value = got?.let { DetailsState.Ready(it) } ?: DetailsState.Missing
+                _details.value = if (got != null && url != null) DetailsState.Ready(got, url) else DetailsState.Missing
             },
             loadSplits(np),
         )
@@ -119,6 +123,29 @@ class SongInfoViewModel(app: Application) : AndroidViewModel(app) {
         jobs.forEach { it.cancel() }
         jobs = emptyList()
         _song.value = null
+    }
+}
+
+/**
+ * Song Info's links to the song's album and artist (Reed, 2026-12-25: "if you click on the album, it will bring you to
+ * the album and show you the other tracks on that album. Same with the artist"), kept apart so they can be tested.
+ */
+internal object SongInfoLinks {
+    /** A feed's guid, as an artist's address on OnlyBoosts carries it; anything else in the feed is not followed. */
+    private val GUID = Regex("^[A-Za-z0-9-]{1,64}$")
+
+    /** The album, when the song names one: its own guid and a name to show. */
+    fun album(np: NowPlaying, feedUrl: String?): AlbumRef? {
+        val guids = np.id.split('\n')
+        if (guids.size != 2 || guids[0].isBlank()) return null
+        val title = np.album.trim().ifEmpty { return null }
+        return AlbumRef(guids[0], title, np.artist.trim().ifEmpty { null }, np.artUrl, feedUrl ?: np.feedUrl)
+    }
+
+    /** The artist, when the album's feed names their publisher feed; never a guess from the name alone. */
+    fun artist(np: NowPlaying, details: FeedReader.Details?): Artists.Artist? {
+        val guid = details?.publisherGuid?.trim()?.takeIf { GUID.matches(it) } ?: return null
+        return Artists.Artist(guid, details.publisherTitle ?: np.artist.trim().ifEmpty { null })
     }
 }
 
@@ -153,7 +180,13 @@ internal object SongInfoText {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SongInfoSheet(vm: SongInfoViewModel, onDismiss: () -> Unit) {
+internal fun SongInfoSheet(
+    vm: SongInfoViewModel,
+    onDismiss: () -> Unit,
+    /** The song's album, opened over the screen the player was opened from. */
+    onOpenAlbum: (AlbumRef) -> Unit,
+    onOpenArtist: (Artists.Artist) -> Unit,
+) {
     val np = vm.song.collectAsStateWithLifecycle().value ?: return
     val details by vm.details.collectAsStateWithLifecycle()
     val splits by vm.splits.collectAsStateWithLifecycle()
@@ -161,6 +194,8 @@ internal fun SongInfoSheet(vm: SongInfoViewModel, onDismiss: () -> Unit) {
     fun open(url: String) { if (url.startsWith("https://") || url.startsWith("http://")) runCatching { uri.openUri(url) } }
     val ready = (details as? DetailsState.Ready)?.details
     val guids = np.id.split('\n')
+    val album = SongInfoLinks.album(np, (details as? DetailsState.Ready)?.feedUrl)
+    val artist = SongInfoLinks.artist(np, ready)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
@@ -169,10 +204,13 @@ internal fun SongInfoSheet(vm: SongInfoViewModel, onDismiss: () -> Unit) {
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(np.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    if (np.artist.isNotBlank()) Text(np.artist, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (np.album.isNotBlank() && np.album != np.title) {
-                        Text(np.album, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // The artist and the album open their pages, once Song Info knows where they are.
+                    if (np.artist.isNotBlank()) {
+                        if (artist != null) PageLink(np.artist, MaterialTheme.typography.titleMedium, "Open the artist") { onOpenArtist(artist) }
+                        else Text(np.artist, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
+                    // A title track's album is named too, since it is a link to the rest of the album.
+                    if (album != null) PageLink(album.title, MaterialTheme.typography.bodyMedium, "Open the album") { onOpenAlbum(album) }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -216,6 +254,18 @@ internal fun SongInfoSheet(vm: SongInfoViewModel, onDismiss: () -> Unit) {
             if (guids.size == 2) Boostagram.episodeLink(guids[1], np.title)?.let { link -> LinkRow("Open on OnlyBoosts") { open(link) } }
             ready?.website?.let { site -> LinkRow("Artist’s Website") { open(site) } }
         }
+    }
+}
+
+/** A name that opens its page: the theme's link color and an arrow, so it reads as a way in. */
+@Composable
+private fun PageLink(text: String, style: androidx.compose.ui.text.TextStyle, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = label, onClick = onClick).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = style, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
     }
 }
 

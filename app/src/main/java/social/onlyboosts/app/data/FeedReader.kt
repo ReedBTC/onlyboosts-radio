@@ -118,7 +118,15 @@ class FeedReader(context: Context) {
      * What Song Info shows from the feed: the song's description (else the album's), its release date and the
      * feed's website. Read fresh when the sheet opens and never stored with the song lists. All plain text.
      */
-    data class Details(val description: String?, val aboutAlbum: Boolean, val released: java.time.LocalDate?, val website: String?)
+    data class Details(
+        val description: String?,
+        val aboutAlbum: Boolean,
+        val released: java.time.LocalDate?,
+        val website: String?,
+        /** The artist's publisher feed, as the album names it, for Song Info's link to the artist (Reed, 2026-12-25). */
+        val publisherGuid: String? = null,
+        val publisherTitle: String? = null,
+    )
 
     suspend fun details(feedUrl: String, itemGuid: String): Details? = withContext(Dispatchers.IO) {
         if (!feedUrl.startsWith("https://") && !feedUrl.startsWith("http://")) return@withContext null
@@ -140,36 +148,54 @@ class FeedReader(context: Context) {
         p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         p.setInput(input, null)
         var channelText: String? = null; var website: String? = null
+        var publisherGuid: String? = null; var publisherTitle: String? = null
         var inItem = false; var inImage = false
         var guid: String? = null; var text: String? = null; var summary: String? = null; var date: String? = null
+        // The song's own text, once its item is read. The artist is named in the channel, usually before the items;
+        // when the song comes first, the rest is read for the artist, and a feed that breaks after the song still
+        // gives the song's text.
+        var found: Details? = null
+        fun withArtist(d: Details) = d.copy(website = d.website ?: website, publisherGuid = publisherGuid, publisherTitle = publisherTitle)
         fun textOf(): String? = try { p.nextText() } catch (e: Exception) { null }
-        while (p.next() != XmlPullParser.END_DOCUMENT) {
-            when (p.eventType) {
-                XmlPullParser.START_TAG -> when (p.name) {
-                    "item" -> { inItem = true; guid = null; text = null; summary = null; date = null }
-                    "image" -> if (!inItem) inImage = true
-                    "guid" -> if (inItem) guid = textOf()?.trim()
-                    // The fullest text wins: content:encoded, then description, then itunes:summary.
-                    "content:encoded" -> textOf()?.takeIf { it.isNotBlank() }?.let { if (inItem) text = it else if (channelText == null) channelText = it }
-                    "description" -> textOf()?.takeIf { it.isNotBlank() }?.let { if (inItem) { if (text == null) text = it } else if (!inImage && channelText == null) channelText = it }
-                    "itunes:summary" -> textOf()?.takeIf { it.isNotBlank() }?.let { if (inItem) summary = it else if (channelText == null) channelText = it }
-                    "pubDate" -> if (inItem) date = textOf()?.trim()
-                    "link" -> if (!inItem && !inImage && website == null) textOf()?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { website = it }
-                }
-                XmlPullParser.END_TAG -> when (p.name) {
-                    "image" -> inImage = false
-                    "item" -> {
-                        inItem = false
-                        if (guid == itemGuid) {
-                            val own = plainText(text ?: summary)
-                            val album = plainText(channelText)
-                            return Details(own ?: album, own == null && album != null, releaseDate(date), website)
+        try {
+            while (p.next() != XmlPullParser.END_DOCUMENT) {
+                when (p.eventType) {
+                    XmlPullParser.START_TAG -> when (p.name) {
+                        "item" -> { inItem = true; guid = null; text = null; summary = null; date = null }
+                        "podcast:remoteItem" -> if (!inItem && publisherGuid == null &&
+                            p.getAttributeValue(null, "medium").equals("publisher", ignoreCase = true)) {
+                            publisherGuid = p.getAttributeValue(null, "feedGuid")?.trim()?.takeIf { it.isNotEmpty() }
+                            publisherTitle = p.getAttributeValue(null, "title")?.trim()?.takeIf { it.isNotEmpty() }
+                            if (publisherGuid != null) found?.let { return withArtist(it) }
+                        }
+                        "image" -> if (!inItem) inImage = true
+                        "guid" -> if (inItem) guid = textOf()?.trim()
+                        // The fullest text wins: content:encoded, then description, then itunes:summary.
+                        "content:encoded" -> textOf()?.takeIf { it.isNotBlank() }?.let { if (inItem) text = it else if (channelText == null) channelText = it }
+                        "description" -> textOf()?.takeIf { it.isNotBlank() }?.let { if (inItem) { if (text == null) text = it } else if (!inImage && channelText == null) channelText = it }
+                        "itunes:summary" -> textOf()?.takeIf { it.isNotBlank() }?.let { if (inItem) summary = it else if (channelText == null) channelText = it }
+                        "pubDate" -> if (inItem) date = textOf()?.trim()
+                        "link" -> if (!inItem && !inImage && website == null) textOf()?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { website = it }
+                    }
+                    XmlPullParser.END_TAG -> when (p.name) {
+                        "image" -> inImage = false
+                        "item" -> {
+                            inItem = false
+                            if (guid == itemGuid && found == null) {
+                                val own = plainText(text ?: summary)
+                                val album = plainText(channelText)
+                                val d = Details(own ?: album, own == null && album != null, releaseDate(date), website)
+                                if (publisherGuid != null) return withArtist(d)
+                                found = d
+                            }
                         }
                     }
                 }
             }
+        } catch (e: Exception) {
+            if (found == null) throw e
         }
-        return Details(plainText(channelText), channelText != null, null, website)
+        return withArtist(found ?: Details(plainText(channelText), channelText != null, null, website))
     }
 
     /** Stops a runaway feed from filling the phone's memory. */
