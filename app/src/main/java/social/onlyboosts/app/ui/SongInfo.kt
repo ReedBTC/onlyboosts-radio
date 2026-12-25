@@ -227,7 +227,7 @@ internal fun SongInfoSheet(
                 }
             }
 
-            InfoSection("Who Gets Paid") {
+            InfoSection("Splits") {
                 when (val s = splits) {
                     SplitsState.Loading -> Loading()
                     is SplitsState.Ready -> {
