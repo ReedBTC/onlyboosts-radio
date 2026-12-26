@@ -52,7 +52,8 @@ private fun AboutRecommendationsDialog(onDismiss: () -> Unit) {
         title = { Text("How Recommendations Work") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("No AI, no editors and no paid placement. Just math on public boosts.", style = MaterialTheme.typography.bodyLarge)
+                // The plain-English line first, since it is the one people read (Reed, 2026-12-26).
+                Text("OnlyBoosts doesn't choose what you hear; the people boosting do.", style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.height(16.dp))
                 AboutPoint(Icons.Outlined.FavoriteBorder, "Starts With You", "The songs and albums you favorite or boost.")
                 AboutPoint(Icons.Outlined.Groups, "Who Else Boosted Them", "Every boost is published on Nostr, so anyone can see who boosted what.")
@@ -63,7 +64,7 @@ private fun AboutRecommendationsDialog(onDismiss: () -> Unit) {
                 )
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    "OnlyBoosts doesn't choose what you hear; the people boosting do.",
+                    "No AI, no editors and no paid placements. Just math based on public boosts.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
