@@ -306,7 +306,12 @@ private fun DiscoverSongs(
             }
             return@LazyColumn
         }
-        item(key = "forYouHeading") { heading(FOR_YOU_TITLE) }
+        item(key = "forYouHeading") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f, fill = false)) { heading(FOR_YOU_TITLE) }
+                AboutRecommendationsButton(Modifier.padding(top = 12.dp))
+            }
+        }
         when {
             !loggedIn -> item(key = "forYouOut") { note("Log in, and songs picked from what you favorite and boost are shown here first.") }
             l.forYou.isEmpty() -> item(key = "forYouNone") { note("Favorite or boost a few songs, and songs picked for you show up here.") }

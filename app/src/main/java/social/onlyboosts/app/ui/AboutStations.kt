@@ -56,16 +56,16 @@ private fun AboutStationsDialog(onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("A station is a radio you build yourself.", style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.height(16.dp))
-                Point(Icons.Outlined.Radio, "Built From Sources", "The OnlyBoosts chart, your favorites, recommendations, and any playlist or album.")
-                Point(Icons.Outlined.AllInclusive, "Never Stops", "Everything is shuffled together and keeps playing.")
-                Point(Icons.AutoMirrored.Outlined.TrendingUp, "Changes As You Listen", "The chart moves as people boost; recommendations follow your favorites.")
-                Point(Icons.Outlined.Tune, "Yours To Tune", "Add or remove songs and whole sources, and set how much of each plays.")
-                Point(
+                AboutPoint(Icons.Outlined.Radio, "Built From Sources", "The OnlyBoosts chart, your favorites, recommendations, and any playlist or album.")
+                AboutPoint(Icons.Outlined.AllInclusive, "Never Stops", "Everything is shuffled together and keeps playing.")
+                AboutPoint(Icons.AutoMirrored.Outlined.TrendingUp, "Changes As You Listen", "The chart moves as people boost; recommendations follow your favorites.")
+                AboutPoint(Icons.Outlined.Tune, "Yours To Tune", "Add or remove songs and whole sources, and set how much of each plays.")
+                AboutPoint(
                     Icons.Outlined.FilterAlt, "Filters Out Unwanted Songs",
                     "Songs on your Don't Recommend list stay off every station, and any song can be removed from just one. " +
                         "DeMu Only keeps a station to decentralized music.",
                 )
-                Point(Icons.Outlined.Lock, "Private To You", "Nobody else sees your stations. When you are logged in they back up to Nostr, encrypted so only you can read them.", last = true)
+                AboutPoint(Icons.Outlined.Lock, "Private To You", "Nobody else sees your stations. When you are logged in they back up to Nostr, encrypted so only you can read them.", last = true)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Got It") } },
@@ -73,7 +73,7 @@ private fun AboutStationsDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun Point(icon: ImageVector, title: String, detail: String, last: Boolean = false) {
+internal fun AboutPoint(icon: ImageVector, title: String, detail: String, last: Boolean = false) {
     Row(Modifier.padding(bottom = if (last) 0.dp else 14.dp)) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp).size(22.dp))
         Spacer(Modifier.width(14.dp))

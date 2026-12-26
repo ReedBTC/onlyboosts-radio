@@ -660,7 +660,12 @@ private fun DiscoverAlbums(
             row("f", st.fromFavorites)
         }
         if (st.forYou.isNotEmpty()) {
-            item(key = "forYouHeading") { heading("Albums For You") }
+            item(key = "forYouHeading") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f, fill = false)) { heading("Albums For You") }
+                    AboutRecommendationsButton(Modifier.padding(top = 12.dp))
+                }
+            }
             row("y", st.forYou)
         } else if (!loggedIn) {
             item(key = "forYouNote") { note("Log in, and albums picked from what you favorite and boost are shown first.") }

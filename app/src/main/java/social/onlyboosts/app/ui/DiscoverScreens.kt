@@ -370,7 +370,7 @@ private fun DiscoverFront(
                 }
             }
         }
-        rail(scroll, "songs", "Recommended Songs", onMore = { onLibrary(LibraryView.Songs) }) {
+        rail(scroll, "songs", "Recommended Songs", onMore = { onLibrary(LibraryView.Songs) }, recommended = true) {
             when {
                 // Logged out, one note says what logging in brings; the album and artist rails wait for it.
                 !loggedIn -> item(key = "out") {
@@ -390,7 +390,7 @@ private fun DiscoverFront(
             }
         }
         if (loggedIn) {
-            rail(scroll, "albums", "Recommended Albums", onMore = { onLibrary(LibraryView.Albums) }) {
+            rail(scroll, "albums", "Recommended Albums", onMore = { onLibrary(LibraryView.Albums) }, recommended = true) {
                 if (albums.isEmpty()) item(key = "none") { note("Favorite a few songs and the albums picked for you appear here.") }
                 else items(albums, key = { "a" + it.guid }) { a ->
                     SquareCard(a.title, a.artist, a.artUrl) { open(AlbumRoutes.album(a.ref())) }
@@ -485,21 +485,31 @@ private fun rememberSinglePlay(onPlay: (AlbumRef, List<String>) -> Unit, onOpen:
     }
 }
 
-/** One rail: its heading (a link, with an arrow, where [onMore] is given), then its cards in a row that scrolls sideways. */
-private fun LazyListScope.rail(scroll: DiscoverScroll, key: String, title: String, onMore: (() -> Unit)? = null, cards: LazyListScope.() -> Unit) {
+/**
+ * One rail: its heading (a link, with an arrow, where [onMore] is given), then its cards in a row that scrolls sideways.
+ * A [recommended] rail carries the ⓘ that says how recommendations are made.
+ */
+private fun LazyListScope.rail(
+    scroll: DiscoverScroll, key: String, title: String, onMore: (() -> Unit)? = null, recommended: Boolean = false,
+    cards: LazyListScope.() -> Unit,
+) {
     item(key = "rail-$key") {
         Column(Modifier.padding(top = 16.dp)) {
-            Row(
-                Modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(8.dp))
-                    .then(if (onMore != null) Modifier.clickable(onClickLabel = "Open $title", onClick = onMore) else Modifier)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                if (onMore != null) {
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.padding(start = 12.dp, end = if (recommended) 0.dp else 12.dp).clip(RoundedCornerShape(8.dp))
+                        .then(if (onMore != null) Modifier.clickable(onClickLabel = "Open $title", onClick = onMore) else Modifier)
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    if (onMore != null) {
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                    }
                 }
+                // Its own tap, beside the heading's: the heading opens the list, the ⓘ says how it was made.
+                if (recommended) AboutRecommendationsButton()
             }
             LazyRow(state = scroll.rail(key), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { cards() }
         }
