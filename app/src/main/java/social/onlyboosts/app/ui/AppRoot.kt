@@ -266,12 +266,22 @@ fun AppRoot(
             setStack(v, next)
         }
     }
-    // Song Info's album or artist: over the tab under the player, after what was opened there from Song Info before.
+    // An album or an artist over the current tab, after what was opened over it before (Song Info's links, and an
+    // album's link to its artist, Reed 2026-12-27). Back walks back through them to the tab as it was left.
+    fun openOver(route: String) {
+        infoStack = if (infoTab == tab) infoStack + route else listOf(route)
+        infoTab = tab
+    }
+    // Song Info's album or artist: over the tab under the player.
     fun openFromInfo(route: String) {
         infoVm.close()
         nowPlayingOpen = false
-        infoStack = if (infoTab == tab) infoStack + route else listOf(route)
-        infoTab = tab
+        openOver(route)
+    }
+    // An album's link to its artist: Back, when the album was opened from that artist's page; otherwise their page,
+    // over the tab.
+    fun albumArtist(under: List<String>, back: () -> Unit): (Artists.Artist) -> Unit = { a ->
+        if (ArtistRoutes.artistUnderTop(under) == a.guid) back() else openOver(ArtistRoutes.artist(a))
     }
     // Where Discover's front page was scrolled to, kept while other pages and tabs show.
     // The page's own place survives a turn of the phone, as a list's does.
@@ -296,7 +306,9 @@ fun AppRoot(
     val songSearch: SongSearchViewModel = viewModel()
     val artistSearch: ArtistSearchViewModel = viewModel()
     // An album opened from an artist or a chart: the same screen as the Library's Albums, with Back to where it was opened.
-    val LibraryAlbumScreen: @Composable (AlbumRef, () -> Unit) -> Unit = { ref, back ->
+    // [under] is the stack the album is on top of, so its artist link knows the artist page it was opened from.
+    @Composable
+    fun LibraryAlbumScreen(ref: AlbumRef, back: () -> Unit, under: List<String>) {
         val favState by accountVm.favorites.collectAsStateWithLifecycle()
         AlbumScreen(
             albumsVm, accountVm, ref,
@@ -305,6 +317,7 @@ fun AppRoot(
             onPin = playlistsVm::setPinned, onBack = back,
             onPlay = { r, ids, shuffle, position -> vm.playAlbum(r.guid, r.title, ids, shuffle, position) },
             onToggle = vm::togglePlay, onBoost = boostVm::open,
+            onOpenArtist = albumArtist(under, back),
         )
     }
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -388,6 +401,7 @@ fun AppRoot(
                             onBack = { homePin = null },
                             onPlay = { ref, ids, shuffle, position -> vm.playAlbum(ref.guid, ref.title, ids, shuffle, position) },
                             onToggle = vm::togglePlay, onBoost = boostVm::open,
+                            onOpenArtist = { a -> openOver(ArtistRoutes.artist(a)) },
                         )
                     } else if (pins.firstOrNull { it.key == homePin }?.kind == Pins.PLAYLIST) {
                         val pin = pins.first { it.key == homePin }
@@ -509,7 +523,7 @@ fun AppRoot(
                                 showTitle = false,
                             )
                         },
-                        albumScreen = { ref, back -> LibraryAlbumScreen(ref, back) },
+                        albumScreen = { ref, back -> LibraryAlbumScreen(ref, back, discoverStack) },
                         onPlaySingle = { ref, ids -> vm.playAlbum(ref.guid, ref.title, ids, shuffle = false, startSongId = ids.first()) },
                         scroll = discoverScroll,
                         // Search, moved here from Home (Reed, 2026-12-24). Back from the Account tab returns to it.
@@ -551,11 +565,12 @@ fun AppRoot(
                                     onAccount = { goTo(Tab.Account) },
                                     onBoost = boostVm::open,
                                     showTitle = false,
+                                    onOpenArtist = { a -> openOver(ArtistRoutes.artist(a)) },
                                 )
                                 LibraryView.Artists -> LibraryArtists(
                                     accountVm,
                                     stack = artistsStack, onNavigate = { libraryMove(LibraryView.Artists, it) },
-                                    albumScreen = { ref, back -> LibraryAlbumScreen(ref, back) },
+                                    albumScreen = { ref, back -> LibraryAlbumScreen(ref, back, artistsStack) },
                                     onAccount = { goTo(Tab.Account) },
                                 )
                                 // Discover Songs, then the songs favorited one by one (Reed, 2026-12-23).
@@ -592,7 +607,7 @@ fun AppRoot(
                         val ref = AlbumRoutes.refOf(top)
                         val artist = ArtistRoutes.artistOf(top)
                         when {
-                            ref != null -> LibraryAlbumScreen(ref, back)
+                            ref != null -> LibraryAlbumScreen(ref, back, infoStack)
                             artist != null -> ArtistScreen(accountVm, artist, onBack = back, onOpenAlbum = { infoStack = infoStack + AlbumRoutes.album(it) })
                             else -> LaunchedEffect(top) { back() }
                         }

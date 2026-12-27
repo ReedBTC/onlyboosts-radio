@@ -81,6 +81,7 @@ import social.onlyboosts.app.boost.OkHttpGet
 import social.onlyboosts.app.dontrecommend.ListsCache
 import social.onlyboosts.app.data.Pin
 import social.onlyboosts.app.data.Pins
+import social.onlyboosts.app.data.FeedReader
 import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.radio.PlaylistQueue
@@ -131,6 +132,37 @@ sealed interface PiSearch {
 class AlbumsViewModel(app: Application) : AndroidViewModel(app) {
     private val _songs = MutableStateFlow<Map<String, AlbumSongsState>>(emptyMap())
     val songs: StateFlow<Map<String, AlbumSongsState>> = _songs
+
+    // Each album's artist page, by album guid, once its feed is read; null when the feed names none.
+    private val _artists = MutableStateFlow<Map<String, Artists.Artist?>>(emptyMap())
+    val artists: StateFlow<Map<String, Artists.Artist?>> = _artists
+    private val lookingForArtist = mutableSetOf<String>()
+
+    /**
+     * The artist's page for the link on an album's screen (Reed, 2026-12-27), from the publisher its feed names. The
+     * feed is read from the address the phone already has: the feed reader keeps it a day, so an album just read from
+     * its feed costs nothing more, and a favorite album's feed comes from the artist's host. OnlyBoosts is never asked
+     * just for a link; with no address the artist stays plain text. A feed that couldn't be read is tried again the
+     * next time the album opens.
+     */
+    fun findArtist(ref: AlbumRef, songs: List<Song>) {
+        if (ref.guid in _artists.value || !lookingForArtist.add(ref.guid)) return
+        val url = ref.feedUrl ?: songs.firstNotNullOfOrNull { it.feedUrl }
+        if (url == null) { lookingForArtist.remove(ref.guid); return }
+        viewModelScope.launch {
+            try {
+                val feed = withContext(Dispatchers.IO) {
+                    try { FeedReader(getApplication()).read(url) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                }
+                if (feed != null) {
+                    val artist = ArtistLinks.of(feed.publisherGuid, feed.publisherTitle, ref.artist ?: songs.firstOrNull()?.artist)
+                    _artists.update { it + (ref.guid to artist) }
+                }
+            } finally {
+                lookingForArtist.remove(ref.guid)
+            }
+        }
+    }
 
     companion object {
         private const val SEARCH_PAUSE_MS = 500L
@@ -299,6 +331,8 @@ internal fun AlbumsTab(
     onBoost: (NowPlaying) -> Unit,
     /** False in the Library, whose own heading and buttons stand over it. */
     showTitle: Boolean = true,
+    /** An album's artist, opened from its name. */
+    onOpenArtist: ((Artists.Artist) -> Unit)? = null,
 ) {
     val favorites by accountVm.favorites.collectAsStateWithLifecycle()
     val snap = (favorites as? FavoritesState.Loaded)?.snapshot
@@ -318,7 +352,7 @@ internal fun AlbumsTab(
             AlbumScreen(
                 vm, accountVm, ref, favoriteSongs = favoriteAlbumSongs(snap, ref.guid), ui = ui,
                 pinned = ref.guid in pinned, onPin = onPin, onBack = { onNavigate(stack.dropLast(1)) },
-                onPlay = onPlay, onToggle = onToggle, onBoost = onBoost,
+                onPlay = onPlay, onToggle = onToggle, onBoost = onBoost, onOpenArtist = onOpenArtist,
             )
         } else {
             FavoriteAlbums(
@@ -428,11 +462,16 @@ internal fun AlbumScreen(
     onPlay: (AlbumRef, List<String>, Boolean, Int?) -> Unit,
     onToggle: () -> Unit,
     onBoost: (NowPlaying) -> Unit,
+    /** The artist's page, opened from their name (Reed, 2026-12-27); null leaves the name as plain text. */
+    onOpenArtist: ((Artists.Artist) -> Unit)? = null,
 ) {
     val all by vm.songs.collectAsStateWithLifecycle()
     val state = all[ref.guid] ?: AlbumSongsState.Loading
     LaunchedEffect(ref.guid, favoriteSongs?.size) { vm.open(ref, favoriteSongs) }
     val songs = (state as? AlbumSongsState.Ready)?.songs
+    val artists by vm.artists.collectAsStateWithLifecycle()
+    LaunchedEffect(ref.guid, songs != null) { if (onOpenArtist != null && songs != null) vm.findArtist(ref, songs) }
+    val artistPage = artists[ref.guid]?.takeIf { onOpenArtist != null }
     // Numbered as the player numbers them, so the song playing is marked and a tap starts the right one.
     val entries = remember(songs) { songs?.let { s -> PlaylistQueue.albumEntries(s.map { it.id }, s.associateBy { it.id }) } }
     val ids = remember(songs) { songs?.map { it.id }.orEmpty() }
@@ -468,9 +507,14 @@ internal fun AlbumScreen(
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(ref.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    (ref.artist ?: songs?.firstOrNull()?.artist)?.takeIf { it.isNotBlank() }?.let {
+                    (ref.artist?.takeIf { it.isNotBlank() } ?: songs?.firstOrNull()?.artist?.takeIf { it.isNotBlank() } ?: artistPage?.title)?.let { name ->
                         Spacer(Modifier.height(2.dp))
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        // The artist's name opens their page, as in Song Info, when the album's feed names it.
+                        if (artistPage != null && onOpenArtist != null) {
+                            PageLink(name, MaterialTheme.typography.bodyMedium, "Open the artist") { onOpenArtist(artistPage) }
+                        } else {
+                            Text(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                     entries?.size?.takeIf { it > 0 }?.let {
                         Spacer(Modifier.height(2.dp))

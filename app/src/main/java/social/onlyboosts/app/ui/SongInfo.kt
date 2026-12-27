@@ -131,9 +131,6 @@ class SongInfoViewModel(app: Application) : AndroidViewModel(app) {
  * the album and show you the other tracks on that album. Same with the artist"), kept apart so they can be tested.
  */
 internal object SongInfoLinks {
-    /** A feed's guid, as an artist's address on OnlyBoosts carries it; anything else in the feed is not followed. */
-    private val GUID = Regex("^[A-Za-z0-9-]{1,64}$")
-
     /** The album, when the song names one: its own guid and a name to show. */
     fun album(np: NowPlaying, feedUrl: String?): AlbumRef? {
         val guids = np.id.split('\n')
@@ -143,10 +140,8 @@ internal object SongInfoLinks {
     }
 
     /** The artist, when the album's feed names their publisher feed; never a guess from the name alone. */
-    fun artist(np: NowPlaying, details: FeedReader.Details?): Artists.Artist? {
-        val guid = details?.publisherGuid?.trim()?.takeIf { GUID.matches(it) } ?: return null
-        return Artists.Artist(guid, details.publisherTitle ?: np.artist.trim().ifEmpty { null })
-    }
+    fun artist(np: NowPlaying, details: FeedReader.Details?): Artists.Artist? =
+        details?.let { ArtistLinks.of(it.publisherGuid, it.publisherTitle, np.artist) }
 }
 
 /** The words Song Info uses for a split, kept apart so they can be tested. */
@@ -259,7 +254,7 @@ internal fun SongInfoSheet(
 
 /** A name that opens its page: the theme's link color and an arrow, so it reads as a way in. */
 @Composable
-private fun PageLink(text: String, style: androidx.compose.ui.text.TextStyle, label: String, onClick: () -> Unit) {
+internal fun PageLink(text: String, style: androidx.compose.ui.text.TextStyle, label: String, onClick: () -> Unit) {
     Row(
         Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = label, onClick = onClick).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

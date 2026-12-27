@@ -228,6 +228,21 @@ class ArtistSearchViewModel : ViewModel() {
 }
 
 /** The routes inside the Library's Artists: Discover Artists, an artist, and an album opened from an artist. */
+/**
+ * An artist's page as an album's feed names it (`podcast:remoteItem medium="publisher"`), for the links to the artist
+ * from Song Info and from an album's page (Reed, 2026-12-25 and 2026-12-27). Never a guess from the name alone.
+ */
+internal object ArtistLinks {
+    /** A feed's guid, as an artist's address on OnlyBoosts carries it; anything else in the feed is not followed. */
+    private val GUID = Regex("^[A-Za-z0-9-]{1,64}$")
+
+    /** The artist, with the feed's name for them, else [shownName] until their page reads its own. */
+    fun of(publisherGuid: String?, publisherTitle: String?, shownName: String?): Artists.Artist? {
+        val guid = publisherGuid?.trim()?.takeIf { GUID.matches(it) } ?: return null
+        return Artists.Artist(guid, publisherTitle ?: shownName?.trim()?.ifEmpty { null })
+    }
+}
+
 internal object ArtistRoutes {
     const val DISCOVER = "discover-artists"
     private const val ARTIST = "artist:"
@@ -235,6 +250,12 @@ internal object ArtistRoutes {
     fun artist(a: Artists.Artist) = ARTIST + json.encodeToString(Artists.Artist.serializer(), a)
     fun artistOf(route: String): Artists.Artist? =
         route.takeIf { it.startsWith(ARTIST) }?.let { try { json.decodeFromString(Artists.Artist.serializer(), it.removePrefix(ARTIST)) } catch (e: Exception) { null } }
+
+    /**
+     * The artist whose page is just under the top of [stack], by guid (a route also carries their rank and pictures,
+     * which a link read from a feed doesn't): an album opened from that artist's page links back to it with Back.
+     */
+    fun artistUnderTop(stack: List<String>): String? = stack.dropLast(1).lastOrNull()?.let(::artistOf)?.guid
 }
 
 /** The heart on an artist: always offered, as the site's artist hearts are. */
