@@ -105,12 +105,8 @@ class BoostRulesTest {
         }
     }
 
-    /**
-     * The tags are the site's, unchanged by the 2026-12-28 format (t, client, r, i and k, amount, imeta, p). The text
-     * is held to the new format below until the site's own builder moves to it; then boost-vectors.json is generated
-     * again and this compares the text too.
-     */
-    @Test fun noteTagsMatchTheSiteWithTheAppsOwnName() {
+    /** The note, text and tags, is the site's (its 2026-12-28 format), with the app's own name. */
+    @Test fun noteMatchesTheSiteWithTheAppsOwnName() {
         for (c in arr("note")) {
             val a = c["args"]!!.jsonObject
             val gj = a["gif"] as? JsonObject
@@ -122,6 +118,7 @@ class BoostRulesTest {
                 mentionPubkeys = (a["mentionPubkeys"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: emptyList(),
                 client = "onlyboosts.social", via = "onlyboosts.social",
             )
+            assertEquals(c.s("content"), n.content)
             assertEquals(c["tags"]!!.jsonArray.map { t -> t.jsonArray.map { it.jsonPrimitive.content } }, n.tags)
         }
         // And the app's own strings are exactly the two OB-web agreed to.
