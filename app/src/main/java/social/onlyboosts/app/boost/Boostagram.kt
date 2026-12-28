@@ -14,8 +14,6 @@ object Boostagram {
     const val CLIENT_NAME = "OnlyBoosts Radio"
     /** What the recipient's Helipad shows as the sending app. */
     const val APP_NAME = "OnlyBoosts Radio"
-    /** Every boost note opens with this banner. A published note carries the URL forever. */
-    const val BOOST_BANNER_URL = "https://onlyboosts.social/assets/note-banner-boost-2026-12.png"
     /** The boostagram's `sender_name` when nobody is named, as the site's. */
     const val DEFAULT_SENDER_NAME = "onlyboosts.social user"
 
@@ -165,36 +163,40 @@ object Boostagram {
     }
 
     /**
-     * The kind 1 boost note for a song (OB-web's shape for a standalone track, 2026-12-12, plus the song page's
-     * link and `r` tag and the 🎵 artist line, as the site writes them). `sats` is the
-     * one figure `resolveNoteFigure` returned, in the text and the `amount` tag alike; the splits line rides
-     * only a note whose figure is the lesser one (the caller passes equal counts otherwise).
+     * The kind 1 boost note for a song, in the standard format the site, the Boostbot and the app share (Reed,
+     * 2026-12-28, by way of OB-web): blocks with a blank line between them, and a block left out when it is empty.
+     *
+     * ```
+     * ⚡Boosted <n> sats 📱 via OnlyBoosts Radio
+     * ⚠️ <paid> of <total> splits paid
+     *
+     * <message, plain>
+     * <GIF or voice link>
+     *
+     * <the song's page>
+     * ```
+     *
+     * No banner, no "Just", no 🎙️ or 🎵 line: the link's preview names the song. `sats` is the one figure
+     * `resolveNoteFigure` returned, in the text and the `amount` tag alike; the splits line rides only a note whose
+     * figure is the lesser one (the caller passes equal counts otherwise). The format's 👤 From line is for a note
+     * signed by someone other than the booster; the app's notes are signed by the member, so it never writes one. Its
+     * 🎵 line is for a song inside a podcast episode, which the app, music only, never boosts.
      */
     fun note(
         sats: Long, legsPaid: Long, legsTotal: Long, message: String,
-        showTitle: String, episodeTitle: String, podcastGuid: String, itemGuid: String,
-        artist: String = "", gif: Gif? = null, mentionPubkeys: List<String> = emptyList(),
+        episodeTitle: String, podcastGuid: String, itemGuid: String,
+        gif: Gif? = null, mentionPubkeys: List<String> = emptyList(),
         client: String = CLIENT_NAME, via: String = CLIENT_NAME,
         /** The playlist the song was playing from, when it was: named in the tags only (see below). */
         playlistGuid: String = "",
     ): Note {
         val (rest, voiceUrl) = splitVoice(message)
         val (msg, gifUrl) = splitGif(rest)
-        val showEp = if (episodeTitle.isNotEmpty()) "${showTitle.ifEmpty { "a podcast" }} • $episodeTitle" else showTitle.ifEmpty { "a podcast" }
-        val lines = mutableListOf(BOOST_BANNER_URL, "⚡Just boosted ${BoostRules.fmt(sats)} sats 📱 via $via")
-        if (legsTotal > 0 && legsPaid < legsTotal) lines += "⚠️ $legsPaid of $legsTotal splits paid"
-        if (msg.isNotEmpty()) lines += "💬 \"${BoostRules.clipMessage(msg)}\""
-        if (gifUrl.isNotEmpty()) lines += gifUrl
-        if (voiceUrl.isNotEmpty()) lines += voiceUrl
-        lines += ""
-        lines += "🎙️ $showEp"
-        // A song boosted on its own names its artist, as the site's notes do (OB-web, 2026-12-16): the item is the
-        // song and the whole boost paid it. Both names folded to one line; no line without all three parts.
-        val by = BoostRules.foldSpace(artist)
-        val track = BoostRules.foldSpace(episodeTitle)
-        if (by.isNotEmpty() && track.isNotEmpty() && itemGuid.isNotEmpty()) lines += "🎵 $track - $by"
+        val head = mutableListOf("⚡Boosted ${BoostRules.fmt(sats)} sats 📱 via $via")
+        if (legsTotal > 0 && legsPaid < legsTotal) head += "⚠️ $legsPaid of $legsTotal splits paid"
+        val said = listOf(BoostRules.clipMessage(msg), gifUrl, voiceUrl).filter { it.isNotEmpty() }
         val link = episodeLink(itemGuid, episodeTitle)
-        if (link != null) lines += link
+        val content = listOf(head, said, listOfNotNull(link)).filter { it.isNotEmpty() }.joinToString("\n\n") { it.joinToString("\n") }
         val tags = mutableListOf(
             listOf("t", "boost"), listOf("t", "podcast"), listOf("t", "boostagram"), listOf("t", "value4value"),
             listOf("client", client),
@@ -217,7 +219,7 @@ object Boostagram {
             val hex = pk.lowercase()
             if (Regex("^[0-9a-f]{64}$").matches(hex) && seen.add(hex)) tags += listOf("p", hex)
         }
-        return Note(lines.joinToString("\n"), tags)
+        return Note(content, tags)
     }
 }
 
