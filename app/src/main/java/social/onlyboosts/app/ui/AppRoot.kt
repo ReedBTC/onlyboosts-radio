@@ -1681,28 +1681,45 @@ private fun SongActions(
     val fav = vm.isFavorite(np.id)
     val showDont = PlaylistQueue.offersDontRecommend(listKind, settings.skipDontRecommendInPlaylists)
     // Labels never change and always show: two lines each, so every button is the same size.
+    val base = MaterialTheme.typography.labelMedium
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = LocalDensity.current
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val each = Modifier.width(maxWidth / 4)
+        // On a narrow screen or with a large font size the longest line would run into the next button, so every
+        // label shrinks by the same amount until that line fits (a tester's phone, 2026-12-29), never past its size.
+        val room = with(density) { (maxWidth / 4 - 8.dp).toPx() }
+        val widest = remember(base, density) {
+            ACTION_LABELS.flatMap { it.split('\n') }.maxOf { measurer.measure(it, base, softWrap = false, maxLines = 1).size.width }
+        }
+        val fit = (room / widest).coerceAtMost(1f)
+        val label = if (fit < 1f) base.copy(fontSize = base.fontSize * fit, lineHeight = base.lineHeight * fit) else base
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             if (showDont) {
-                ActionButton(if (dont) Icons.Filled.Block else Icons.Outlined.Block, "Don't\nRecommend", dont, each) {
+                ActionButton(if (dont) Icons.Filled.Block else Icons.Outlined.Block, ACTION_LABELS[0], dont, each, label) {
                     vm.dontRecommend(np.id, np.title)
                 }
             }
             // A station's own Don't Recommend (Reed, 2026-12-21), where Play Less Often was: stations only.
             if (listKind == null) {
-                ActionButton(if (removed) Icons.Filled.RemoveCircle else Icons.Outlined.RemoveCircleOutline, "Remove From\nStation", removed, each, onClick = onRemove)
+                ActionButton(if (removed) Icons.Filled.RemoveCircle else Icons.Outlined.RemoveCircleOutline, ACTION_LABELS[1], removed, each, label, onClick = onRemove)
             }
-            ActionButton(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite\n", fav, each) {
+            ActionButton(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, ACTION_LABELS[2], fav, each, label) {
                 vm.toggleFavorite(np.id)
             }
-            ActionButton(Icons.Outlined.Bolt, "Boost\n", false, each, onClick = onBoost)
+            ActionButton(Icons.Outlined.Bolt, ACTION_LABELS[3], false, each, label, onClick = onBoost)
         }
     }
 }
 
+/** The player's button labels, two lines each; all four set the labels' size, whichever buttons show. */
+private val ACTION_LABELS = listOf("Don't\nRecommend", "Remove From\nStation", "Favorite\n", "Boost\n")
+
 @Composable
-private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun ActionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, modifier: Modifier,
+    style: androidx.compose.ui.text.TextStyle, onClick: () -> Unit,
+) {
     val color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     Column(
         modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
@@ -1717,7 +1734,7 @@ private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            label, style = MaterialTheme.typography.labelMedium, color = color, textAlign = TextAlign.Center,
+            label, style = style, color = color, textAlign = TextAlign.Center,
             minLines = 2, maxLines = 2, softWrap = false,
         )
     }
