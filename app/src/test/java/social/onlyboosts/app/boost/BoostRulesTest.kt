@@ -140,7 +140,7 @@ class BoostRulesTest {
             Boostagram.note(1000, 2, 2, "  Great track! 🎄 ", "Paper Kites", "feed-guid", "item-guid").content,
         )
         assertEquals(
-            "⚡Boosted 84 sats 📱 via OnlyBoosts Radio\n⚠️ 1 of 4 splits paid\n\n$page",
+            "⚡Boosted 84 sats 📱 via OnlyBoosts Radio · 1 of 4 splits paid\n\n$page",
             Boostagram.note(84, 1, 4, "", "Paper Kites", "feed-guid", "item-guid").content,
         )
         val gifUrl = "https://gifs.nostr.build/lanterns.gif"

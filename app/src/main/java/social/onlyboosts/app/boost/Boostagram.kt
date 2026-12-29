@@ -167,8 +167,7 @@ object Boostagram {
      * 2026-12-28, by way of OB-web): blocks with a blank line between them, and a block left out when it is empty.
      *
      * ```
-     * ⚡Boosted <n> sats 📱 via OnlyBoosts Radio
-     * ⚠️ <paid> of <total> splits paid
+     * ⚡Boosted <n> sats 📱 via OnlyBoosts Radio · <paid> of <total> splits paid
      *
      * <message, plain>
      * <GIF or voice link>
@@ -177,8 +176,9 @@ object Boostagram {
      * ```
      *
      * No banner, no "Just", no 🎙️ or 🎵 line: the link's preview names the song. `sats` is the one figure
-     * `resolveNoteFigure` returned, in the text and the `amount` tag alike; the splits line rides only a note whose
-     * figure is the lesser one (the caller passes equal counts otherwise). The format's 👤 From line is for a note
+     * `resolveNoteFigure` returned, in the text and the `amount` tag alike; the splits count rides the headline only on
+     * a note whose figure is the lesser one (the caller passes equal counts otherwise), on the same line and with no
+     * warning sign (Reed, 2026-12-29). The format's 👤 From line is for a note
      * signed by someone other than the booster; the app's notes are signed by the member, so it never writes one. Its
      * 🎵 line is for a song inside a podcast episode, which the app, music only, never boosts.
      */
@@ -192,8 +192,8 @@ object Boostagram {
     ): Note {
         val (rest, voiceUrl) = splitVoice(message)
         val (msg, gifUrl) = splitGif(rest)
-        val head = mutableListOf("⚡Boosted ${BoostRules.fmt(sats)} sats 📱 via $via")
-        if (legsTotal > 0 && legsPaid < legsTotal) head += "⚠️ $legsPaid of $legsTotal splits paid"
+        val splits = if (legsTotal > 0 && legsPaid < legsTotal) " · $legsPaid of $legsTotal splits paid" else ""
+        val head = listOf("⚡Boosted ${BoostRules.fmt(sats)} sats 📱 via $via$splits")
         val said = listOf(BoostRules.clipMessage(msg), gifUrl, voiceUrl).filter { it.isNotEmpty() }
         val link = episodeLink(itemGuid, episodeTitle)
         val content = listOf(head, said, listOfNotNull(link)).filter { it.isNotEmpty() }.joinToString("\n\n") { it.joinToString("\n") }

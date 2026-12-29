@@ -100,7 +100,7 @@ class BoostSessionTest {
         assertEquals(2, g.notes.signed.size)          // the pre-signed full note was not used
         val posted = g.notes.signed[1].content
         assertTrue(posted, posted.contains("⚡Boosted 100,000 sats"))
-        assertTrue(posted, posted.contains("⚠️ 1 of 2 splits paid"))
+        assertTrue(posted, posted.contains(" · 1 of 2 splits paid"))
         assertEquals(1, g.notes.published.size)
     }
 
