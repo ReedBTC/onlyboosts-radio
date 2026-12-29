@@ -159,6 +159,27 @@ class BackupTest {
         assertFalse(BackupMerge.sameList(a, a.copy(boostMessage = "Hi", boostMessageAt = 5)))
     }
 
+    @Test fun theNewerAutoBoostSettingsWinEitherWay() {
+        // Reed, 2026-12-29: auto boost's settings ride the backup like the default boost message, the newer change whole.
+        val account = Remote(ListDoc(autoBoost = AutoBoostDoc(on = true, sats = 21, limit = 2_100, at = 20)), emptyMap())
+        val mine = AutoBoostDoc(on = false, sats = 50, limit = 5_000, at = 30)
+        val newerHere = BackupMerge.merge(side().copy(autoBoost = mine), account, now)
+        assertEquals(mine, newerHere.side.autoBoost)
+        assertEquals(mine, newerHere.list.autoBoost)
+        val olderHere = BackupMerge.merge(side().copy(autoBoost = mine.copy(at = 10)), account, now)
+        assertEquals(account.list!!.autoBoost, olderHere.side.autoBoost)
+        // Never changed anywhere: nothing, and the list stays as it was written before.
+        assertEquals(null, BackupMerge.merge(side(), Remote(null, emptyMap()), now).list.autoBoost)
+        assertEquals(BackupMerge.fingerprint(side()), BackupMerge.fingerprint(side().copy(autoBoost = null)))
+        assertFalse(BackupMerge.fingerprint(side()) == BackupMerge.fingerprint(side().copy(autoBoost = mine)))
+        // A change alone is a change to write.
+        val a = ListDoc(listOf(ListEntry("a", 1)))
+        assertFalse(BackupMerge.sameList(a, a.copy(autoBoost = mine)))
+        // A version before this one reads the list without it.
+        val text = """{"stations":[{"id":"a","addedAt":1}],"autoBoost":{"on":true,"sats":21,"limit":2100,"at":5}}"""
+        assertEquals(AutoBoostDoc(true, 21, 2_100, 5), kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(ListDoc.serializer(), text).autoBoost)
+    }
+
     @Test fun pinsFollowTheSameRules() {
         // An unpin later than the pin wins; a pin later than the unpin wins; a tie keeps this phone's names.
         val m = BackupMerge.merge(
@@ -397,6 +418,26 @@ class BackupTest {
         assertTrue(k.replaced)
         assertEquals("Set logged out", k.merged!!.side.boostMessage)
         assertEquals("Set logged out", (BackupDocs.decodeList(plain(BackupDocs.LIST_D)) as BackupDocs.Opened.Doc).doc.boostMessage)
+    }
+
+    @Test fun autoBoostSettingsReachTheOtherPhoneAndLoggingInKeepsThePhonesOnlyWhereTheAccountHasNone() {
+        val a1 = sync(side(listOf(st("a"))))
+        val b1 = sync(side(emptyList()))
+        val on = AutoBoostDoc(on = true, sats = 21, limit = 2_100, at = clockS * 1000)
+        assertEquals(StationSync.Status.SAVED, sync(a1.merged!!.side.copy(autoBoost = on)).status)
+        assertEquals(on, sync(b1.merged!!.side).merged!!.side.autoBoost)
+        // Logging in to that account: its settings replace the ones made logged out.
+        val r = syncFresh(side(listOf(st("mine"))).copy(autoBoost = AutoBoostDoc(on = false, sats = 99, limit = 990, at = clockS * 1000 + 5)))
+        assertTrue(r.replaced)
+        assertEquals(on, r.merged!!.side.autoBoost)
+        // An account whose backup has none: the phone's are kept, and saved to it.
+        relay.clear(); published.clear()
+        sync(side(listOf(st("s1"))))
+        val phone = AutoBoostDoc(on = true, sats = 33, limit = 3_333, at = clockS * 1000)
+        val k = syncFresh(side(listOf(st("mine"))).copy(autoBoost = phone))
+        assertTrue(k.replaced)
+        assertEquals(phone, k.merged!!.side.autoBoost)
+        assertEquals(phone, (BackupDocs.decodeList(plain(BackupDocs.LIST_D)) as BackupDocs.Opened.Doc).doc.autoBoost)
     }
 
     @Test fun loggingInToAnAccountWithNoBackupKeepsWhatWasMadeLoggedOut() {

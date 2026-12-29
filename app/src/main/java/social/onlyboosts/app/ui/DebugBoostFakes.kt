@@ -1,5 +1,6 @@
 package social.onlyboosts.app.ui
 
+import android.util.Log
 import kotlinx.coroutines.delay
 import social.onlyboosts.app.boost.BoostWallet
 import social.onlyboosts.app.boost.Boostagram
@@ -29,6 +30,11 @@ class DebugBoostFakes(private val mode: String) {
             }
         }
         override suspend fun payKeysend(amountMsat: Long, pubkey: String, preimageHex: String, tlv: List<Boostagram.Tlv>): String? {
+            // What the recipient's node would read, so an emulator check can see the record (debug builds only).
+            tlv.firstOrNull { it.type == Boostagram.TLV_BOOSTAGRAM }?.let { t ->
+                val json = String(t.valueHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), Charsets.UTF_8)
+                Log.i(TAG, "pretend keysend ${amountMsat / 1000} sats, record $json")
+            }
             delay(1500)
             if (mode == "unconfirmed") throw IllegalStateException("no reply from the wallet")
             return "pre"
@@ -46,10 +52,14 @@ class DebugBoostFakes(private val mode: String) {
             HttpGet.Response(200, """{"callback":"https://$host/debug-cb","minSendable":1000,"maxSendable":100000000000,"commentAllowed":200}""")
         } else if (url.contains("/debug-cb")) {
             val msats = Regex("[?&]amount=(\\d+)").find(url)?.groupValues?.get(1)?.toLong() ?: 0
+            val comment = Regex("[?&]comment=([^&]*)").find(url)?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+            Log.i(TAG, "pretend invoice ${msats / 1000} sats, comment ${comment ?: "(none)"}")
             // lnbc<n>n: n × 100 msat. Junk after the separator, so no payment hash: nothing to look up.
             HttpGet.Response(200, """{"pr":"lnbc${msats / 100}n1debugfakeinvoice","verify":"https://$host/debug-verify"}""")
         } else HttpGet.Response(404, null)
     }
+
+    private companion object { const val TAG = "OBDebugFake" }
 
     val notes = object : NoteSink {
         override suspend fun sign(note: Boostagram.Note): NostrEvent? {

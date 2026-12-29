@@ -20,6 +20,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import social.onlyboosts.app.account.Account
 import social.onlyboosts.app.account.AccountStore
+import social.onlyboosts.app.boost.AutoBoostStore
 import social.onlyboosts.app.boost.DefaultBoostMessage
 import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.favorites.FavoritesWriter
@@ -104,12 +105,12 @@ object Backup {
             }
         }
         scope.launch {
-            combine(Stations.edits, Pins.edits, DefaultBoostMessage.edits) { a, b, c -> Triple(a, b, c) }.drop(1).collect {
+            combine(Stations.edits, Pins.edits, DefaultBoostMessage.edits, AutoBoostStore.edits) { a, b, c, d -> listOf(a, b, c, d) }.drop(1).collect {
                 refreshPending()
                 if (AccountStore.account.value?.let(::canWrite) == true) schedule(EDIT_DELAY_MS, prompt = true)
             }
         }
-        scope.launch { combine(Stations.stations, Pins.pins, DefaultBoostMessage.changes) { _, _, _ -> }.collect { refreshPending() } }
+        scope.launch { combine(Stations.stations, Pins.pins, DefaultBoostMessage.changes, AutoBoostStore.changes) { _, _, _, _ -> }.collect { refreshPending() } }
     }
 
     /** The app came back to the screen: read what another phone changed, at most once a minute. */
@@ -149,11 +150,11 @@ object Backup {
 
     private fun side() = BackupMerge.Side(
         Stations.stations.value, Stations.gone.value, Pins.pins.value, Pins.unpinned.value, Stations.orderedAt.value, Pins.orderedAt.value,
-        DefaultBoostMessage.load(app), DefaultBoostMessage.at(app),
+        DefaultBoostMessage.load(app), DefaultBoostMessage.at(app), AutoBoostStore.backupDoc(app),
     )
 
     /** The listener's edits so far: a change made while a save runs is saved next. */
-    private fun editsNow() = Triple(Stations.edits.value, Pins.edits.value, DefaultBoostMessage.edits.value)
+    private fun editsNow() = listOf(Stations.edits.value, Pins.edits.value, DefaultBoostMessage.edits.value, AutoBoostStore.edits.value)
 
     private suspend fun run(gen: Int, prompt: Boolean) = lock.withLock {
         val acct = AccountStore.account.value ?: return@withLock
@@ -202,6 +203,7 @@ object Backup {
         if (side.boostMessage != now.boostMessage || side.boostMessageAt != now.boostMessageAt) {
             DefaultBoostMessage.applyBackup(app, side.boostMessage, side.boostMessageAt)
         }
+        if (side.autoBoost != null && side.autoBoost != now.autoBoost) AutoBoostStore.applyBackup(app, side.autoBoost)
     }
 
     private fun statusOf(r: StationSync.Result): Status = when (r.status) {
@@ -247,6 +249,7 @@ object Backup {
         Stations.reset(context)
         Pins.clear(context)
         DefaultBoostMessage.clear(context)
+        AutoBoostStore.clear(context)
         context.getSharedPreferences("backup", Context.MODE_PRIVATE).edit().remove("saved:$pubkey").apply()
         if (started) OpenedFile.clear()
         _applied.tryEmit(Unit)

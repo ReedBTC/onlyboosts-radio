@@ -39,6 +39,8 @@ object BackupMerge {
         /** The default boost message, and when it was last set ([ListDoc.boostMessage]). */
         val boostMessage: String = "",
         val boostMessageAt: Long = 0,
+        /** Auto boost's settings, null until the listener first changed them ([ListDoc.autoBoost]). */
+        val autoBoost: AutoBoostDoc? = null,
     )
 
     /** The account's backup as read: [list] null when it has none yet; [docs] each station's note, by id. */
@@ -105,12 +107,14 @@ object BackupMerge {
         val remoteMessageAt = remote.list?.boostMessageAt ?: 0
         val (message, messageAt) = if (local.boostMessageAt > remoteMessageAt) local.boostMessage to local.boostMessageAt
             else (remote.list?.boostMessage ?: "") to remoteMessageAt
+        // Auto boost's settings: the same, the newer change whole; a tie keeps the account's.
+        val autoBoost = if ((local.autoBoost?.at ?: 0) > (remote.list?.autoBoost?.at ?: 0)) local.autoBoost else remote.list?.autoBoost
 
         val keepGone = gone.filterValues { nowMs - it < FORGET_AFTER_MS }
         val keepUnpinned = unpinned.filterValues { nowMs - it < FORGET_AFTER_MS }
         return Merged(
-            ListDoc(listed, keepGone, pins, keepUnpinned, stationsOrderedAt, pinsOrderedAt, message, messageAt),
-            Side(held, keepGone, pins, keepUnpinned, stationsOrderedAt, pinsOrderedAt, message, messageAt),
+            ListDoc(listed, keepGone, pins, keepUnpinned, stationsOrderedAt, pinsOrderedAt, message, messageAt, autoBoost),
+            Side(held, keepGone, pins, keepUnpinned, stationsOrderedAt, pinsOrderedAt, message, messageAt, autoBoost),
         )
     }
 
@@ -119,7 +123,7 @@ object BackupMerge {
         a.stations == b.stations && a.gone == b.gone && a.unpinned == b.unpinned &&
             a.pins.map { it.key to it.at } == b.pins.map { it.key to it.at } &&
             a.stationsOrderedAt == b.stationsOrderedAt && a.pinsOrderedAt == b.pinsOrderedAt &&
-            a.boostMessage == b.boostMessage && a.boostMessageAt == b.boostMessageAt
+            a.boostMessage == b.boostMessage && a.boostMessageAt == b.boostMessageAt && a.autoBoost == b.autoBoost
 
     /**
      * The check before anything is signed: every station the account's list holds is still held, or was deleted
@@ -139,7 +143,9 @@ object BackupMerge {
             side.pins.joinToString(",") { "${it.key}@${it.at}" } + "\n" +
             json.encodeToString(MapSerializer(String.serializer(), Long.serializer()), side.unpinned.toSortedMap()) +
             // Only once a message was ever set, so a phone that never had one keeps the fingerprint it saved before.
-            (if (side.boostMessageAt != 0L) "\n${side.boostMessageAt}:${side.boostMessage}" else "")
+            (if (side.boostMessageAt != 0L) "\n${side.boostMessageAt}:${side.boostMessage}" else "") +
+            // The same for auto boost: nothing until its settings were first changed.
+            (side.autoBoost?.takeIf { it.at != 0L }?.let { "\nauto ${it.at}:${it.on}:${it.sats}:${it.limit}" } ?: "")
         return MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 

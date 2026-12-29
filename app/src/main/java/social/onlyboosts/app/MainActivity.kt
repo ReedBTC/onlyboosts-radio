@@ -44,6 +44,10 @@ class MainActivity : ComponentActivity() {
                 ?.takeIf { Regex("^https://([a-z0-9-]+\\.)?onlyboosts\\.social$").matches(it) }
                 ?.let { social.onlyboosts.app.data.MusicSearch.origin = it }
             debugViewOnly(intent); debugBoost(intent)
+            // Auto boost pays a pretend wallet, so a song ending on the emulator can be checked without sending sats.
+            intent?.getStringExtra("debug_auto_fake_wallet")?.let {
+                social.onlyboosts.app.boost.AutoBoostStore.debugFakes = if (it == "off") null else social.onlyboosts.app.ui.DebugBoostFakes(it)
+            }
             // An error nothing catches, on purpose and a moment after the launch, to try the problem report's record
             // of one. The words hold a made-up key, which the report must not show.
             if (intent?.hasExtra("debug_crash") == true) {
