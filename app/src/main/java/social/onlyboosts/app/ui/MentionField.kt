@@ -139,7 +139,7 @@ private fun MentionMenu(items: List<Mentions.Profile>, onPick: (Mentions.Profile
             val primary = p.displayName.ifEmpty { p.name }.ifEmpty { p.npub.take(12) }
             val bits = buildList {
                 if (p.name.isNotEmpty() && p.name != primary) add("@${p.name}") else if (p.nip05.isNotEmpty()) add(p.nip05)
-                Mentions.formatFollowers(p.followers).takeIf { it.isNotEmpty() }?.let { add("$it followers") }
+                Mentions.formatFollowers(p.followers).takeIf { it.isNotEmpty() }?.let { add(if (it == "1") "1 follower" else "$it followers") }
             }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onPick(p) }.padding(horizontal = 8.dp, vertical = 6.dp),
