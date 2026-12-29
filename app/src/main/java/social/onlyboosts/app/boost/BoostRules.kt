@@ -34,18 +34,52 @@ object BoostRules {
     const val FULL_CREDIT_DEN = 10L
 
     /**
-     * The split with no network and no wallet. Every leg floors, then the shortfall is handed back a sat
-     * at a time to the largest weights, so the legs sum to `totalSats` exactly. That identity is what a
-     * pre-signed note stakes itself on; the publish step re-checks it, and that check is the guard.
+     * The split with no network and no wallet, the site's `distributeSats` (one-sat-min, 174d0851).
+     *
+     * ⚠️ EVERY SPLIT GETS AT LEAST ONE SAT (Reed, 2026-12-27): a split whose share works out under one sat is
+     * pinned at 1, and what is left (the amount less one sat per pinned split) is divided by weight over the
+     * rest, again until none of the rest falls under a sat. The rest floor, then the shortfall is handed back a
+     * sat at a time to the largest weights, so the legs sum to `totalSats` exactly. That identity is what a
+     * pre-signed note stakes itself on; the publish step re-checks it, and that check is the guard. With fewer
+     * sats than splits nothing is pinned (the old rule: a share under a sat is zero and skipped), and a split
+     * of weight zero is never paid. With no share under a sat this is the old arithmetic exactly.
      */
     fun distributeSats(totalSats: Long, weights: List<Double>, totalWeight: Double): List<Long> {
-        val sats = LongArray(weights.size) { floor((totalSats.toDouble() * weights[it]) / totalWeight).toLong() }
-        var remainder = totalSats - sats.sum()
-        val byWeight = weights.indices.sortedByDescending { weights[it] }   // stable, as V8's sort is
+        fun weightOf(i: Int) = if (weights[i] > 0) weights[i] else 0.0
+        val live = weights.indices.filter { weightOf(it) > 0 }
+        val pinned = LinkedHashSet<Int>()   // insertion order, as a JavaScript Set's, for the same float sums
+        fun restWeight() = totalWeight - pinned.fold(0.0) { a, i -> a + weightOf(i) }
+        if (live.isNotEmpty() && totalSats >= live.size) {
+            while (true) {
+                val rest = live.filter { it !in pinned }
+                val restWeight = restWeight()
+                val pool = totalSats - pinned.size
+                val under = rest.filter { pool.toDouble() * weightOf(it) < restWeight }
+                if (under.isEmpty() || under.size == rest.size) break
+                pinned.addAll(under)
+            }
+        }
+        val sats = LongArray(weights.size)
+        for (i in pinned) sats[i] = 1
+        val rest = weights.indices.filter { it !in pinned }
+        val pool = totalSats - pinned.size
+        val restWeight = restWeight()
+        for (i in rest) sats[i] = if (restWeight > 0) floor((pool.toDouble() * weights[i]) / restWeight).toLong() else 0
+        var remainder = pool - rest.sumOf { sats[it] }
+        val byWeight = rest.sortedByDescending { weights[it] }   // stable, as V8's sort is
         var i = 0
         while (remainder > 0 && byWeight.isNotEmpty()) { sats[byWeight[i % byWeight.size]] += 1; remainder--; i++ }
         return sats.toList()
     }
+
+    /** The smallest boost that can give each split a sat: the site's minimum, or the number of splits when a
+     *  song has more of them than that (the site's `minBoostSats`). */
+    fun minBoostSats(weights: List<Double>, siteMinimum: Long = MIN_SATS): Long = max(siteMinimum, weights.count { it > 0 }.toLong())
+
+    /** What the boost window says to an amount under [minBoostSats], in the site's words. */
+    fun minBoostMessage(minSats: Long): String =
+        if (minSats > MIN_SATS) "This boost pays $minSats splits, so the minimum boost is $minSats sats: at least one for each."
+        else "Minimum boost is $MIN_SATS sats."
 
     data class NoteFigure(
         val eligible: Boolean, val full: Boolean, val sats: Long, val short: Boolean,

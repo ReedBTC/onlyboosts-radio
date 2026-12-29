@@ -176,7 +176,10 @@ class BoostViewModel(private val app: Application) : AndroidViewModel(app) {
     /** The Boost button: validate, then pay, or ask for a wallet first and send itself once one connects. */
     fun press(form: BoostForm) {
         formError.value = ""
-        if (form.sats < BoostRules.MIN_SATS) { formError.value = "Minimum boost is ${BoostRules.MIN_SATS} sats."; return }
+        // Every split gets at least one sat (the site's one-sat-min), so a song with more splits than the site's 21
+        // needs that many sats.
+        val minSats = (splits.value as? SplitsState.Ready)?.let { r -> BoostRules.minBoostSats(r.splits.recipients.map { it.splitWeight }) } ?: BoostRules.MIN_SATS
+        if (form.sats < minSats) { formError.value = BoostRules.minBoostMessage(minSats); return }
         if (form.sats > BoostRules.MAX_SATS) { formError.value = "Max ${BoostRules.fmt(BoostRules.MAX_SATS)} sats per boost."; return }
         if (BoostRules.utf8Bytes(form.message) > BoostRules.MAX_MESSAGE_BYTES) {
             formError.value = "Your message is over the ${BoostRules.MAX_MESSAGE_BYTES} a boost can carry. Shorten it to send it."; return

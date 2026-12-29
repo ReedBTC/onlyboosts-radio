@@ -165,7 +165,8 @@ class BoostSession(
     /** Pay `sats`. Called once; a second press, or one while the first is running, does nothing. */
     fun start(sats: Long): Job? {
         if (payStarted) return null
-        if (sats < BoostRules.MIN_SATS) { _state.update { it.copy(error = "Minimum boost is ${BoostRules.MIN_SATS} sats.") }; return null }
+        val minSats = BoostRules.minBoostSats(recipients.map { it.splitWeight })
+        if (sats < minSats) { _state.update { it.copy(error = BoostRules.minBoostMessage(minSats)) }; return null }
         if (sats > BoostRules.MAX_SATS) { _state.update { it.copy(error = "Max ${BoostRules.fmt(BoostRules.MAX_SATS)} sats per boost.") }; return null }
         payStarted = true
         _state.update { it.copy(error = "") }
@@ -175,7 +176,12 @@ class BoostSession(
             presign(sats)
             if (cancelled) return@launch
             boost = BoostIdentity(BoostEngine.newBoostUuid(), sats, totalWeight)
-            _state.update { it.copy(phase = BoostPhase.SENDING, legs = recipients.indices.map { i -> Leg(i, recipients[i], 0) }) }
+            // ⚠️ A SPLIT OWED NOTHING IS NEVER ON THE LIST (the site's seed, Reed 2026-12-28): a weight of zero (the
+            // show's side under a 100% song) starts SKIPPED, the state the payer gives it anyway, so it never shows
+            // as a pending row that then vanishes. A small share is not zero; it gets a sat.
+            _state.update { it.copy(phase = BoostPhase.SENDING, legs = recipients.indices.map { i ->
+                Leg(i, recipients[i], 0, status = if (recipients[i].splitWeight > 0) LegStatus.PENDING else LegStatus.SKIPPED)
+            }) }
             try {
                 val shares = BoostRules.distributeSats(sats, recipients.map { it.splitWeight }, totalWeight)
                 _state.update { s -> s.copy(legs = s.legs.mapIndexed { i, l -> l?.copy(sats = shares[i]) }) }
@@ -186,7 +192,8 @@ class BoostSession(
                 log("boost pass threw: ${e.javaClass.simpleName}")
                 // ⚠️ BACK TO THE FORM ONLY IF NO SPLIT EVER LEFT PENDING. Once one did, a second press would pay it
                 // again: the pass ends here, and a split caught mid-payment is UNCERTAIN, never re-paid.
-                if (_state.value.legs.all { it == null || it.status == LegStatus.PENDING }) {
+                // A split seeded SKIPPED (weight zero) was never attempted either.
+                if (_state.value.legs.all { it == null || it.status == LegStatus.PENDING || it.status == LegStatus.SKIPPED }) {
                     payStarted = false
                     _state.update { it.copy(phase = BoostPhase.FORM, error = e.message ?: "Boost failed to start") }
                     return@launch

@@ -88,6 +88,24 @@ class BoostSessionTest {
         assertEquals(1, g.notes.published.size)    // one note per boost, ever
     }
 
+    @Test fun aSplitOwedNothingIsNeverListedOrPaid() = runTest {
+        val zero = Recipient("z", "lnaddress", "artist@z.example.com", 0.0, null, null)
+        val seen = mutableListOf<LegStatus?>()
+        val g = rig(recipients = listOf(r("a"), zero), journal = { _, legs -> seen += legs[1]?.status })
+        g.session.start(100_000); advanceUntilIdle()
+        val s = g.session.state.value
+        assertEquals(LegStatus.PAID, s.legs[0]!!.status)
+        assertEquals(LegStatus.SKIPPED, s.legs[1]!!.status)
+        assertTrue(seen.toString(), seen.none { it == LegStatus.PENDING || it == LegStatus.PAYING })
+    }
+
+    @Test fun aSongWithMoreSplitsThanTheMinimumNeedsASatForEach() = runTest {
+        val g = rig(recipients = (1..30).map { r("h$it") })
+        assertEquals(null, g.session.start(25))
+        assertEquals("This boost pays 30 splits, so the minimum boost is 30 sats: at least one for each.", g.session.state.value.error)
+        assertEquals(BoostPhase.FORM, g.session.state.value.phase)
+    }
+
     @Test fun aFailedSplitHoldsTheNoteAndThePressSignsAFreshShortOne() = runTest {
         val g = rig(recipients = listOf(r("a"), r("bad")))
         g.session.start(200_000); advanceUntilIdle()

@@ -41,6 +41,26 @@ class BoostRulesTest {
         }
     }
 
+    @Test fun minimumBoostMatchesTheSite() {
+        for (c in arr("minBoost")) {
+            val weights = c["weights"]!!.jsonArray.map { it.jsonPrimitive.double }
+            assertEquals(c.toString(), c["min"]!!.jsonPrimitive.long, BoostRules.minBoostSats(weights, c["siteMinimum"]!!.jsonPrimitive.long))
+        }
+        assertEquals("Minimum boost is 21 sats.", BoostRules.minBoostMessage(21))
+        assertEquals("This boost pays 30 splits, so the minimum boost is 30 sats: at least one for each.", BoostRules.minBoostMessage(30))
+    }
+
+    /** The site's case (test-song-boost.mjs): a boost bot's 1% on the show's side of a 95% song gets a sat. */
+    @Test fun aBotsOnePercentOnTheShowsSideIsPaidASat() {
+        val weights = listOf(95.0, 4.85, 0.05, 0.1)
+        val got = BoostRules.distributeSats(100, weights, weights.sum())
+        assertEquals(1L, got[2])
+        assertEquals(100L, got.sum())
+        assertEquals(true, got.all { it >= 1 })
+        // A weight of zero (the show's side of a 100% song) still pays nothing.
+        assertEquals(listOf(50L, 0L), BoostRules.distributeSats(50, listOf(100.0, 0.0), 100.0))
+    }
+
     @Test fun noteFigureMatchesTheSite() {
         for (c in arr("figure")) {
             val a = c["args"]!!.jsonObject

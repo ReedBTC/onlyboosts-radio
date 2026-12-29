@@ -1,6 +1,6 @@
 // Generates test vectors from the website's shipped money code (main), so the app's Kotlin port
 // is checked against the real thing rather than against my reading of it.
-import { distributeSats, friendlyError, isCleanDecline, sendableLimit, legErrorDetail } from './login-widget/src/lib/eb-pure.js'
+import { distributeSats, minBoostSats, friendlyError, isCleanDecline, sendableLimit, legErrorDetail } from './login-widget/src/lib/eb-pure.js'
 import { bolt11AmountMsats, bolt11PaymentHash, LUD16_RE } from './login-widget/src/lib/bg-pure.js'
 import { isLnurlOnlyAddress, nodePubkeyOf, parseKeysendResponse } from './login-widget/src/lib/ks-pure.js'
 import * as EB from './login-widget/src/lib/externalBoostagram.js'
@@ -29,6 +29,35 @@ for (let n = 0; n < 300; n++) {
   const recipients = weights.map((w) => ({ splitWeight: w }))
   const totalWeight = weights.reduce((a, b) => a + b, 0)
   out.distribute.push({ total, weights, totalWeight, sats: distributeSats(total, recipients, totalWeight).map((l) => l.sats) })
+}
+
+// Every split gets at least one sat (the site's one-sat-min, 174d0851). Its own generator, so the vectors
+// after this block are unchanged: first the site's own 4,000-case set from test-song-boost.mjs (seed 7), then
+// tiny and zero weights with totals around the number of splits.
+{
+  let s7 = 7
+  const r7 = () => { s7 = (s7 * 1103515245 + 12345) % 2147483648; return s7 / 2147483648 }
+  const push = (total, weights) => {
+    const recipients = weights.map((w) => ({ splitWeight: w }))
+    const totalWeight = weights.reduce((a, b) => a + b, 0)
+    out.distribute.push({ total, weights, totalWeight, sats: distributeSats(total, recipients, totalWeight).map((l) => l.sats) })
+  }
+  for (let n = 0; n < 4000; n++) {
+    const k = 1 + Math.floor(r7() * 12)
+    const ws = Array.from({ length: k }, () => (r7() < 0.4 ? Math.round(r7() * 3 * 100) / 100 + 0.01 : Math.round(r7() * 100) + 1))
+    push(Math.floor(r7() * 2000) + 1, ws)
+  }
+  const pick = (xs) => xs[Math.floor(r7() * xs.length)]
+  const int = (a, b) => a + Math.floor(r7() * (b - a + 1))
+  out.minBoost = []
+  for (let n = 0; n < 600; n++) {
+    const count = int(1, 40)
+    const ws = Array.from({ length: count }, () => pick([0, 0, 0.01, 0.05, 0.1, 0.5, 1, 1, 2, 5, 25, 90, int(1, 100), Math.round(r7() * 10000) / 100]))
+    if (!ws.some((w) => w > 0)) ws[0] = 50
+    const live = ws.filter((w) => w > 0).length
+    push(pick([Math.max(1, live - 1), live, live + 1, 21, 33, 50, 100, int(1, 400), int(21, 5000)]), ws)
+    out.minBoost.push({ weights: ws, siteMinimum: 21, min: minBoostSats(ws.map((w) => ({ splitWeight: w })), 21) })
+  }
 }
 
 // resolveNoteFigure: walk the edges.

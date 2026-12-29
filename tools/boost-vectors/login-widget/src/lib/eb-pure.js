@@ -1,16 +1,47 @@
 import { isCleanPaymentDecline } from './utils.js'
 
 export function distributeSats(totalSats, recipients, totalWeight) {
-  const legs = recipients.map((r, index) => ({
-    recipient: r,
-    index,
-    sats: Math.floor((totalSats * r.splitWeight) / totalWeight),
-  }))
-  let remainder = totalSats - legs.reduce((a, l) => a + l.sats, 0)
-  const byWeight = [...legs].sort((a, b) => b.recipient.splitWeight - a.recipient.splitWeight)
+  const legs = recipients.map((r, index) => ({ recipient: r, index, sats: 0 }))
+  const weightOf = (l) => (l.recipient.splitWeight > 0 ? l.recipient.splitWeight : 0)
+  const live = legs.filter((l) => weightOf(l) > 0)
+  /* ⚠️ EVERY SPLIT GETS AT LEAST ONE SAT (Reed, 2026-12-27): "I want that
+   * podcast to be able to always have the split", a boost bot's 1% on the
+   * host's side of a song included. A split whose share works out under one
+   * sat is pinned at 1, and what is left (the amount less one sat per pinned
+   * split) is divided by weight over the rest, again until none of the rest
+   * falls under one sat. So the legs still sum to `totalSats` exactly. A boost
+   * smaller than its number of splits cannot give each one a sat; the modal
+   * refuses one (`minBoostSats`), and any other caller keeps the old rule, where
+   * a share under a sat is zero and skipped. With no split under a sat this is
+   * the old arithmetic exactly. */
+  const pinned = new Set()
+  if (live.length > 0 && totalSats >= live.length) {
+    for (;;) {
+      const rest = live.filter((l) => !pinned.has(l))
+      const restWeight = totalWeight - [...pinned].reduce((a, l) => a + weightOf(l), 0)
+      const pool = totalSats - pinned.size
+      const under = rest.filter((l) => pool * weightOf(l) < restWeight)
+      if (under.length === 0 || under.length === rest.length) break
+      for (const l of under) pinned.add(l)
+    }
+  }
+  for (const l of pinned) l.sats = 1
+  const rest = legs.filter((l) => !pinned.has(l))
+  const pool = totalSats - pinned.size
+  const restWeight = totalWeight - [...pinned].reduce((a, l) => a + weightOf(l), 0)
+  for (const l of rest) l.sats = restWeight > 0 ? Math.floor((pool * l.recipient.splitWeight) / restWeight) : 0
+  let remainder = pool - rest.reduce((a, l) => a + l.sats, 0)
+  const byWeight = [...rest].sort((a, b) => b.recipient.splitWeight - a.recipient.splitWeight)
   let i = 0
   while (remainder > 0 && byWeight.length) { byWeight[i % byWeight.length].sats += 1; remainder--; i++ }
   return legs
+}
+
+/** The smallest boost that can give each split a sat: the site's minimum, or
+ *  the number of splits when a show has more of them than that. */
+export function minBoostSats(recipients, siteMinimum) {
+  const splits = (recipients || []).filter((r) => r?.splitWeight > 0).length
+  return Math.max(siteMinimum, splits)
 }
 
 
