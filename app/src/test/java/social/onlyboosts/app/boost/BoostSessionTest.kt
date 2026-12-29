@@ -83,7 +83,7 @@ class BoostSessionTest {
         assertEquals(ShareState.SHARED, s.shareState)
         assertEquals(1, g.notes.signed.size)        // the press, and only the press
         assertEquals(1, g.notes.published.size)
-        assertTrue(g.notes.signed[0].content.contains("Just boosted 200,000 sats"))
+        assertTrue(g.notes.signed[0].content.contains("⚡Boosted 200,000 sats"))
         g.session.share(); advanceUntilIdle()
         assertEquals(1, g.notes.published.size)    // one note per boost, ever
     }
@@ -117,8 +117,8 @@ class BoostSessionTest {
         g.session.share(); advanceUntilIdle()
         assertEquals(2, g.notes.signed.size)          // the pre-signed full note was not used
         val posted = g.notes.signed[1].content
-        assertTrue(posted, posted.contains("Just boosted 100,000 sats"))
-        assertTrue(posted, posted.contains("⚠️ 1 of 2 splits paid"))
+        assertTrue(posted, posted.contains("⚡Boosted 100,000 sats"))
+        assertTrue(posted, posted.contains(" · 1 of 2 splits paid"))
         assertEquals(1, g.notes.published.size)
     }
 

@@ -11,6 +11,7 @@ import { splitGif, withGif, gifImetaTag, sliceWholeUrls, pickedGif } from './log
 import { cleanBoostAmounts, addBoostAmount } from './assets/js/boost-amounts.js'
 import { fromApiValue } from './assets/js/value-block.js'
 import { episodeBoostLink } from './assets/js/episode-link.js'
+import * as MS from './assets/js/mention-search.js'
 import { writeFileSync } from 'node:fs'
 
 let seed = 12345
@@ -212,6 +213,129 @@ out.value = valueCases.map((resp) => {
   const r = fromApiValue(resp)
   return { body: JSON.stringify(resp), out: r && { level: r.level, totalWeight: r.totalWeight, recipients: r.recipients.map(({ name, type, address, splitWeight, customKey, customValue }) => ({ name, type, address, splitWeight, customKey: customKey ?? null, customValue: customValue ?? null })) } }
 })
+
+// ── @mentions (mention-search.js, docs/mentions.md) ─────────────────────────────────────────────────────
+// Fictional people only. Their own number source, so the cases above keep the seeds they had.
+let mseed = 777
+const mhex = () => Array.from({ length: 32 }, () => { mseed = (mseed * 1103515245 + 12345) % 2147483648; return (mseed >> 8) & 255 })
+  .map((b) => b.toString(16).padStart(2, '0')).join('')
+const [PA, PB, PC, PD, PE] = [mhex(), mhex(), mhex(), mhex(), mhex()]
+const NA = MS.npubEncode(PA), NB = MS.npubEncode(PB)
+// A bech32 encoder for the shapes the module only decodes (nprofile, note), straight from BIP-173.
+const B32 = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
+function b32(hrp, bytes) {
+  const G = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3]
+  const pm = (v) => { let c = 1; for (const x of v) { const t = c >>> 25; c = ((c & 0x1ffffff) << 5) ^ x; for (let i = 0; i < 5; i++) if ((t >>> i) & 1) c ^= G[i] } return c }
+  const w = []; let acc = 0, bits = 0
+  for (const b of bytes) { acc = (acc << 8) | b; bits += 8; while (bits >= 5) { bits -= 5; w.push((acc >> bits) & 31) } }
+  if (bits > 0) w.push((acc << (5 - bits)) & 31)
+  const he = [...[...hrp].map((c) => c.charCodeAt(0) >> 5), 0, ...[...hrp].map((c) => c.charCodeAt(0) & 31)]
+  const mod = pm([...he, ...w, 0, 0, 0, 0, 0, 0]) ^ 1
+  return `${hrp}1` + w.map((x) => B32[x]).join('') + Array.from({ length: 6 }, (_, i) => B32[(mod >>> (5 * (5 - i))) & 31]).join('')
+}
+const hexBytes = (h) => h.match(/../g).map((x) => parseInt(x, 16))
+const relay = [...'wss://relay.example.com'].map((c) => c.charCodeAt(0))
+const NPROFILE_B = b32('nprofile', [1, relay.length, ...relay, 0, 32, ...hexBytes(PB)])
+const NPROFILE_SHORT = b32('nprofile', [0, 31, ...hexBytes(PB).slice(0, 31)])
+const NOTE_A = b32('note', hexBytes(PA))
+const BAD_NB = NB.slice(0, -1) + (NB.endsWith('q') ? 'p' : 'q')
+
+const prof = (p) => ({ pubkey: p.pubkey ?? '', npub: p.npub ?? (p.pubkey ? MS.npubEncode(p.pubkey) : ''), name: p.name ?? '', displayName: p.displayName ?? '', nip05: p.nip05 ?? '' })
+const picked = ['ann', 'Lou Ann']
+const isPicked = (l) => picked.includes(l)
+const k0 = (pk, meta) => ({ kind: 0, pubkey: pk, content: typeof meta === 'string' ? meta : JSON.stringify(meta) })
+
+out.mentions = {
+  npub: [PA, PB, PA.toUpperCase(), 'nothex', ''].map((h) => ({ hex: h, out: MS.npubEncode(h) })),
+  fromNpub: [NA, NB, NB.toUpperCase(), NPROFILE_B, NPROFILE_SHORT, NOTE_A, BAD_NB, 'npub1abc', 'npub1', '', ' ' + NA, NA + 'q', 'x'.repeat(1100)]
+    .map((id) => ({ id, out: MS.pubkeyFromNpub(id) })),
+  queryAt: [
+    ['@re', 3], ['hi @re', 6], ['(@re', 4], ['"@re', 4], ['“@re', 4], ['‘@re', 4], ["'@re", 4], ['[@re', 4], ['line\n@re', 8],
+    ['hi @re', 6], ['x　@ab', 5], ['tab\t@ab', 7], ['ann@example.com', 15], ['foo@bar', 7], ['é@re', 4], ['@', 1], ['', 0],
+    ['@ann lee', 8], ['@lou ann the w', 14], ['@a b c d e', 10], ['@a b c d', 8], ['@' + 'x'.repeat(41), 42], ['@' + 'x'.repeat(40), 41],
+    ['@ foo', 5], ['@ foo', 5], ['@ann\nhi', 8], ['@ann\r', 5], ['@ann\tx', 6], ['@ann@x', 6], ['@re and more', 3], ['@re and more', 12],
+    ['@re and more and so', 19], ['@ab', 10], ['@ab', -1], ['a @b @c', 7], ['@🎸x', 4],
+  ].flatMap(([t, c]) => [
+    { t, c, picked: false, out: MS.mentionQueryAt(t, c) },
+    { t, c, picked: true, out: MS.mentionQueryAt(t, c, { isPicked }) },
+  ]).concat([
+    ['@ann', 4], ['@ann ', 5], ['@ann hello there', 16], ['@Lou Ann rocks', 14], ['@anna', 5], ['@Lou A', 6], ['@lou ann', 8],
+  ].map(([t, c]) => ({ t, c, picked: true, out: MS.mentionQueryAt(t, c, { isPicked }) }))),
+  insert: [
+    ['hi @re', 3, 6, 'ann'], ['@re there', 0, 3, 'ann'], ['@re, ok', 0, 3, 'ann'], ['@re x', 0, 3, 'ann'], ['@re', 0, 3, 'Lou Ann'],
+    ['a @re  b', 2, 5, 'ann'], ['@re\nnext', 0, 3, 'ann'],
+  ].map(([t, start, end, label]) => ({ t, start, end, label, out: MS.insertMention(t, { start, end }, label) })),
+  label: [
+    { name: 'ann', displayName: 'Ann L', pubkey: PA }, { name: '', displayName: 'Lou  Ann', pubkey: PA }, { name: '', displayName: '', pubkey: PA },
+    { pubkey: PB }, { name: ' x'.repeat(30), pubkey: PA }, { name: ' ann ', pubkey: PA }, { name: 'a\nb\tc', pubkey: PA },
+    { name: '', displayName: '', pubkey: '' },
+  ].map((p) => ({ p: prof(p), out: MS.mentionLabel(prof(p)) })),
+  map: [
+    { picks: [{ name: 'ann', pubkey: PA }], texts: ['hi @ann and @anna, @ann!', 'email me@ann.com', '@annétait', 'é@ann', '_@ann', '@ann_', '(@ann)', '@ann🎸', '@Ann'] },
+    { picks: [{ name: 'ann', pubkey: PA }, { name: 'ann', pubkey: PB }, { name: 'ann', pubkey: PA.toUpperCase() }], texts: [`@ann_${NB.slice(5, 9)} @ann`] },
+    { picks: [{ name: 'ann', pubkey: PA }, { name: 'anna', pubkey: PB }], texts: ['@anna @ann', '@ann @anna'] },
+    { picks: [{ name: 'a.n+n(d)', pubkey: PA }], texts: ['@a.n+n(d) x', '@aXn+n(d)'] },
+    { picks: [{ name: '', displayName: 'Lou Ann', pubkey: PB }], texts: ['yo @Lou Ann yo', 'yo @Lou Annie'] },
+    { picks: [], texts: [`@${NB}`, `see ${NA} and nostr:${NB}`] },
+    { picks: [{ name: 'ann', pubkey: PA }, { name: 'bo', pubkey: PB }, { name: 'cy', pubkey: PC }, { name: 'di', pubkey: PD }, { name: 'ed', pubkey: PE }],
+      texts: ['@ann @bo @cy @di thanks for this one', '@ann @bo @cy @di @ed ' + 'x'.repeat(10), 'great '.repeat(30) + '@ann @bo'] },
+  ].map((c) => {
+    const m = MS.createMentionMap()
+    const labels = c.picks.map((p) => m.label(prof(p)))
+    return { picks: c.picks.map(prof), labels, size: m.size, texts: c.texts.map((t) => { const e = m.expand(t); return { t, out: e, bytes: EB.utf8Bytes(e.trim()) } }) }
+  }),
+  normalise: [`see @${NB}`, `see ${NB}`, `see nostr:${NB}`, NB, `https://njump.me/${NB}`, `@${BAD_NB}`, `@${NB.toUpperCase()}`, `x:${NB}`, `a@${NB}`,
+    `${NB}x`, `${NB}_`, `(${NB})`, `${NA} ${NB}`, `/${NB}`, `é${NB}`].map((t) => ({ t, out: MS.normaliseNpubs(t) })),
+  mentioned: [
+    `a nostr:${NA} b nostr:${NPROFILE_B} c nostr:${NA} d nostr:${BAD_NB}`, '', `nostr:${NOTE_A}`, `NOSTR:${NA.toUpperCase()}`, `@${NA}`,
+    `nostr:${NPROFILE_SHORT}`, `x nostr:${NB}, nostr:${NA}.`,
+  ].map((t) => ({ t, out: MS.mentionedPubkeys(t) })),
+  rank: [
+    [k0(PA, { name: 'a' }), k0(PB, { name: 'b' }), k0(PC, { name: 'c' }), k0(PD, { name: 'd' }),
+      { kind: 10000133, tags: [], content: JSON.stringify({ [PA]: 5, [PB]: 50, [PC]: 50 }) }],
+    [k0(PA, { name: 'a' }), k0(PB, { name: 'b' }), { kind: 10000133, tags: [['p', PA]], content: JSON.stringify({ followers_count: 7 }) },
+      { kind: 10000133, tags: [], content: JSON.stringify({ [PB]: { followers_count: 70 } }) }],
+    [k0(PA, { name: ' a ', display_name: ' Ann A ', picture: 'javascript:alert(1)', nip05: ' a@example.com ' }), k0(PA, { name: 'a2' }), k0('nope', { name: 'x' }),
+      { kind: 10000133, tags: [], content: 'not json' }],
+    [k0(PA.toUpperCase(), { name: 'up', picture: 'https://img.example/a.png' }), k0(PB, 'not json'), k0(PC, 'null'), k0(PD, { name: 5, display_name: ['x'], picture: 'ftp://x/y' }),
+      { kind: '0', pubkey: PE, content: '{"name":"e"}' }, { kind: 10000133, tags: [], content: JSON.stringify({ [PB]: 2.5, [PD]: '9' }) }],
+    [k0(PA, { name: 'a', picture: 'HTTPS://IMG.EXAMPLE/B.PNG' }), k0(PB, { name: 'b', picture: 'https://' }), { kind: 10000133, tags: [['p', PB]], content: '{"followers_count":"3"}' }],
+    [],
+  ].map((events) => ({ events, out: MS.rankSearchEvents(events) })),
+  spaced: [
+    [{ name: 'zebra9', displayName: 'Lou Double A' }, 'lou d'], [{ name: 'louann', displayName: '' }, 'Lou Ann'],
+    [{ name: '', displayName: '', nip05: 'lou.ann@example.com' }, 'lou ann'], [{ name: 'Iris' }, 'lou a'], [{ name: 'x' }, '  '],
+    [{ name: 'ÉLan' }, 'é la'],
+  ].map(([p, q]) => ({ p: prof(p), q, out: MS.matchesSpacedQuery(prof(p), q) })),
+  followers: [38, 2233, 1000, 1500000, null, 999, 999999, 1050, 1250, -1, 0, 12.5, 1e9, 2_049_999].map((n) => ({ n, out: MS.formatFollowers(n) })),
+  emoticon: [[':)', 2], ['great show :)', 13], ['great show :-)', 14], ['yes :) and more', 6], ['line\n:)', 7], ['f(x:)', 5], ['great show :) ', 14],
+    ['great show :)', 11], [':(', 2], [';)', 2], [':', 1], ['', 0], ['great show 🙂', 12], ['a :)', 4], [':)\n', 3], [':-)', 3], ['x :)', 99]]
+    .map(([t, c]) => ({ t, c, out: MS.emoticonAt(t, c) })),
+}
+
+// The note, the LNURL comment and the whole-link cut, with mentions in the message.
+for (const c of [
+  { paidSats: 500, legsPaid: 2, legsTotal: 2, message: `thanks nostr:${NA} and nostr:${NB}!`, showTitle: 'Album', episodeTitle: 'Song', podcastGuid: 'fg', itemGuid: 'ig' },
+  // Over the 300 bytes once expanded: the note's text is clipped like any message; the p tags are the whole message's.
+  { paidSats: 100, legsPaid: 1, legsTotal: 3, message: MS.createMentionMap().expand(''), showTitle: 'Album', episodeTitle: 'Song', podcastGuid: 'fg', itemGuid: 'ig' },
+]) {
+  if (!c.message) {
+    const m = MS.createMentionMap()
+    for (const [name, pubkey] of [['ann', PA], ['bo', PB], ['cy', PC], ['di', PD], ['ed', PE]]) m.label(prof({ name, pubkey }))
+    c.message = m.expand('loved it @ann @bo @cy @di @ed ' + 'so good '.repeat(4))
+  }
+  c.mentionPubkeys = MS.mentionedPubkeys(c.message)
+  const link = episodeBoostLink({ itemGuid: c.itemGuid, title: c.episodeTitle, podcastGuid: c.podcastGuid })
+  const t = EB.buildExternalNoteTemplate({ ...c, bmbUrl: link })
+  out.note.push({ args: c, content: t.content, tags: t.tags })
+}
+for (const msg of [`hi nostr:${NA} great`, `nostr:${NA}`, `two nostr:${NA} nostr:${NB}`, `see nostr:${NPROFILE_B} ok`]) {
+  for (const allowed of [5, 10, 20, 69, 70, 72, 75, 80, 140, 145]) {
+    out.comment.push({ msg, allowed, out: EB.buildLnurlComment({ descriptorUrl: '', message: msg, commentAllowed: allowed }) })
+  }
+}
+out.gif.slice.push(...[[`hi nostr:${NA} there`, 10], [`hi nostr:${NA} there`, 72], [`hi nostr:${NA} there`, 73], [`nostr:${NA} x`, 70],
+  [`a https://x.example/p b`, 22], [`a nostr:x yz`, 12]].map(([t, n]) => ({ t, n, out: sliceWholeUrls(t, n) })))
 
 writeFileSync(process.argv[2], JSON.stringify(out, null, 1))
 console.log('ok', Object.fromEntries(Object.entries(out).map(([k, v]) => [k, Array.isArray(v) ? v.length : Object.keys(v).length])))

@@ -125,6 +125,7 @@ class BoostRulesTest {
         }
     }
 
+    /** The note, text and tags, is the site's (its 2026-12-28 format), with the app's own name. */
     @Test fun noteMatchesTheSiteWithTheAppsOwnName() {
         for (c in arr("note")) {
             val a = c["args"]!!.jsonObject
@@ -132,8 +133,8 @@ class BoostRulesTest {
             val gif = gj?.let { Boostagram.Gif(it.s("url"), it["width"]!!.jsonPrimitive.long.toInt(), it["height"]!!.jsonPrimitive.long.toInt(), it.s("format")) }
             val n = Boostagram.note(
                 sats = a["paidSats"]!!.jsonPrimitive.long, legsPaid = a["legsPaid"]!!.jsonPrimitive.long, legsTotal = a["legsTotal"]!!.jsonPrimitive.long,
-                message = a.s("message"), showTitle = a.s("showTitle"), episodeTitle = a.s("episodeTitle"),
-                podcastGuid = a.s("podcastGuid"), itemGuid = a.s("itemGuid"), artist = a.s("artist"), gif = gif,
+                message = a.s("message"), episodeTitle = a.s("episodeTitle"),
+                podcastGuid = a.s("podcastGuid"), itemGuid = a.s("itemGuid"), gif = gif,
                 mentionPubkeys = (a["mentionPubkeys"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: emptyList(),
                 client = "onlyboosts.social", via = "onlyboosts.social",
             )
@@ -141,9 +142,48 @@ class BoostRulesTest {
             assertEquals(c["tags"]!!.jsonArray.map { t -> t.jsonArray.map { it.jsonPrimitive.content } }, n.tags)
         }
         // And the app's own strings are exactly the two OB-web agreed to.
-        val app = Boostagram.note(100, 1, 1, "", "Album", "Song", "fg", "ig")
-        assertEquals("⚡Just boosted 100 sats 📱 via OnlyBoosts Radio", app.content.lines()[1])
+        val app = Boostagram.note(100, 1, 1, "", "Song", "fg", "ig")
+        assertEquals("⚡Boosted 100 sats 📱 via OnlyBoosts Radio", app.content.lines()[0])
         assertEquals(listOf("client", "OnlyBoosts Radio"), app.tags[4])
+    }
+
+    /**
+     * The standard boost note (Reed, 2026-12-28; OB-web's drafts 18 and 19): the figure and the app, the splits line
+     * only when splits failed, then the message with its GIF or voice link, then the song's page, a blank line
+     * between blocks and an empty block left out. No banner, no "Just", no 💬 or quotes, no 🎙️ or 🎵 line.
+     */
+    @Test fun noteIsTheStandardFormat() {
+        val page = "https://onlyboosts.social/episode/item-guid"
+        assertEquals("⚡Boosted 420 sats 📱 via OnlyBoosts Radio\n\n$page", Boostagram.note(420, 3, 3, "", "Paper Kites", "feed-guid", "item-guid").content)
+        assertEquals(
+            "⚡Boosted 1,000 sats 📱 via OnlyBoosts Radio\n\nGreat track! 🎄\n\n$page",
+            Boostagram.note(1000, 2, 2, "  Great track! 🎄 ", "Paper Kites", "feed-guid", "item-guid").content,
+        )
+        assertEquals(
+            "⚡Boosted 84 sats 📱 via OnlyBoosts Radio · 1 of 4 splits paid\n\n$page",
+            Boostagram.note(84, 1, 4, "", "Paper Kites", "feed-guid", "item-guid").content,
+        )
+        val gifUrl = "https://gifs.nostr.build/lanterns.gif"
+        assertEquals(
+            "⚡Boosted 420 sats 📱 via OnlyBoosts Radio\n\nhi\n$gifUrl\n\n$page",
+            Boostagram.note(420, 1, 1, "hi\n$gifUrl", "Paper Kites", "feed-guid", "item-guid").content,
+        )
+        assertEquals(
+            "⚡Boosted 420 sats 📱 via OnlyBoosts Radio\n\n$gifUrl\n\n$page",
+            Boostagram.note(420, 1, 1, gifUrl, "Paper Kites", "feed-guid", "item-guid").content,
+        )
+        val voice = "https://blossom.primal.net/" + "ab".repeat(32) + ".mp3"
+        assertEquals(
+            "⚡Boosted 420 sats 📱 via OnlyBoosts Radio\n\n#lanterns\n$voice\n\n$page",
+            Boostagram.note(420, 1, 1, "#lanterns\n$voice", "Paper Kites", "feed-guid", "item-guid").content,
+        )
+        // With no page to link (no title or no item), the note ends after what it says, or after its first line.
+        assertEquals("⚡Boosted 21 sats 📱 via OnlyBoosts Radio\n\nhi", Boostagram.note(21, 1, 1, "hi", "", "feed-guid", "item-guid").content)
+        assertEquals("⚡Boosted 21 sats 📱 via OnlyBoosts Radio", Boostagram.note(21, 1, 1, "", "Paper Kites", "feed-guid", "").content)
+        // A song from a playlist reads the same; only its tags name the playlist. The r tag is the link line.
+        val fromList = Boostagram.note(100, 1, 1, "", "Paper Kites", "feed-guid", "item-guid", playlistGuid = "list-guid")
+        assertEquals("⚡Boosted 100 sats 📱 via OnlyBoosts Radio\n\n$page", fromList.content)
+        assertEquals(listOf("r", page), fromList.tags[5])
     }
 
     /**
@@ -151,8 +191,8 @@ class BoostRulesTest {
      * and its `k`, the song's item and its `k`, then the playlist's `podcast:guid` last among them with no `k`.
      */
     @Test fun aSongBoostedFromAPlaylistNamesThePlaylistAfterTheSong() {
-        val plain = Boostagram.note(100, 1, 1, "hi", "Album", "Song", "fg", "ig", artist = "Band")
-        val from = Boostagram.note(100, 1, 1, "hi", "Album", "Song", "fg", "ig", artist = "Band", playlistGuid = "pg")
+        val plain = Boostagram.note(100, 1, 1, "hi", "Song", "fg", "ig")
+        val from = Boostagram.note(100, 1, 1, "hi", "Song", "fg", "ig", playlistGuid = "pg")
         // The text is the song's, unchanged; one tag is added and nothing else moves.
         assertEquals(plain.content, from.content)
         assertEquals(plain.tags.size + 1, from.tags.size)
@@ -168,9 +208,9 @@ class BoostRulesTest {
         assertEquals("podcast:guid:pg", from.tags.last { it[0] == "i" && it[1].startsWith("podcast:guid:") }[1])
         assertEquals(2, from.tags.count { it[0] == "k" })
         // Never without the song's own feed and item, and never the song's own feed twice.
-        assertEquals(plain.tags, Boostagram.note(100, 1, 1, "hi", "Album", "Song", "fg", "ig", artist = "Band", playlistGuid = "fg").tags)
-        assertTrue(Boostagram.note(100, 1, 1, "", "Album", "", "fg", "", playlistGuid = "pg").tags.none { it == listOf("i", "podcast:guid:pg") })
-        assertTrue(Boostagram.note(100, 1, 1, "", "Album", "Song", "", "ig", playlistGuid = "pg").tags.none { it == listOf("i", "podcast:guid:pg") })
+        assertEquals(plain.tags, Boostagram.note(100, 1, 1, "hi", "Song", "fg", "ig", playlistGuid = "fg").tags)
+        assertTrue(Boostagram.note(100, 1, 1, "", "", "fg", "", playlistGuid = "pg").tags.none { it == listOf("i", "podcast:guid:pg") })
+        assertTrue(Boostagram.note(100, 1, 1, "", "Song", "", "ig", playlistGuid = "pg").tags.none { it == listOf("i", "podcast:guid:pg") })
     }
 
     @Test fun episodeLinkMatchesTheSite() {
@@ -191,9 +231,9 @@ class BoostRulesTest {
             val amount = tags.any { it.size >= 2 && it[0] == "amount" }
             return guid && (boostT || amount)
         }
-        assertTrue(passes(Boostagram.note(100, 1, 1, "", "Album", "Song", "fg", "ig").tags))
-        assertTrue(passes(Boostagram.note(100, 1, 2, "hi", "Album", "", "", "ig").tags))
-        assertTrue(passes(Boostagram.note(21, 1, 1, "", "Album", "Song", "fg", "").tags))
+        assertTrue(passes(Boostagram.note(100, 1, 1, "", "Song", "fg", "ig").tags))
+        assertTrue(passes(Boostagram.note(100, 1, 2, "hi", "", "", "ig").tags))
+        assertTrue(passes(Boostagram.note(21, 1, 1, "", "Song", "fg", "").tags))
         assertEquals("wss://relay.onlyboosts.social", AmberNoteSink.PUBLISH_RELAYS.first())
     }
 

@@ -144636,6 +144636,36 @@
     "t": "no links here at all",
     "n": 7,
     "out": "no link"
+   },
+   {
+    "t": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 there",
+    "n": 10,
+    "out": "hi"
+   },
+   {
+    "t": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 there",
+    "n": 72,
+    "out": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7"
+   },
+   {
+    "t": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 there",
+    "n": 73,
+    "out": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 "
+   },
+   {
+    "t": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 x",
+    "n": 70,
+    "out": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 "
+   },
+   {
+    "t": "a https://x.example/p b",
+    "n": 22,
+    "out": "a https://x.example/p "
+   },
+   {
+    "t": "a nostr:x yz",
+    "n": 12,
+    "out": "a nostr:x yz"
    }
   ]
  },
@@ -144789,6 +144819,206 @@
    "msg": "🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸",
    "allowed": 500,
    "out": "🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸🎸"
+  },
+  {
+   "msg": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 great",
+   "allowed": 5,
+   "out": "hi"
+  },
+  {
+   "msg": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 great",
+   "allowed": 10,
+   "out": "hi"
+  },
+  {
+   "msg": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 great",
+   "allowed": 20,
+   "out": "hi"
+  },
+  {
+   "msg": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 great",
+   "allowed": 69,
+   "out": "hi"
+  },
+  {
+   "msg": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 great",
+   "allowed": 70,
+   "out": "hi"
+  },
+  {
+   "msg": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 great",
+   "allowed": 72,
+   "out": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7"
+  },
+  {
+   "msg": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 great",
+   "allowed": 75,
+   "out": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 gr"
+  },
+  {
+   "msg": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 great",
+   "allowed": 80,
+   "out": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 great"
+  },
+  {
+   "msg": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 great",
+   "allowed": 140,
+   "out": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 great"
+  },
+  {
+   "msg": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 great",
+   "allowed": 145,
+   "out": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 great"
+  },
+  {
+   "msg": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+   "allowed": 5,
+   "out": ""
+  },
+  {
+   "msg": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+   "allowed": 10,
+   "out": ""
+  },
+  {
+   "msg": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+   "allowed": 20,
+   "out": ""
+  },
+  {
+   "msg": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+   "allowed": 69,
+   "out": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7"
+  },
+  {
+   "msg": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+   "allowed": 70,
+   "out": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7"
+  },
+  {
+   "msg": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+   "allowed": 72,
+   "out": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7"
+  },
+  {
+   "msg": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+   "allowed": 75,
+   "out": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7"
+  },
+  {
+   "msg": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+   "allowed": 80,
+   "out": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7"
+  },
+  {
+   "msg": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+   "allowed": 140,
+   "out": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7"
+  },
+  {
+   "msg": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+   "allowed": 145,
+   "out": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7"
+  },
+  {
+   "msg": "two nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+   "allowed": 5,
+   "out": "two"
+  },
+  {
+   "msg": "two nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+   "allowed": 10,
+   "out": "two"
+  },
+  {
+   "msg": "two nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+   "allowed": 20,
+   "out": "two"
+  },
+  {
+   "msg": "two nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+   "allowed": 69,
+   "out": "two"
+  },
+  {
+   "msg": "two nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+   "allowed": 70,
+   "out": "two"
+  },
+  {
+   "msg": "two nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+   "allowed": 72,
+   "out": "two"
+  },
+  {
+   "msg": "two nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+   "allowed": 75,
+   "out": "two nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7"
+  },
+  {
+   "msg": "two nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+   "allowed": 80,
+   "out": "two nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7"
+  },
+  {
+   "msg": "two nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+   "allowed": 140,
+   "out": "two nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7"
+  },
+  {
+   "msg": "two nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+   "allowed": 145,
+   "out": "two nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza"
+  },
+  {
+   "msg": "see nostr:nprofile1qythwumn8ghj7un9d3shjtn90psk6urvv5hxxmmdqqs9nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tdtsqcega6 ok",
+   "allowed": 5,
+   "out": "see"
+  },
+  {
+   "msg": "see nostr:nprofile1qythwumn8ghj7un9d3shjtn90psk6urvv5hxxmmdqqs9nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tdtsqcega6 ok",
+   "allowed": 10,
+   "out": "see"
+  },
+  {
+   "msg": "see nostr:nprofile1qythwumn8ghj7un9d3shjtn90psk6urvv5hxxmmdqqs9nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tdtsqcega6 ok",
+   "allowed": 20,
+   "out": "see"
+  },
+  {
+   "msg": "see nostr:nprofile1qythwumn8ghj7un9d3shjtn90psk6urvv5hxxmmdqqs9nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tdtsqcega6 ok",
+   "allowed": 69,
+   "out": "see"
+  },
+  {
+   "msg": "see nostr:nprofile1qythwumn8ghj7un9d3shjtn90psk6urvv5hxxmmdqqs9nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tdtsqcega6 ok",
+   "allowed": 70,
+   "out": "see"
+  },
+  {
+   "msg": "see nostr:nprofile1qythwumn8ghj7un9d3shjtn90psk6urvv5hxxmmdqqs9nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tdtsqcega6 ok",
+   "allowed": 72,
+   "out": "see"
+  },
+  {
+   "msg": "see nostr:nprofile1qythwumn8ghj7un9d3shjtn90psk6urvv5hxxmmdqqs9nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tdtsqcega6 ok",
+   "allowed": 75,
+   "out": "see"
+  },
+  {
+   "msg": "see nostr:nprofile1qythwumn8ghj7un9d3shjtn90psk6urvv5hxxmmdqqs9nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tdtsqcega6 ok",
+   "allowed": 80,
+   "out": "see"
+  },
+  {
+   "msg": "see nostr:nprofile1qythwumn8ghj7un9d3shjtn90psk6urvv5hxxmmdqqs9nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tdtsqcega6 ok",
+   "allowed": 140,
+   "out": "see nostr:nprofile1qythwumn8ghj7un9d3shjtn90psk6urvv5hxxmmdqqs9nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tdtsqcega6 ok"
+  },
+  {
+   "msg": "see nostr:nprofile1qythwumn8ghj7un9d3shjtn90psk6urvv5hxxmmdqqs9nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tdtsqcega6 ok",
+   "allowed": 145,
+   "out": "see nostr:nprofile1qythwumn8ghj7un9d3shjtn90psk6urvv5hxxmmdqqs9nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tdtsqcega6 ok"
   }
  ],
  "boostagram": [
@@ -144902,7 +145132,7 @@
     "podcastGuid": "feed-guid",
     "itemGuid": "item-guid"
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 3,333 sats 📱 via onlyboosts.social\n💬 \"Great track!\"\n\n🎙️ The Album • The Song\nhttps://onlyboosts.social/episode/item-guid",
+   "content": "⚡Boosted 3,333 sats 📱 via onlyboosts.social\n\nGreat track!\n\nhttps://onlyboosts.social/episode/item-guid",
    "tags": [
     [
      "t",
@@ -144961,7 +145191,7 @@
     "podcastGuid": "fg",
     "itemGuid": "ig"
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 183 sats 📱 via onlyboosts.social\n⚠️ 4 of 5 splits paid\n\n🎙️ Album • Song\nhttps://onlyboosts.social/episode/ig",
+   "content": "⚡Boosted 183 sats 📱 via onlyboosts.social · 4 of 5 splits paid\n\nhttps://onlyboosts.social/episode/ig",
    "tags": [
     [
      "t",
@@ -145031,7 +145261,7 @@
      "zz"
     ]
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 1,000 sats 📱 via onlyboosts.social\n💬 \"loved it\"\nhttps://gifs.nostr.build/20099e4e0b1d3f4c5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8059051.gif\n\n🎙️ Album • Song\nhttps://onlyboosts.social/episode/ig",
+   "content": "⚡Boosted 1,000 sats 📱 via onlyboosts.social\n\nloved it\nhttps://gifs.nostr.build/20099e4e0b1d3f4c5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8059051.gif\n\nhttps://onlyboosts.social/episode/ig",
    "tags": [
     [
      "t",
@@ -145100,7 +145330,7 @@
     "podcastGuid": "fg",
     "itemGuid": "ig"
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 1,234,567 sats 📱 via onlyboosts.social\n💬 \"x\"\n\n🎙️ a podcast • Only Song\nhttps://onlyboosts.social/episode/ig",
+   "content": "⚡Boosted 1,234,567 sats 📱 via onlyboosts.social\n\nx\n\nhttps://onlyboosts.social/episode/ig",
    "tags": [
     [
      "t",
@@ -145159,7 +145389,7 @@
     "podcastGuid": "0e28f459-2cb7-5a73-8af6-9f594b6c54dd",
     "itemGuid": "2572fc08-f5cd-4eff-8846-5b6f38c71e0d"
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 333 sats 📱 via onlyboosts.social\n\n🎙️ signal • signal\nhttps://onlyboosts.social/episode/2572fc08-f5cd-4eff-8846-5b6f38c71e0d",
+   "content": "⚡Boosted 333 sats 📱 via onlyboosts.social\n\nhttps://onlyboosts.social/episode/2572fc08-f5cd-4eff-8846-5b6f38c71e0d",
    "tags": [
     [
      "t",
@@ -145218,7 +145448,7 @@
     "podcastGuid": "fg",
     "itemGuid": "https://bowlafterbowl.com/episodes/episode-469/"
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 420 sats 📱 via onlyboosts.social\n💬 \"hi\"\n\n🎙️ Show • Ep\nhttps://onlyboosts.social/episode/https%3A%2F%2Fbowlafterbowl.com%2Fepisodes%2Fepisode-469%2F",
+   "content": "⚡Boosted 420 sats 📱 via onlyboosts.social\n\nhi\n\nhttps://onlyboosts.social/episode/https%3A%2F%2Fbowlafterbowl.com%2Fepisodes%2Fepisode-469%2F",
    "tags": [
     [
      "t",
@@ -145277,7 +145507,7 @@
     "podcastGuid": "fg",
     "itemGuid": "ig"
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 21 sats 📱 via onlyboosts.social\n\n🎙️ Album",
+   "content": "⚡Boosted 21 sats 📱 via onlyboosts.social",
    "tags": [
     [
      "t",
@@ -145333,7 +145563,7 @@
     "itemGuid": "2572fc08-f5cd-4eff-8846-5b6f38c71e0d",
     "artist": "shy kids"
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 333 sats 📱 via onlyboosts.social\n\n🎙️ signal • signal\n🎵 signal - shy kids\nhttps://onlyboosts.social/episode/2572fc08-f5cd-4eff-8846-5b6f38c71e0d",
+   "content": "⚡Boosted 333 sats 📱 via onlyboosts.social\n\nhttps://onlyboosts.social/episode/2572fc08-f5cd-4eff-8846-5b6f38c71e0d",
    "tags": [
     [
      "t",
@@ -145393,7 +145623,7 @@
     "itemGuid": "ig",
     "artist": " shy\r\nkids﻿"
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 100 sats 📱 via onlyboosts.social\n⚠️ 1 of 2 splits paid\n💬 \"yes\"\n\n🎙️ Album •  Part\n\tone  \n🎵 Part one - shy kids\nhttps://onlyboosts.social/episode/ig",
+   "content": "⚡Boosted 100 sats 📱 via onlyboosts.social · 1 of 2 splits paid\n\nyes\n\nhttps://onlyboosts.social/episode/ig",
    "tags": [
     [
      "t",
@@ -145453,7 +145683,7 @@
     "itemGuid": "ig",
     "artist": " \n "
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 100 sats 📱 via onlyboosts.social\n\n🎙️ Album • Song\nhttps://onlyboosts.social/episode/ig",
+   "content": "⚡Boosted 100 sats 📱 via onlyboosts.social\n\nhttps://onlyboosts.social/episode/ig",
    "tags": [
     [
      "t",
@@ -145513,7 +145743,7 @@
     "itemGuid": "",
     "artist": "shy kids"
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 100 sats 📱 via onlyboosts.social\n\n🎙️ Album • Song",
+   "content": "⚡Boosted 100 sats 📱 via onlyboosts.social",
    "tags": [
     [
      "t",
@@ -145561,7 +145791,7 @@
     "itemGuid": "ig",
     "artist": "shy kids"
    },
-   "content": "https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 100 sats 📱 via onlyboosts.social\n\n🎙️ Album •   ",
+   "content": "⚡Boosted 100 sats 📱 via onlyboosts.social",
    "tags": [
     [
      "t",
@@ -145602,6 +145832,163 @@
     [
      "amount",
      "100000"
+    ]
+   ]
+  },
+  {
+   "args": {
+    "paidSats": 500,
+    "legsPaid": 2,
+    "legsTotal": 2,
+    "message": "thanks nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 and nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza!",
+    "showTitle": "Album",
+    "episodeTitle": "Song",
+    "podcastGuid": "fg",
+    "itemGuid": "ig",
+    "mentionPubkeys": [
+     "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+     "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae"
+    ]
+   },
+   "content": "⚡Boosted 500 sats 📱 via onlyboosts.social\n\nthanks nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 and nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza!\n\nhttps://onlyboosts.social/episode/ig",
+   "tags": [
+    [
+     "t",
+     "boost"
+    ],
+    [
+     "t",
+     "podcast"
+    ],
+    [
+     "t",
+     "boostagram"
+    ],
+    [
+     "t",
+     "value4value"
+    ],
+    [
+     "client",
+     "onlyboosts.social"
+    ],
+    [
+     "r",
+     "https://onlyboosts.social/episode/ig"
+    ],
+    [
+     "i",
+     "podcast:guid:fg"
+    ],
+    [
+     "k",
+     "podcast:guid"
+    ],
+    [
+     "i",
+     "podcast:item:guid:ig"
+    ],
+    [
+     "k",
+     "podcast:item:guid"
+    ],
+    [
+     "amount",
+     "500000"
+    ],
+    [
+     "p",
+     "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d"
+    ],
+    [
+     "p",
+     "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae"
+    ]
+   ]
+  },
+  {
+   "args": {
+    "paidSats": 100,
+    "legsPaid": 1,
+    "legsTotal": 3,
+    "message": "loved it nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza nostr:npub1gml9dn5prkyc2mpvajkqwch262dv9jkd0x65rh2fgkgcsxrg0pyqq9kmp4 nostr:npub1wvnkd8s3d569faq5kn28f9p52n6pfdx5wj2rfmlngf9t974z9gfqmztrk0 nostr:npub1w5qe6zg92xkan0dfykxq9hxumnwdehrhmdcwpyyqkqsdps8svqgqwu4jmh so good so good so good so good ",
+    "showTitle": "Album",
+    "episodeTitle": "Song",
+    "podcastGuid": "fg",
+    "itemGuid": "ig",
+    "mentionPubkeys": [
+     "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+     "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+     "46fe56ce811d89856c2cecac0762ead29ac2cacd79b541dd4945918818687848",
+     "7327669e116d3454f414b4d474943454f414b4d4749434eff3424ab2faa22a12",
+     "75019d090551add9bda9258c02dcdcdcdcdcdc77db70e09080b020d0c0f06010"
+    ]
+   },
+   "content": "⚡Boosted 100 sats 📱 via onlyboosts.social · 1 of 3 splits paid\n\nloved it nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza nostr:npub1gml9dn5prkyc2mpvajkqwch262dv9jkd0x65rh2fgkgcsxrg0pyqq9kmp4 nostr:npub1wvnkd8s3d569faq5kn28f9p52n6pfdx5wj2rfmlngf9t974z9gfqmztrk0 nostr:npub1\n\nhttps://onlyboosts.social/episode/ig",
+   "tags": [
+    [
+     "t",
+     "boost"
+    ],
+    [
+     "t",
+     "podcast"
+    ],
+    [
+     "t",
+     "boostagram"
+    ],
+    [
+     "t",
+     "value4value"
+    ],
+    [
+     "client",
+     "onlyboosts.social"
+    ],
+    [
+     "r",
+     "https://onlyboosts.social/episode/ig"
+    ],
+    [
+     "i",
+     "podcast:guid:fg"
+    ],
+    [
+     "k",
+     "podcast:guid"
+    ],
+    [
+     "i",
+     "podcast:item:guid:ig"
+    ],
+    [
+     "k",
+     "podcast:item:guid"
+    ],
+    [
+     "amount",
+     "100000"
+    ],
+    [
+     "p",
+     "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d"
+    ],
+    [
+     "p",
+     "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae"
+    ],
+    [
+     "p",
+     "46fe56ce811d89856c2cecac0762ead29ac2cacd79b541dd4945918818687848"
+    ],
+    [
+     "p",
+     "7327669e116d3454f414b4d474943454f414b4d4749434eff3424ab2faa22a12"
+    ],
+    [
+     "p",
+     "75019d090551add9bda9258c02dcdcdcdcdcdc77db70e09080b020d0c0f06010"
     ]
    ]
   }
@@ -146704,5 +147091,1776 @@
    "body": "{}",
    "out": null
   }
- ]
+ ],
+ "mentions": {
+  "npub": [
+   {
+    "hex": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+    "out": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7"
+   },
+   {
+    "hex": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+    "out": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza"
+   },
+   {
+    "hex": "39BF83929080B020D0C0F0601000303B4FD307C67ED6E965310DB91D8985D12D",
+    "out": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7"
+   },
+   {
+    "hex": "nothex",
+    "out": ""
+   },
+   {
+    "hex": "",
+    "out": ""
+   }
+  ],
+  "fromNpub": [
+   {
+    "id": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+    "out": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d"
+   },
+   {
+    "id": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+    "out": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae"
+   },
+   {
+    "id": "NPUB1TXC9DN5PRKYJP5ZMA782DH4K4ER0U4KWSYWCJGQXHCTGAFK7K6HQRNHKZA",
+    "out": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae"
+   },
+   {
+    "id": "nprofile1qythwumn8ghj7un9d3shjtn90psk6urvv5hxxmmdqqs9nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tdtsqcega6",
+    "out": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae"
+   },
+   {
+    "id": "nprofile1qq04nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tvp4mtfy",
+    "out": null
+   },
+   {
+    "id": "note18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yksm5m8ck",
+    "out": null
+   },
+   {
+    "id": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkzq",
+    "out": null
+   },
+   {
+    "id": "npub1abc",
+    "out": null
+   },
+   {
+    "id": "npub1",
+    "out": null
+   },
+   {
+    "id": "",
+    "out": null
+   },
+   {
+    "id": " npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+    "out": null
+   },
+   {
+    "id": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7q",
+    "out": null
+   },
+   {
+    "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "out": null
+   }
+  ],
+  "queryAt": [
+   {
+    "t": "@re",
+    "c": 3,
+    "picked": false,
+    "out": {
+     "query": "re",
+     "start": 0,
+     "end": 3
+    }
+   },
+   {
+    "t": "@re",
+    "c": 3,
+    "picked": true,
+    "out": {
+     "query": "re",
+     "start": 0,
+     "end": 3
+    }
+   },
+   {
+    "t": "hi @re",
+    "c": 6,
+    "picked": false,
+    "out": {
+     "query": "re",
+     "start": 3,
+     "end": 6
+    }
+   },
+   {
+    "t": "hi @re",
+    "c": 6,
+    "picked": true,
+    "out": {
+     "query": "re",
+     "start": 3,
+     "end": 6
+    }
+   },
+   {
+    "t": "(@re",
+    "c": 4,
+    "picked": false,
+    "out": {
+     "query": "re",
+     "start": 1,
+     "end": 4
+    }
+   },
+   {
+    "t": "(@re",
+    "c": 4,
+    "picked": true,
+    "out": {
+     "query": "re",
+     "start": 1,
+     "end": 4
+    }
+   },
+   {
+    "t": "\"@re",
+    "c": 4,
+    "picked": false,
+    "out": {
+     "query": "re",
+     "start": 1,
+     "end": 4
+    }
+   },
+   {
+    "t": "\"@re",
+    "c": 4,
+    "picked": true,
+    "out": {
+     "query": "re",
+     "start": 1,
+     "end": 4
+    }
+   },
+   {
+    "t": "“@re",
+    "c": 4,
+    "picked": false,
+    "out": {
+     "query": "re",
+     "start": 1,
+     "end": 4
+    }
+   },
+   {
+    "t": "“@re",
+    "c": 4,
+    "picked": true,
+    "out": {
+     "query": "re",
+     "start": 1,
+     "end": 4
+    }
+   },
+   {
+    "t": "‘@re",
+    "c": 4,
+    "picked": false,
+    "out": {
+     "query": "re",
+     "start": 1,
+     "end": 4
+    }
+   },
+   {
+    "t": "‘@re",
+    "c": 4,
+    "picked": true,
+    "out": {
+     "query": "re",
+     "start": 1,
+     "end": 4
+    }
+   },
+   {
+    "t": "'@re",
+    "c": 4,
+    "picked": false,
+    "out": {
+     "query": "re",
+     "start": 1,
+     "end": 4
+    }
+   },
+   {
+    "t": "'@re",
+    "c": 4,
+    "picked": true,
+    "out": {
+     "query": "re",
+     "start": 1,
+     "end": 4
+    }
+   },
+   {
+    "t": "[@re",
+    "c": 4,
+    "picked": false,
+    "out": {
+     "query": "re",
+     "start": 1,
+     "end": 4
+    }
+   },
+   {
+    "t": "[@re",
+    "c": 4,
+    "picked": true,
+    "out": {
+     "query": "re",
+     "start": 1,
+     "end": 4
+    }
+   },
+   {
+    "t": "line\n@re",
+    "c": 8,
+    "picked": false,
+    "out": {
+     "query": "re",
+     "start": 5,
+     "end": 8
+    }
+   },
+   {
+    "t": "line\n@re",
+    "c": 8,
+    "picked": true,
+    "out": {
+     "query": "re",
+     "start": 5,
+     "end": 8
+    }
+   },
+   {
+    "t": "hi @re",
+    "c": 6,
+    "picked": false,
+    "out": {
+     "query": "re",
+     "start": 3,
+     "end": 6
+    }
+   },
+   {
+    "t": "hi @re",
+    "c": 6,
+    "picked": true,
+    "out": {
+     "query": "re",
+     "start": 3,
+     "end": 6
+    }
+   },
+   {
+    "t": "x　@ab",
+    "c": 5,
+    "picked": false,
+    "out": {
+     "query": "ab",
+     "start": 2,
+     "end": 5
+    }
+   },
+   {
+    "t": "x　@ab",
+    "c": 5,
+    "picked": true,
+    "out": {
+     "query": "ab",
+     "start": 2,
+     "end": 5
+    }
+   },
+   {
+    "t": "tab\t@ab",
+    "c": 7,
+    "picked": false,
+    "out": {
+     "query": "ab",
+     "start": 4,
+     "end": 7
+    }
+   },
+   {
+    "t": "tab\t@ab",
+    "c": 7,
+    "picked": true,
+    "out": {
+     "query": "ab",
+     "start": 4,
+     "end": 7
+    }
+   },
+   {
+    "t": "ann@example.com",
+    "c": 15,
+    "picked": false,
+    "out": null
+   },
+   {
+    "t": "ann@example.com",
+    "c": 15,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "foo@bar",
+    "c": 7,
+    "picked": false,
+    "out": null
+   },
+   {
+    "t": "foo@bar",
+    "c": 7,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "é@re",
+    "c": 4,
+    "picked": false,
+    "out": null
+   },
+   {
+    "t": "é@re",
+    "c": 4,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@",
+    "c": 1,
+    "picked": false,
+    "out": {
+     "query": "",
+     "start": 0,
+     "end": 1
+    }
+   },
+   {
+    "t": "@",
+    "c": 1,
+    "picked": true,
+    "out": {
+     "query": "",
+     "start": 0,
+     "end": 1
+    }
+   },
+   {
+    "t": "",
+    "c": 0,
+    "picked": false,
+    "out": null
+   },
+   {
+    "t": "",
+    "c": 0,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@ann lee",
+    "c": 8,
+    "picked": false,
+    "out": {
+     "query": "ann lee",
+     "start": 0,
+     "end": 8
+    }
+   },
+   {
+    "t": "@ann lee",
+    "c": 8,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@lou ann the w",
+    "c": 14,
+    "picked": false,
+    "out": {
+     "query": "lou ann the w",
+     "start": 0,
+     "end": 14
+    }
+   },
+   {
+    "t": "@lou ann the w",
+    "c": 14,
+    "picked": true,
+    "out": {
+     "query": "lou ann the w",
+     "start": 0,
+     "end": 14
+    }
+   },
+   {
+    "t": "@a b c d e",
+    "c": 10,
+    "picked": false,
+    "out": null
+   },
+   {
+    "t": "@a b c d e",
+    "c": 10,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@a b c d",
+    "c": 8,
+    "picked": false,
+    "out": {
+     "query": "a b c d",
+     "start": 0,
+     "end": 8
+    }
+   },
+   {
+    "t": "@a b c d",
+    "c": 8,
+    "picked": true,
+    "out": {
+     "query": "a b c d",
+     "start": 0,
+     "end": 8
+    }
+   },
+   {
+    "t": "@xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "c": 42,
+    "picked": false,
+    "out": null
+   },
+   {
+    "t": "@xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "c": 42,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "c": 41,
+    "picked": false,
+    "out": {
+     "query": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "start": 0,
+     "end": 41
+    }
+   },
+   {
+    "t": "@xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "c": 41,
+    "picked": true,
+    "out": {
+     "query": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "start": 0,
+     "end": 41
+    }
+   },
+   {
+    "t": "@ foo",
+    "c": 5,
+    "picked": false,
+    "out": null
+   },
+   {
+    "t": "@ foo",
+    "c": 5,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@ foo",
+    "c": 5,
+    "picked": false,
+    "out": null
+   },
+   {
+    "t": "@ foo",
+    "c": 5,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@ann\nhi",
+    "c": 8,
+    "picked": false,
+    "out": null
+   },
+   {
+    "t": "@ann\nhi",
+    "c": 8,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@ann\r",
+    "c": 5,
+    "picked": false,
+    "out": null
+   },
+   {
+    "t": "@ann\r",
+    "c": 5,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@ann\tx",
+    "c": 6,
+    "picked": false,
+    "out": null
+   },
+   {
+    "t": "@ann\tx",
+    "c": 6,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@ann@x",
+    "c": 6,
+    "picked": false,
+    "out": null
+   },
+   {
+    "t": "@ann@x",
+    "c": 6,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@re and more",
+    "c": 3,
+    "picked": false,
+    "out": {
+     "query": "re",
+     "start": 0,
+     "end": 3
+    }
+   },
+   {
+    "t": "@re and more",
+    "c": 3,
+    "picked": true,
+    "out": {
+     "query": "re",
+     "start": 0,
+     "end": 3
+    }
+   },
+   {
+    "t": "@re and more",
+    "c": 12,
+    "picked": false,
+    "out": {
+     "query": "re and more",
+     "start": 0,
+     "end": 12
+    }
+   },
+   {
+    "t": "@re and more",
+    "c": 12,
+    "picked": true,
+    "out": {
+     "query": "re and more",
+     "start": 0,
+     "end": 12
+    }
+   },
+   {
+    "t": "@re and more and so",
+    "c": 19,
+    "picked": false,
+    "out": null
+   },
+   {
+    "t": "@re and more and so",
+    "c": 19,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@ab",
+    "c": 10,
+    "picked": false,
+    "out": {
+     "query": "ab",
+     "start": 0,
+     "end": 3
+    }
+   },
+   {
+    "t": "@ab",
+    "c": 10,
+    "picked": true,
+    "out": {
+     "query": "ab",
+     "start": 0,
+     "end": 3
+    }
+   },
+   {
+    "t": "@ab",
+    "c": -1,
+    "picked": false,
+    "out": null
+   },
+   {
+    "t": "@ab",
+    "c": -1,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "a @b @c",
+    "c": 7,
+    "picked": false,
+    "out": {
+     "query": "c",
+     "start": 5,
+     "end": 7
+    }
+   },
+   {
+    "t": "a @b @c",
+    "c": 7,
+    "picked": true,
+    "out": {
+     "query": "c",
+     "start": 5,
+     "end": 7
+    }
+   },
+   {
+    "t": "@🎸x",
+    "c": 4,
+    "picked": false,
+    "out": {
+     "query": "🎸x",
+     "start": 0,
+     "end": 4
+    }
+   },
+   {
+    "t": "@🎸x",
+    "c": 4,
+    "picked": true,
+    "out": {
+     "query": "🎸x",
+     "start": 0,
+     "end": 4
+    }
+   },
+   {
+    "t": "@ann",
+    "c": 4,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@ann ",
+    "c": 5,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@ann hello there",
+    "c": 16,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@Lou Ann rocks",
+    "c": 14,
+    "picked": true,
+    "out": null
+   },
+   {
+    "t": "@anna",
+    "c": 5,
+    "picked": true,
+    "out": {
+     "query": "anna",
+     "start": 0,
+     "end": 5
+    }
+   },
+   {
+    "t": "@Lou A",
+    "c": 6,
+    "picked": true,
+    "out": {
+     "query": "Lou A",
+     "start": 0,
+     "end": 6
+    }
+   },
+   {
+    "t": "@lou ann",
+    "c": 8,
+    "picked": true,
+    "out": {
+     "query": "lou ann",
+     "start": 0,
+     "end": 8
+    }
+   }
+  ],
+  "insert": [
+   {
+    "t": "hi @re",
+    "start": 3,
+    "end": 6,
+    "label": "ann",
+    "out": {
+     "text": "hi @ann ",
+     "caret": 8
+    }
+   },
+   {
+    "t": "@re there",
+    "start": 0,
+    "end": 3,
+    "label": "ann",
+    "out": {
+     "text": "@ann there",
+     "caret": 5
+    }
+   },
+   {
+    "t": "@re, ok",
+    "start": 0,
+    "end": 3,
+    "label": "ann",
+    "out": {
+     "text": "@ann , ok",
+     "caret": 5
+    }
+   },
+   {
+    "t": "@re x",
+    "start": 0,
+    "end": 3,
+    "label": "ann",
+    "out": {
+     "text": "@ann x",
+     "caret": 4
+    }
+   },
+   {
+    "t": "@re",
+    "start": 0,
+    "end": 3,
+    "label": "Lou Ann",
+    "out": {
+     "text": "@Lou Ann ",
+     "caret": 9
+    }
+   },
+   {
+    "t": "a @re  b",
+    "start": 2,
+    "end": 5,
+    "label": "ann",
+    "out": {
+     "text": "a @ann  b",
+     "caret": 7
+    }
+   },
+   {
+    "t": "@re\nnext",
+    "start": 0,
+    "end": 3,
+    "label": "ann",
+    "out": {
+     "text": "@ann\nnext",
+     "caret": 4
+    }
+   }
+  ],
+  "label": [
+   {
+    "p": {
+     "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+     "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+     "name": "ann",
+     "displayName": "Ann L",
+     "nip05": ""
+    },
+    "out": "ann"
+   },
+   {
+    "p": {
+     "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+     "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+     "name": "",
+     "displayName": "Lou  Ann",
+     "nip05": ""
+    },
+    "out": "Lou Ann"
+   },
+   {
+    "p": {
+     "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+     "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+     "name": "",
+     "displayName": "",
+     "nip05": ""
+    },
+    "out": "npub18xlc8y5"
+   },
+   {
+    "p": {
+     "pubkey": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+     "npub": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+     "name": "",
+     "displayName": "",
+     "nip05": ""
+    },
+    "out": "npub1txc9dn5"
+   },
+   {
+    "p": {
+     "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+     "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+     "name": " x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x",
+     "displayName": "",
+     "nip05": ""
+    },
+    "out": "x x x x x x x x x x x x x x x x x x x x "
+   },
+   {
+    "p": {
+     "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+     "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+     "name": " ann ",
+     "displayName": "",
+     "nip05": ""
+    },
+    "out": "ann"
+   },
+   {
+    "p": {
+     "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+     "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+     "name": "a\nb\tc",
+     "displayName": "",
+     "nip05": ""
+    },
+    "out": "a b c"
+   },
+   {
+    "p": {
+     "pubkey": "",
+     "npub": "",
+     "name": "",
+     "displayName": "",
+     "nip05": ""
+    },
+    "out": "npub"
+   }
+  ],
+  "map": [
+   {
+    "picks": [
+     {
+      "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+      "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+      "name": "ann",
+      "displayName": "",
+      "nip05": ""
+     }
+    ],
+    "labels": [
+     "ann"
+    ],
+    "size": 1,
+    "texts": [
+     {
+      "t": "hi @ann and @anna, @ann!",
+      "out": "hi nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 and @anna, nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7!",
+      "bytes": 154
+     },
+     {
+      "t": "email me@ann.com",
+      "out": "email me@ann.com",
+      "bytes": 16
+     },
+     {
+      "t": "@annétait",
+      "out": "@annétait",
+      "bytes": 10
+     },
+     {
+      "t": "é@ann",
+      "out": "é@ann",
+      "bytes": 6
+     },
+     {
+      "t": "_@ann",
+      "out": "_@ann",
+      "bytes": 5
+     },
+     {
+      "t": "@ann_",
+      "out": "@ann_",
+      "bytes": 5
+     },
+     {
+      "t": "(@ann)",
+      "out": "(nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7)",
+      "bytes": 71
+     },
+     {
+      "t": "@ann🎸",
+      "out": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7🎸",
+      "bytes": 73
+     },
+     {
+      "t": "@Ann",
+      "out": "@Ann",
+      "bytes": 4
+     }
+    ]
+   },
+   {
+    "picks": [
+     {
+      "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+      "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+      "name": "ann",
+      "displayName": "",
+      "nip05": ""
+     },
+     {
+      "pubkey": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+      "npub": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+      "name": "ann",
+      "displayName": "",
+      "nip05": ""
+     },
+     {
+      "pubkey": "39BF83929080B020D0C0F0601000303B4FD307C67ED6E965310DB91D8985D12D",
+      "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+      "name": "ann",
+      "displayName": "",
+      "nip05": ""
+     }
+    ],
+    "labels": [
+     "ann",
+     "ann_txc9",
+     "ann"
+    ],
+    "size": 2,
+    "texts": [
+     {
+      "t": "@ann_txc9 @ann",
+      "out": "nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+      "bytes": 139
+     }
+    ]
+   },
+   {
+    "picks": [
+     {
+      "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+      "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+      "name": "ann",
+      "displayName": "",
+      "nip05": ""
+     },
+     {
+      "pubkey": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+      "npub": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+      "name": "anna",
+      "displayName": "",
+      "nip05": ""
+     }
+    ],
+    "labels": [
+     "ann",
+     "anna"
+    ],
+    "size": 2,
+    "texts": [
+     {
+      "t": "@anna @ann",
+      "out": "nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+      "bytes": 139
+     },
+     {
+      "t": "@ann @anna",
+      "out": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+      "bytes": 139
+     }
+    ]
+   },
+   {
+    "picks": [
+     {
+      "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+      "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+      "name": "a.n+n(d)",
+      "displayName": "",
+      "nip05": ""
+     }
+    ],
+    "labels": [
+     "a.n+n(d)"
+    ],
+    "size": 1,
+    "texts": [
+     {
+      "t": "@a.n+n(d) x",
+      "out": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 x",
+      "bytes": 71
+     },
+     {
+      "t": "@aXn+n(d)",
+      "out": "@aXn+n(d)",
+      "bytes": 9
+     }
+    ]
+   },
+   {
+    "picks": [
+     {
+      "pubkey": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+      "npub": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+      "name": "",
+      "displayName": "Lou Ann",
+      "nip05": ""
+     }
+    ],
+    "labels": [
+     "Lou Ann"
+    ],
+    "size": 1,
+    "texts": [
+     {
+      "t": "yo @Lou Ann yo",
+      "out": "yo nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza yo",
+      "bytes": 75
+     },
+     {
+      "t": "yo @Lou Annie",
+      "out": "yo @Lou Annie",
+      "bytes": 13
+     }
+    ]
+   },
+   {
+    "picks": [],
+    "labels": [],
+    "size": 0,
+    "texts": [
+     {
+      "t": "@npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+      "out": "nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+      "bytes": 69
+     },
+     {
+      "t": "see npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 and nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+      "out": "see nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 and nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+      "bytes": 147
+     }
+    ]
+   },
+   {
+    "picks": [
+     {
+      "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+      "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+      "name": "ann",
+      "displayName": "",
+      "nip05": ""
+     },
+     {
+      "pubkey": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+      "npub": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+      "name": "bo",
+      "displayName": "",
+      "nip05": ""
+     },
+     {
+      "pubkey": "46fe56ce811d89856c2cecac0762ead29ac2cacd79b541dd4945918818687848",
+      "npub": "npub1gml9dn5prkyc2mpvajkqwch262dv9jkd0x65rh2fgkgcsxrg0pyqq9kmp4",
+      "name": "cy",
+      "displayName": "",
+      "nip05": ""
+     },
+     {
+      "pubkey": "7327669e116d3454f414b4d474943454f414b4d4749434eff3424ab2faa22a12",
+      "npub": "npub1wvnkd8s3d569faq5kn28f9p52n6pfdx5wj2rfmlngf9t974z9gfqmztrk0",
+      "name": "di",
+      "displayName": "",
+      "nip05": ""
+     },
+     {
+      "pubkey": "75019d090551add9bda9258c02dcdcdcdcdcdc77db70e09080b020d0c0f06010",
+      "npub": "npub1w5qe6zg92xkan0dfykxq9hxumnwdehrhmdcwpyyqkqsdps8svqgqwu4jmh",
+      "name": "ed",
+      "displayName": "",
+      "nip05": ""
+     }
+    ],
+    "labels": [
+     "ann",
+     "bo",
+     "cy",
+     "di",
+     "ed"
+    ],
+    "size": 5,
+    "texts": [
+     {
+      "t": "@ann @bo @cy @di thanks for this one",
+      "out": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza nostr:npub1gml9dn5prkyc2mpvajkqwch262dv9jkd0x65rh2fgkgcsxrg0pyqq9kmp4 nostr:npub1wvnkd8s3d569faq5kn28f9p52n6pfdx5wj2rfmlngf9t974z9gfqmztrk0 thanks for this one",
+      "bytes": 299
+     },
+     {
+      "t": "@ann @bo @cy @di @ed xxxxxxxxxx",
+      "out": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza nostr:npub1gml9dn5prkyc2mpvajkqwch262dv9jkd0x65rh2fgkgcsxrg0pyqq9kmp4 nostr:npub1wvnkd8s3d569faq5kn28f9p52n6pfdx5wj2rfmlngf9t974z9gfqmztrk0 nostr:npub1w5qe6zg92xkan0dfykxq9hxumnwdehrhmdcwpyyqkqsdps8svqgqwu4jmh xxxxxxxxxx",
+      "bytes": 360
+     },
+     {
+      "t": "great great great great great great great great great great great great great great great great great great great great great great great great great great great great great great @ann @bo",
+      "out": "great great great great great great great great great great great great great great great great great great great great great great great great great great great great great great nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+      "bytes": 319
+     }
+    ]
+   }
+  ],
+  "normalise": [
+   {
+    "t": "see @npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+    "out": "see nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza"
+   },
+   {
+    "t": "see npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+    "out": "see nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza"
+   },
+   {
+    "t": "see nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+    "out": "see nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza"
+   },
+   {
+    "t": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+    "out": "nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza"
+   },
+   {
+    "t": "https://njump.me/npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+    "out": "https://njump.me/npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza"
+   },
+   {
+    "t": "@npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkzq",
+    "out": "@npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkzq"
+   },
+   {
+    "t": "@NPUB1TXC9DN5PRKYJP5ZMA782DH4K4ER0U4KWSYWCJGQXHCTGAFK7K6HQRNHKZA",
+    "out": "nostr:NPUB1TXC9DN5PRKYJP5ZMA782DH4K4ER0U4KWSYWCJGQXHCTGAFK7K6HQRNHKZA"
+   },
+   {
+    "t": "x:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+    "out": "x:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza"
+   },
+   {
+    "t": "a@npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+    "out": "a@npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza"
+   },
+   {
+    "t": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkzax",
+    "out": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkzax"
+   },
+   {
+    "t": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza_",
+    "out": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza_"
+   },
+   {
+    "t": "(npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza)",
+    "out": "(nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza)"
+   },
+   {
+    "t": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+    "out": "nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza"
+   },
+   {
+    "t": "/npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+    "out": "/npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza"
+   },
+   {
+    "t": "énpub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+    "out": "énpub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza"
+   }
+  ],
+  "mentioned": [
+   {
+    "t": "a nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 b nostr:nprofile1qythwumn8ghj7un9d3shjtn90psk6urvv5hxxmmdqqs9nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tdtsqcega6 c nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7 d nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkzq",
+    "out": [
+     "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+     "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae"
+    ]
+   },
+   {
+    "t": "",
+    "out": []
+   },
+   {
+    "t": "nostr:note18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yksm5m8ck",
+    "out": []
+   },
+   {
+    "t": "NOSTR:NPUB18XLC8Y5SSZCZP5XQ7PSPQQPS8D8AXP7X0MTWJEF3PKU3MZV96YKS27C6P7",
+    "out": [
+     "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d"
+    ]
+   },
+   {
+    "t": "@npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+    "out": []
+   },
+   {
+    "t": "nostr:nprofile1qq04nvzke6q3mzfq6pd7lr4xm6m2u3h72m8gz8vfyqrtu95w5m0tvp4mtfy",
+    "out": []
+   },
+   {
+    "t": "x nostr:npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza, nostr:npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7.",
+    "out": [
+     "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+     "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d"
+    ]
+   }
+  ],
+  "rank": [
+   {
+    "events": [
+     {
+      "kind": 0,
+      "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+      "content": "{\"name\":\"a\"}"
+     },
+     {
+      "kind": 0,
+      "pubkey": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+      "content": "{\"name\":\"b\"}"
+     },
+     {
+      "kind": 0,
+      "pubkey": "46fe56ce811d89856c2cecac0762ead29ac2cacd79b541dd4945918818687848",
+      "content": "{\"name\":\"c\"}"
+     },
+     {
+      "kind": 0,
+      "pubkey": "7327669e116d3454f414b4d474943454f414b4d4749434eff3424ab2faa22a12",
+      "content": "{\"name\":\"d\"}"
+     },
+     {
+      "kind": 10000133,
+      "tags": [],
+      "content": "{\"39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d\":5,\"59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae\":50,\"46fe56ce811d89856c2cecac0762ead29ac2cacd79b541dd4945918818687848\":50}"
+     }
+    ],
+    "out": [
+     {
+      "pubkey": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+      "npub": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+      "name": "b",
+      "displayName": "",
+      "picture": null,
+      "nip05": "",
+      "followers": 50
+     },
+     {
+      "pubkey": "46fe56ce811d89856c2cecac0762ead29ac2cacd79b541dd4945918818687848",
+      "npub": "npub1gml9dn5prkyc2mpvajkqwch262dv9jkd0x65rh2fgkgcsxrg0pyqq9kmp4",
+      "name": "c",
+      "displayName": "",
+      "picture": null,
+      "nip05": "",
+      "followers": 50
+     },
+     {
+      "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+      "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+      "name": "a",
+      "displayName": "",
+      "picture": null,
+      "nip05": "",
+      "followers": 5
+     },
+     {
+      "pubkey": "7327669e116d3454f414b4d474943454f414b4d4749434eff3424ab2faa22a12",
+      "npub": "npub1wvnkd8s3d569faq5kn28f9p52n6pfdx5wj2rfmlngf9t974z9gfqmztrk0",
+      "name": "d",
+      "displayName": "",
+      "picture": null,
+      "nip05": "",
+      "followers": null
+     }
+    ]
+   },
+   {
+    "events": [
+     {
+      "kind": 0,
+      "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+      "content": "{\"name\":\"a\"}"
+     },
+     {
+      "kind": 0,
+      "pubkey": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+      "content": "{\"name\":\"b\"}"
+     },
+     {
+      "kind": 10000133,
+      "tags": [
+       [
+        "p",
+        "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d"
+       ]
+      ],
+      "content": "{\"followers_count\":7}"
+     },
+     {
+      "kind": 10000133,
+      "tags": [],
+      "content": "{\"59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae\":{\"followers_count\":70}}"
+     }
+    ],
+    "out": [
+     {
+      "pubkey": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+      "npub": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+      "name": "b",
+      "displayName": "",
+      "picture": null,
+      "nip05": "",
+      "followers": 70
+     },
+     {
+      "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+      "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+      "name": "a",
+      "displayName": "",
+      "picture": null,
+      "nip05": "",
+      "followers": 7
+     }
+    ]
+   },
+   {
+    "events": [
+     {
+      "kind": 0,
+      "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+      "content": "{\"name\":\" a \",\"display_name\":\" Ann A \",\"picture\":\"javascript:alert(1)\",\"nip05\":\" a@example.com \"}"
+     },
+     {
+      "kind": 0,
+      "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+      "content": "{\"name\":\"a2\"}"
+     },
+     {
+      "kind": 0,
+      "pubkey": "nope",
+      "content": "{\"name\":\"x\"}"
+     },
+     {
+      "kind": 10000133,
+      "tags": [],
+      "content": "not json"
+     }
+    ],
+    "out": [
+     {
+      "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+      "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+      "name": "a",
+      "displayName": "Ann A",
+      "picture": null,
+      "nip05": "a@example.com",
+      "followers": null
+     }
+    ]
+   },
+   {
+    "events": [
+     {
+      "kind": 0,
+      "pubkey": "39BF83929080B020D0C0F0601000303B4FD307C67ED6E965310DB91D8985D12D",
+      "content": "{\"name\":\"up\",\"picture\":\"https://img.example/a.png\"}"
+     },
+     {
+      "kind": 0,
+      "pubkey": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+      "content": "not json"
+     },
+     {
+      "kind": 0,
+      "pubkey": "46fe56ce811d89856c2cecac0762ead29ac2cacd79b541dd4945918818687848",
+      "content": "null"
+     },
+     {
+      "kind": 0,
+      "pubkey": "7327669e116d3454f414b4d474943454f414b4d4749434eff3424ab2faa22a12",
+      "content": "{\"name\":5,\"display_name\":[\"x\"],\"picture\":\"ftp://x/y\"}"
+     },
+     {
+      "kind": "0",
+      "pubkey": "75019d090551add9bda9258c02dcdcdcdcdcdc77db70e09080b020d0c0f06010",
+      "content": "{\"name\":\"e\"}"
+     },
+     {
+      "kind": 10000133,
+      "tags": [],
+      "content": "{\"59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae\":2.5,\"7327669e116d3454f414b4d474943454f414b4d4749434eff3424ab2faa22a12\":\"9\"}"
+     }
+    ],
+    "out": [
+     {
+      "pubkey": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+      "npub": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+      "name": "",
+      "displayName": "",
+      "picture": null,
+      "nip05": "",
+      "followers": 2.5
+     },
+     {
+      "pubkey": "39BF83929080B020D0C0F0601000303B4FD307C67ED6E965310DB91D8985D12D",
+      "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+      "name": "up",
+      "displayName": "",
+      "picture": "https://img.example/a.png",
+      "nip05": "",
+      "followers": null
+     },
+     {
+      "pubkey": "46fe56ce811d89856c2cecac0762ead29ac2cacd79b541dd4945918818687848",
+      "npub": "npub1gml9dn5prkyc2mpvajkqwch262dv9jkd0x65rh2fgkgcsxrg0pyqq9kmp4",
+      "name": "",
+      "displayName": "",
+      "picture": null,
+      "nip05": "",
+      "followers": null
+     },
+     {
+      "pubkey": "7327669e116d3454f414b4d474943454f414b4d4749434eff3424ab2faa22a12",
+      "npub": "npub1wvnkd8s3d569faq5kn28f9p52n6pfdx5wj2rfmlngf9t974z9gfqmztrk0",
+      "name": "",
+      "displayName": "",
+      "picture": null,
+      "nip05": "",
+      "followers": null
+     }
+    ]
+   },
+   {
+    "events": [
+     {
+      "kind": 0,
+      "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+      "content": "{\"name\":\"a\",\"picture\":\"HTTPS://IMG.EXAMPLE/B.PNG\"}"
+     },
+     {
+      "kind": 0,
+      "pubkey": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+      "content": "{\"name\":\"b\",\"picture\":\"https://\"}"
+     },
+     {
+      "kind": 10000133,
+      "tags": [
+       [
+        "p",
+        "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae"
+       ]
+      ],
+      "content": "{\"followers_count\":\"3\"}"
+     }
+    ],
+    "out": [
+     {
+      "pubkey": "39bf83929080b020d0c0f0601000303b4fd307c67ed6e965310db91d8985d12d",
+      "npub": "npub18xlc8y5sszczp5xq7pspqqps8d8axp7x0mtwjef3pku3mzv96yks27c6p7",
+      "name": "a",
+      "displayName": "",
+      "picture": "HTTPS://IMG.EXAMPLE/B.PNG",
+      "nip05": "",
+      "followers": null
+     },
+     {
+      "pubkey": "59b056ce811d8920d05bef8ea6deb6ae46fe56ce811d892006be168ea6deb6ae",
+      "npub": "npub1txc9dn5prkyjp5zma782dh4k4er0u4kwsywcjgqxhctgafk7k6hqrnhkza",
+      "name": "b",
+      "displayName": "",
+      "picture": null,
+      "nip05": "",
+      "followers": null
+     }
+    ]
+   },
+   {
+    "events": [],
+    "out": []
+   }
+  ],
+  "spaced": [
+   {
+    "p": {
+     "pubkey": "",
+     "npub": "",
+     "name": "zebra9",
+     "displayName": "Lou Double A",
+     "nip05": ""
+    },
+    "q": "lou d",
+    "out": true
+   },
+   {
+    "p": {
+     "pubkey": "",
+     "npub": "",
+     "name": "louann",
+     "displayName": "",
+     "nip05": ""
+    },
+    "q": "Lou Ann",
+    "out": true
+   },
+   {
+    "p": {
+     "pubkey": "",
+     "npub": "",
+     "name": "",
+     "displayName": "",
+     "nip05": "lou.ann@example.com"
+    },
+    "q": "lou ann",
+    "out": false
+   },
+   {
+    "p": {
+     "pubkey": "",
+     "npub": "",
+     "name": "Iris",
+     "displayName": "",
+     "nip05": ""
+    },
+    "q": "lou a",
+    "out": false
+   },
+   {
+    "p": {
+     "pubkey": "",
+     "npub": "",
+     "name": "x",
+     "displayName": "",
+     "nip05": ""
+    },
+    "q": "  ",
+    "out": false
+   },
+   {
+    "p": {
+     "pubkey": "",
+     "npub": "",
+     "name": "ÉLan",
+     "displayName": "",
+     "nip05": ""
+    },
+    "q": "é la",
+    "out": true
+   }
+  ],
+  "followers": [
+   {
+    "n": 38,
+    "out": "38"
+   },
+   {
+    "n": 2233,
+    "out": "2.2k"
+   },
+   {
+    "n": 1000,
+    "out": "1k"
+   },
+   {
+    "n": 1500000,
+    "out": "1.5M"
+   },
+   {
+    "n": null,
+    "out": ""
+   },
+   {
+    "n": 999,
+    "out": "999"
+   },
+   {
+    "n": 999999,
+    "out": "1000k"
+   },
+   {
+    "n": 1050,
+    "out": "1.1k"
+   },
+   {
+    "n": 1250,
+    "out": "1.3k"
+   },
+   {
+    "n": -1,
+    "out": ""
+   },
+   {
+    "n": 0,
+    "out": "0"
+   },
+   {
+    "n": 12.5,
+    "out": "12.5"
+   },
+   {
+    "n": 1000000000,
+    "out": "1000M"
+   },
+   {
+    "n": 2049999,
+    "out": "2M"
+   }
+  ],
+  "emoticon": [
+   {
+    "t": ":)",
+    "c": 2,
+    "out": {
+     "text": "🙂",
+     "caret": 2
+    }
+   },
+   {
+    "t": "great show :)",
+    "c": 13,
+    "out": {
+     "text": "great show 🙂",
+     "caret": 13
+    }
+   },
+   {
+    "t": "great show :-)",
+    "c": 14,
+    "out": {
+     "text": "great show 🙂",
+     "caret": 13
+    }
+   },
+   {
+    "t": "yes :) and more",
+    "c": 6,
+    "out": {
+     "text": "yes 🙂 and more",
+     "caret": 6
+    }
+   },
+   {
+    "t": "line\n:)",
+    "c": 7,
+    "out": {
+     "text": "line\n🙂",
+     "caret": 7
+    }
+   },
+   {
+    "t": "f(x:)",
+    "c": 5,
+    "out": null
+   },
+   {
+    "t": "great show :) ",
+    "c": 14,
+    "out": null
+   },
+   {
+    "t": "great show :)",
+    "c": 11,
+    "out": null
+   },
+   {
+    "t": ":(",
+    "c": 2,
+    "out": null
+   },
+   {
+    "t": ";)",
+    "c": 2,
+    "out": null
+   },
+   {
+    "t": ":",
+    "c": 1,
+    "out": null
+   },
+   {
+    "t": "",
+    "c": 0,
+    "out": null
+   },
+   {
+    "t": "great show 🙂",
+    "c": 12,
+    "out": null
+   },
+   {
+    "t": "a :)",
+    "c": 4,
+    "out": {
+     "text": "a 🙂",
+     "caret": 4
+    }
+   },
+   {
+    "t": ":)\n",
+    "c": 3,
+    "out": null
+   },
+   {
+    "t": ":-)",
+    "c": 3,
+    "out": {
+     "text": "🙂",
+     "caret": 2
+    }
+   },
+   {
+    "t": "x :)",
+    "c": 99,
+    "out": null
+   }
+  ]
+ }
 }

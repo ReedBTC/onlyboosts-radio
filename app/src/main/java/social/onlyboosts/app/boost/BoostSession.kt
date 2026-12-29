@@ -235,8 +235,11 @@ class BoostSession(
 
     private fun noteFor(sats: Long, legsPaid: Long, legsTotal: Long) = Boostagram.note(
         sats = sats, legsPaid = legsPaid, legsTotal = legsTotal, message = message,
-        showTitle = meta.showTitle, episodeTitle = meta.episodeTitle, podcastGuid = meta.podcastGuid, itemGuid = meta.itemGuid,
-        artist = meta.artist, gif = gif, playlistGuid = meta.playlistGuid,
+        episodeTitle = meta.episodeTitle, podcastGuid = meta.podcastGuid, itemGuid = meta.itemGuid,
+        gif = gif, playlistGuid = meta.playlistGuid,
+        // NIP-27: the note tags each person its text mentions (`nostr:npub1…`, Mentions.kt). Only a note the member
+        // signs carries them; the site keeps them off its bot route, which the app does not have.
+        mentionPubkeys = if (noteRoute == NoteRoute.DONOR) Mentions.mentionedPubkeys(message) else emptyList(),
     )
 
     // ── After the pass: the watch, Check again, Retry, QR ───────────────────────────────────────────────
