@@ -126,6 +126,8 @@ data class PlayerUi(
 /** The name the member's favorites go by where a playlist's name would be: Home's row, the player's queue panel. */
 const val FAVORITES_TITLE = "Your Favorites"
 const val FAVORITE_SONGS_TITLE = "Your Favorite Songs"
+/** What the player calls a song from search playing on its own. */
+const val SEARCH_TITLE = "Search"
 const val FAVORITE_ALBUMS_TITLE = "Your Favorite Albums"
 
 /**
@@ -371,6 +373,24 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 else -> session.extras.getString(RadioService.EXTRA_FAILURE)
             }
             _ui.update { it.copy(starting = false, message = failure, startingStation = null) }
+        }
+    }
+
+    /**
+     * A song tapped in search: it plays now, and whatever was playing carries on after it; with nothing playing it plays
+     * on its own (Reed, 2026-12-29). The search's other results never become the queue.
+     */
+    fun playSongNow(song: Song) {
+        val c = controller ?: return
+        viewModelScope.launch {
+            val args = Bundle().apply {
+                putString(RadioService.EXTRA_SONGS_JSON, foundJson.encodeToString(ListSerializer(Song.serializer()), listOf(song)))
+                putString(RadioService.EXTRA_PLAYLIST_TITLE, SEARCH_TITLE)
+            }
+            val session = runCatching { c.sendCustomCommand(SessionCommand(RadioService.COMMAND_PLAY_SONG_NOW, Bundle.EMPTY), args).await() }.getOrNull()
+            val failure = if (session == null || session.resultCode != SessionResult.RESULT_SUCCESS) "Something went wrong starting that. Try again."
+            else session.extras.getString(RadioService.EXTRA_FAILURE)
+            if (failure != null) android.widget.Toast.makeText(getApplication(), failure, android.widget.Toast.LENGTH_LONG).show()
         }
     }
 

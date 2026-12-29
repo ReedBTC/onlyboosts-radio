@@ -530,7 +530,7 @@ fun AppRoot(
                         searchScreen = { back ->
                             SearchScreen(
                                 searchVm, accountVm, playingId = ui.nowPlaying?.id, isPlaying = ui.isPlaying,
-                                onPlayList = vm::playSongList,
+                                onPlaySong = vm::playSongNow,
                                 onPlayAlbum = { guid, title, ids, start -> vm.playAlbum(guid, title, ids, shuffle = false, startSongId = start) },
                                 onBoost = { song -> boostVm.open(song.toNowPlaying()) },
                                 onAccount = { goTo(Tab.Account) },

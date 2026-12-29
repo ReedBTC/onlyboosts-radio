@@ -235,8 +235,11 @@ internal fun SearchScreen(
     accountVm: AccountViewModel,
     playingId: String?,
     isPlaying: Boolean,
-    /** A found song, tapped: the songs found, as a list from that song (Reed, 2026-12-21). */
-    onPlayList: (title: String, songs: List<Song>, start: Song) -> Unit,
+    /**
+     * A found song, tapped: that song now, never the search's results as a list (Reed, 2026-12-29, in place of
+     * 2026-12-21's list from that song).
+     */
+    onPlaySong: (Song) -> Unit,
     /** Play Album, or a tap on one of its songs: the album as a list, from the top or from that song. */
     onPlayAlbum: (guid: String, title: String, songIds: List<String>, startSongId: String?) -> Unit,
     onBoost: (Song) -> Unit,
@@ -329,12 +332,10 @@ internal fun SearchScreen(
                     val listedAlbums = (s.albums.map { it.guid } + s.songs.map { it.albumGuid }).toSet()
                     val fromPodcastIndex = if (m is MoreState.Ready && m.query == s.query) m.albums.filter { it.guid !in listedAlbums } else emptyList()
                     val outside = s.query.length >= MusicSearch.OUTSIDE_MIN_CHARS
-                    // A song tapped plays every song found, OnlyBoosts' first, from that song.
-                    val everySong = s.songs + indexed
                     val songRow: @Composable (Song, String?) -> Unit = { song, publisher ->
                         SongResultRow(
                             song, now = song.id == playingId, isPlaying = isPlaying, fav = accountVm.isFavorite(song.id),
-                            onPlay = { keyboard?.hide(); onPlayList("Songs Matching \u201c${s.query}\u201d", everySong, song) },
+                            onPlay = { keyboard?.hide(); onPlaySong(song) },
                             onFavorite = { accountVm.toggleFavorite(song.id) },
                             onBoost = { keyboard?.hide(); onBoost(song) },
                             publisher = publisher,
