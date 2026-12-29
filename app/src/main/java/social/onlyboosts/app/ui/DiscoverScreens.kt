@@ -396,7 +396,7 @@ private fun DiscoverFront(
                     SquareCard(a.title, a.artist, a.artUrl) { open(AlbumRoutes.album(a.ref())) }
                 }
             }
-            rail(scroll, "artists", "Recommended Artists", onMore = { onLibrary(LibraryView.Artists) }) {
+            rail(scroll, "artists", "Recommended Artists", onMore = { onLibrary(LibraryView.Artists) }, info = { AboutRecommendedArtistsButton() }) {
                 if (artists.isEmpty()) item(key = "none") { note("Favorite some music and the artists behind it appear here.") }
                 else items(artists, key = { "r" + it.first.guid }) { (a, n) ->
                     SquareCard(a.title ?: "Unknown artist", if (n == 1) "1 of your favorites" else "$n of your favorites", a.art, round = true) {
@@ -487,17 +487,19 @@ private fun rememberSinglePlay(onPlay: (AlbumRef, List<String>) -> Unit, onOpen:
 
 /**
  * One rail: its heading (a link, with an arrow, where [onMore] is given), then its cards in a row that scrolls sideways.
- * A [recommended] rail carries the ⓘ that says how recommendations are made.
+ * A [recommended] rail carries the ⓘ that says how recommendations are made; [info] is another ⓘ of its own.
  */
 private fun LazyListScope.rail(
     scroll: DiscoverScroll, key: String, title: String, onMore: (() -> Unit)? = null, recommended: Boolean = false,
+    info: (@Composable () -> Unit)? = null,
     cards: LazyListScope.() -> Unit,
 ) {
+    val hasInfo = recommended || info != null
     item(key = "rail-$key") {
         Column(Modifier.padding(top = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.padding(start = 12.dp, end = if (recommended) 0.dp else 12.dp).clip(RoundedCornerShape(8.dp))
+                    Modifier.padding(start = 12.dp, end = if (hasInfo) 0.dp else 12.dp).clip(RoundedCornerShape(8.dp))
                         .then(if (onMore != null) Modifier.clickable(onClickLabel = "Open $title", onClick = onMore) else Modifier)
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -510,6 +512,7 @@ private fun LazyListScope.rail(
                 }
                 // Its own tap, beside the heading's: the heading opens the list, the ⓘ says how it was made.
                 if (recommended) AboutRecommendationsButton()
+                info?.invoke()
             }
             LazyRow(state = scroll.rail(key), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { cards() }
         }

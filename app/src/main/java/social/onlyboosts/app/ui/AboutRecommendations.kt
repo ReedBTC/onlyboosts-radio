@@ -11,6 +11,8 @@ import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,6 +76,43 @@ private fun AboutRecommendationsDialog(onDismiss: () -> Unit) {
             TextButton(onClick = { runCatching { uri.openUri(RULES_URL) }; onDismiss() }) { Text("Full Rules") }
         },
     )
+}
+
+/**
+ * How Recommended Artists is made (Reed, 2026-12-29: an ⓘ for it too). It is not an overlap of boosts like the other
+ * recommended rails: it is the artists behind the member's own favorites, counted (FavoritesRepository.favoriteArtistsOf),
+ * so it says that and nothing more.
+ */
+@Composable
+fun AboutRecommendedArtistsButton(modifier: Modifier = Modifier) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    IconButton(onClick = { open = true }, modifier = modifier.size(36.dp)) {
+        Icon(
+            Icons.Outlined.Info, contentDescription = "How recommended artists work",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp),
+        )
+    }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text("How Recommended Artists Work") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("These are the artists behind the music you favorite.", style = MaterialTheme.typography.bodyLarge)
+                    Spacer(Modifier.height(16.dp))
+                    AboutPoint(Icons.Outlined.FavoriteBorder, "Starts With Your Favorites", "Every song and album you favorite.")
+                    AboutPoint(Icons.Outlined.Person, "Who Made Them", "The artist each album's own feed names. An album that names no artist isn't counted.")
+                    AboutPoint(Icons.AutoMirrored.Outlined.Sort, "Most Favorites First", "An artist with more of your favorites comes first.", last = true)
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        "No AI, no editors and no paid placements. Just your own favorites.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("Got It") } },
+        )
+    }
 }
 
 /** The site's statement of every rule (about.html#for-you). */

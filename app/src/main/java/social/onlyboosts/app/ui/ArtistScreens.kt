@@ -411,7 +411,12 @@ private fun DiscoverArtists(accountVm: AccountViewModel, search: ArtistSearchVie
             return@LazyColumn
         }
         if (mine.isNotEmpty()) {
-            item(key = "mineHeading") { SectionHeading("Artists From Your Favorite Music") }
+            item(key = "mineHeading") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f, fill = false)) { SectionHeading("Artists From Your Favorite Music") }
+                    AboutRecommendedArtistsButton(Modifier.padding(top = 12.dp))
+                }
+            }
             items(mine, key = { "f" + it.first.guid }) { (a, n) ->
                 ArtistRow(a.title ?: "Unknown artist", if (n == 1) "1 of your favorites" else "$n of your favorites", a.art, artistHeart(accountVm, a.guid)) { onOpen(a) }
             }
