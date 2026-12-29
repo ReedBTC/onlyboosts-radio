@@ -140,7 +140,10 @@ class BoostEngine(
             }
             log("leg ${leg.index + 1}/${legs.size} ${leg.recipient.type}" +
                 (if (leg.keysendUpgrade) (if (leg.keysendFellBack) "→keysend→invoice" else "→keysend") else "") +
-                " ${leg.sats} sats → ${leg.status} in ${now() - started}ms")
+                " ${leg.sats} sats → ${leg.status} in ${now() - started}ms" +
+                // Why, when it did not pay: the wallet's or the recipient's own words (Reed, 2026-12-29, after a
+                // wallet had to say why three splits failed). The same words the boost window shows on that split.
+                (if (leg.status == LegStatus.PAID || leg.error.isNullOrBlank()) "" else ": ${leg.error}"))
         }
         return legs
     }

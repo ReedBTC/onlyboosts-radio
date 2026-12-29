@@ -83,6 +83,19 @@ class BoostEngineTest {
         assertEquals(LegStatus.FAILED, pay(w)[0].status)
     }
 
+    @Test fun aFailedSplitsLogLineSaysWhy() = runBlocking {
+        val w = FakeWallet().apply { invoiceAnswer = { throw WalletRefused("FAILURE_REASON_NO_ROUTE") } }
+        val lines = mutableListOf<String>()
+        val http = server()
+        BoostEngine(w, Lnurl(http), KeysendLookup(http), log = { lines += it }).pay(listOf(addr), 100.0, 100_000, ctx) { w.lastLeg = it }
+        val line = lines.single { it.startsWith("leg 1/1") }
+        assertTrue(line, line.contains("→ FAILED in ") && line.endsWith(": FAILURE_REASON_NO_ROUTE"))
+        // A paid split's line is as before, with no reason.
+        val paid = mutableListOf<String>()
+        BoostEngine(FakeWallet(), Lnurl(http), KeysendLookup(http), log = { paid += it }).pay(listOf(addr), 100.0, 100_000, ctx) { }
+        assertTrue(paid.toString(), paid.single { it.startsWith("leg 1/1") }.substringAfter("→ ").let { it.startsWith("PAID") && ':' !in it })
+    }
+
     @Test fun anUncleanRefusalAsksTheWalletAndBelievesOnlyAnExplicitAnswer() = runBlocking {
         val w = FakeWallet().apply { invoiceAnswer = { throw WalletRefused("internal error") }; lookupAnswer = "settled" }
         assertEquals(LegStatus.PAID, pay(w)[0].status)
