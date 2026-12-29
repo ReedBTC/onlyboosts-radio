@@ -89,6 +89,16 @@ class AutoBoostTest {
 
     // ── When a song counts as finished ─────────────────────────────────────────────────────────────────────
 
+    @Test fun theLimitsShowOnlyToANumberPastThem() {
+        assertEquals(null, AutoBoostRules.satsProblem(null))
+        assertEquals(null, AutoBoostRules.satsProblem(33))
+        assertEquals("The minimum is 10 sats.", AutoBoostRules.satsProblem(9))
+        assertEquals("The maximum is 10,000 sats.", AutoBoostRules.satsProblem(10_001))
+        assertEquals(null, AutoBoostRules.limitProblem(3_333, 33))
+        assertEquals("The minimum is 33 sats, one song's worth.", AutoBoostRules.limitProblem(32, 33))
+        assertEquals("The maximum is 1,000,000 sats.", AutoBoostRules.limitProblem(1_000_001, 33))
+    }
+
     @Test fun onlyASongThatPlayedToItsEndPays() {
         assertTrue(AutoBoostTrigger.finishedByTransition(Player.DISCONTINUITY_REASON_AUTO_TRANSITION))
         // A skip or a seek; a song taken out because it would not play (the service's error path) or is not a song.

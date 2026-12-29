@@ -355,13 +355,12 @@ private fun AutoBoostSection(walletReady: Boolean) {
     )
     when (editing) {
         "sats" -> AutoBoostNumberDialog(
-            "Sats Per Song", s.sats, social.onlyboosts.app.boost.AutoBoostRules::validSats,
-            "From ${social.onlyboosts.app.boost.AutoBoostRules.MIN_SATS} to ${BoostRules.fmt(social.onlyboosts.app.boost.AutoBoostRules.MAX_SATS)} sats.",
+            "Sats Per Song", s.sats, social.onlyboosts.app.boost.AutoBoostRules::validSats, social.onlyboosts.app.boost.AutoBoostRules::satsProblem,
             onSave = { social.onlyboosts.app.boost.AutoBoostStore.setSats(context, it); editing = null }, onDismiss = { editing = null },
         )
         "limit" -> AutoBoostNumberDialog(
             "Daily Limit", s.dailyLimit, { social.onlyboosts.app.boost.AutoBoostRules.validLimit(it, s.sats) },
-            "At least one song's worth (${BoostRules.fmt(s.sats)} sats), up to ${BoostRules.fmt(social.onlyboosts.app.boost.AutoBoostRules.MAX_DAILY_LIMIT)}.",
+            { social.onlyboosts.app.boost.AutoBoostRules.limitProblem(it, s.sats) },
             onSave = { social.onlyboosts.app.boost.AutoBoostStore.setDailyLimit(context, it); editing = null }, onDismiss = { editing = null },
         )
     }

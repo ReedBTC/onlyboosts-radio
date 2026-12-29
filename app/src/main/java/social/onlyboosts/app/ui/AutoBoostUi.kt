@@ -165,13 +165,13 @@ fun AutoBoostSetupDialog(songTitle: String?, songArtist: String?, onConnectWalle
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
+                val satsProblem = AutoBoostRules.satsProblem(satsText.trim().toLongOrNull())
                 NumberField("Sats Per Song", satsText, { satsText = it },
-                    if (sats == null) "From ${AutoBoostRules.MIN_SATS} to ${BoostRules.fmt(AutoBoostRules.MAX_SATS)} sats." else "A song with more splits than this is skipped.",
-                    isError = sats == null)
+                    satsProblem ?: "A song with more splits than this is skipped.", isError = satsProblem != null)
                 Spacer(Modifier.height(8.dp))
+                val limitProblem = sats?.let { AutoBoostRules.limitProblem(limitText.trim().toLongOrNull(), it) }
                 NumberField("Daily Limit", limitText, { limitText = it },
-                    if (sats != null && limit == null) "At least one song's worth, up to ${BoostRules.fmt(AutoBoostRules.MAX_DAILY_LIMIT)} sats." else "Auto boost stops for the day once this much has gone.",
-                    isError = sats != null && limit == null)
+                    limitProblem ?: "Auto boost stops for the day once this much has gone.", isError = limitProblem != null)
                 Spacer(Modifier.height(12.dp))
                 Text("What the Artist Sees", style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(4.dp))
@@ -196,26 +196,30 @@ fun AutoBoostSetupDialog(songTitle: String?, songArtist: String?, onConnectWalle
     )
 }
 
-/** A whole number of sats, digits only. */
+/** A whole number of sats, digits only. [help] is the line under it, if any. */
 @Composable
-fun NumberField(label: String, value: String, onChange: (String) -> Unit, help: String, isError: Boolean) {
+fun NumberField(label: String, value: String, onChange: (String) -> Unit, help: String?, isError: Boolean) {
     OutlinedTextField(
         value = value, onValueChange = { t -> onChange(t.filter(Char::isDigit).take(7)) },
         label = { Text(label) }, suffix = { Text("sats") }, singleLine = true, isError = isError,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        supportingText = { Text(help) }, modifier = Modifier.fillMaxWidth(),
+        supportingText = help?.let { h -> { Text(h) } }, modifier = Modifier.fillMaxWidth(),
     )
 }
 
-/** One number, for the Account tab's Amount Per Song and Daily Limit. */
+/**
+ * One number, for the Account tab's Sats Per Song and Daily Limit. [problem] says what is wrong with a number that
+ * can't be saved, and only then is there a line under the box.
+ */
 @Composable
-fun AutoBoostNumberDialog(title: String, current: Long, valid: (Long?) -> Long?, help: String, onSave: (Long) -> Unit, onDismiss: () -> Unit) {
+fun AutoBoostNumberDialog(title: String, current: Long, valid: (Long?) -> Long?, problem: (Long?) -> String?, onSave: (Long) -> Unit, onDismiss: () -> Unit) {
     var text by rememberSaveable { mutableStateOf(current.toString()) }
     val n = valid(text.trim().toLongOrNull())
+    val wrong = problem(text.trim().toLongOrNull())
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { NumberField(title, text, { text = it }, help, isError = n == null) },
+        text = { NumberField(title, text, { text = it }, wrong, isError = wrong != null) },
         confirmButton = { TextButton(onClick = { n?.let(onSave) }, enabled = n != null) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

@@ -39,6 +39,26 @@ object AutoBoostRules {
     fun validLimit(n: Long?, sats: Long): Long? = n?.takeIf { it in sats..MAX_DAILY_LIMIT }
 
     /**
+     * What the amount box says about [n] when it can't be saved; null while it is fine or empty. The limits are shown
+     * only to someone who goes past them (Reed, 2026-12-29: "I would not even bother surfacing the limits unless
+     * someone tries to exceed them").
+     */
+    fun satsProblem(n: Long?): String? = when {
+        n == null -> null
+        n < MIN_SATS -> "The minimum is $MIN_SATS sats."
+        n > MAX_SATS -> "The maximum is ${BoostRules.fmt(MAX_SATS)} sats."
+        else -> null
+    }
+
+    /** The same for the daily limit, which is at least one song's worth ([sats]). */
+    fun limitProblem(n: Long?, sats: Long): String? = when {
+        n == null -> null
+        n < sats -> "The minimum is ${BoostRules.fmt(sats)} sats, one song's worth."
+        n > MAX_DAILY_LIMIT -> "The maximum is ${BoostRules.fmt(MAX_DAILY_LIMIT)} sats."
+        else -> null
+    }
+
+    /**
      * The line every split carries, in its boostagram's `message` and as a Lightning address's comment, in the words
      * of V4V Music's own auto boosts, which Helipad shows under the clock. [senderName] is the listener's Nostr name
      * when logged in and known; otherwise the line names nobody.
