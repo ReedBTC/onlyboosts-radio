@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -37,6 +38,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import social.onlyboosts.app.R
 import social.onlyboosts.app.account.AccountStore
@@ -60,7 +62,9 @@ val AutoBoostGreen = Color(0xFF4CAF50)
 fun autoBoostIcon(): ImageVector = ImageVector.vectorResource(R.drawable.ic_auto_boost)
 
 @Composable
-fun autoBoostSwitchColors(): SwitchColors = SwitchDefaults.colors(checkedTrackColor = AutoBoostGreen, checkedBorderColor = AutoBoostGreen)
+fun autoBoostSwitchColors(): SwitchColors = SwitchDefaults.colors(
+    checkedThumbColor = Color.White, checkedTrackColor = AutoBoostGreen, checkedBorderColor = AutoBoostGreen,
+)
 
 /** What the player shows about auto boost: off, or on with an amount, or on with the day's limit used up. */
 data class AutoBoostView(val on: Boolean, val sats: Long, val limitReached: Boolean)
@@ -109,10 +113,13 @@ fun AutoBoostPlayerLine(v: AutoBoostView) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(autoBoostIcon(), contentDescription = null, Modifier.size(14.dp), tint = AutoBoostGreen)
         Spacer(Modifier.width(6.dp))
+        // One line at any text size: it shrinks to fit rather than lose its end.
+        val style = MaterialTheme.typography.bodySmall
         Text(
             if (v.limitReached) "Auto boost: today's limit reached" else "Auto boost: ${BoostRules.fmt(v.sats)} sats at the end",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = style, color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
         )
     }
 }

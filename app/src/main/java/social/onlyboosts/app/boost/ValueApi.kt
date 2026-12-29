@@ -10,8 +10,9 @@ import kotlinx.serialization.json.doubleOrNull
 import java.net.URLEncoder
 
 /**
- * Who a song's boost pays: OnlyBoosts' `/api/value`, read ONCE PER BOOST, when the boost window opens (never
- * per play, never prefetched for a list: the D1 budget). The splits are taken exactly as the site's
+ * Who a song's boost pays: OnlyBoosts' `/api/value`, read ONCE PER BOOST, when the boost window opens, or once
+ * for an auto boost when a song plays to its end with auto boost on (OB-web, 2026-12-29). Never per play otherwise,
+ * never prefetched for a list, never cached for money: the D1 budget. The splits are taken exactly as the site's
  * `value-block.js#fromApiValue` takes them; no split is ever rewritten, merged or re-weighted here.
  */
 object ValueApi {
