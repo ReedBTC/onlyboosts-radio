@@ -96,16 +96,22 @@ object Boostagram {
         return listOf("imeta", "url $url", "m image/${if (gif.format == "webp") "webp" else "gif"}", "dim ${gif.width}x${gif.height}")
     }
 
-    /** Cut to `max` characters, dropping a link the cut would land in rather than shortening it. */
+    /**
+     * Cut to `max` characters, dropping a link the cut would land in rather than shortening it. A `nostr:` URI (a
+     * mention, docs/mentions.md, since 2026-12-21) is held to the same rule, since a cut inside one names nobody.
+     * The link ends at JavaScript's `\s`, so any Unicode space ends it too.
+     */
     fun sliceWholeUrls(text: String, max: Int): String {
         if (max <= 0) return ""
         if (text.length <= max) return text
-        for (m in Regex("https?://\\S+").findAll(text)) {
+        for (m in WHOLE_LINK.findAll(text)) {
             if (m.range.first >= max) break
             if (m.range.first + m.value.length > max) return BoostRules.jsTrimEnd(text.substring(0, m.range.first))
         }
         return text.substring(0, max)
     }
+
+    private val WHOLE_LINK = Regex("(?:https?://|nostr:)[^${BoostRules.JS_SPACE}]+")
 
     private val VOICE_URL_RE = Regex("^https://blossom\\.primal\\.net/([0-9a-f]{64})\\.mp3$")
     private fun splitVoice(message: String): Pair<String, String> {

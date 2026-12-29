@@ -184,7 +184,12 @@ private fun Form(vm: BoostViewModel, sp: SplitsState.Ready, signedIn: Boolean, p
     var amount by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
     // The default boost message from Settings starts the box; the member can change or delete it (Reed, 2026-12-19).
-    var message by rememberSaveable { mutableStateOf(social.onlyboosts.app.boost.DefaultBoostMessage.load(context)) }
+    var message by rememberSaveable(stateSaver = androidx.compose.ui.text.input.TextFieldValue.Saver) {
+        val text = social.onlyboosts.app.boost.DefaultBoostMessage.load(context)
+        mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length)))
+    }
+    // The people picked into the message: the field shows @label, and the boost sends nostr:npub1… (MentionField.kt).
+    val mentions = rememberSaveable(saver = MentionMapSaver) { social.onlyboosts.app.boost.Mentions.MentionMap() }
     var anonymous by rememberSaveable { mutableStateOf(false) }
     var fromName by rememberSaveable { mutableStateOf("") }
     var privateBoost by rememberSaveable { mutableStateOf(false) }
@@ -242,13 +247,10 @@ private fun Form(vm: BoostViewModel, sp: SplitsState.Ready, signedIn: Boolean, p
     }
 
     Spacer(Modifier.height(14.dp)); Label("Message (optional)")
-    OutlinedTextField(
-        value = message, onValueChange = { message = it }, minLines = 3, modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text("Say something to the artist (rides along with the boost).") },
+    MentionMessageField(
+        message, onValueChange = { message = it }, map = mentions,
+        placeholder = "Say something to the artist (rides along with the boost). Type @ to mention someone.",
     )
-    val bytes = BoostRules.utf8Bytes(BoostRules.jsTrim(message))
-    Text("$bytes/${BoostRules.MAX_MESSAGE_BYTES}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End,
-        color = if (bytes > BoostRules.MAX_MESSAGE_BYTES) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 
     if (usingProfile) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { privateBoost = !privateBoost }) {
@@ -273,7 +275,8 @@ private fun Form(vm: BoostViewModel, sp: SplitsState.Ready, signedIn: Boolean, p
     if (error.isNotEmpty()) { Spacer(Modifier.height(8.dp)); Text(error, color = MaterialTheme.colorScheme.error) }
     Spacer(Modifier.height(14.dp))
     Button(
-        onClick = { vm.press(BoostForm(amount.toLongOrNull() ?: 0, message, anonymous, fromName, privateBoost)) },
+        // The expanded message, never the field: a note that still says @name mentions nobody (docs/mentions.md).
+        onClick = { vm.press(BoostForm(amount.toLongOrNull() ?: 0, mentions.expand(message.text), anonymous, fromName, privateBoost)) },
         modifier = Modifier.fillMaxWidth().height(50.dp),
         colors = ButtonDefaults.buttonColors(containerColor = BrandDd, contentColor = Color.White),
     ) { Text("⚡ Boost song", fontWeight = FontWeight.Bold) }

@@ -104,7 +104,7 @@ object BoostRules {
     }
 
     // JavaScript's \s and String.prototype.trim set, which Kotlin's isWhitespace does not match exactly.
-    private const val JS_SPACE = "\\t\\n\\u000B\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff"
+    internal const val JS_SPACE = "\\t\\n\\u000B\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff"
     private val JS_SPACES = Regex("[$JS_SPACE]+")
     private val JS_TRIM = Regex("^[$JS_SPACE]+|[$JS_SPACE]+$")
     fun jsTrim(s: String) = s.replace(JS_TRIM, "")
