@@ -358,6 +358,18 @@ fun AppRoot(
             dismissButton = { TextButton(onClick = { loginPrompt = false }) { Text("Not Now") } },
         )
     }
+    // New In This Release, once after an update (Reed, 2026-12-29). Never over the login question, which is a fresh
+    // install's; a fresh install skips the notes anyway.
+    var whatsNew by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (withContext(Dispatchers.IO) { AutoBoostStore.load(appContext); WhatsNew.take(appContext) }) whatsNew = true }
+    if (whatsNew && !loginPrompt) {
+        val autoNow by AutoBoostStore.settings.collectAsStateWithLifecycle()
+        WhatsNewDialog(
+            autoBoostOn = autoNow.enabled,
+            onSetUpAutoBoost = { whatsNew = false; WhatsNew.seen(appContext); nowPlayingOpen = false; AutoBoostStore.setupOpen.value = true },
+            onDismiss = { whatsNew = false; WhatsNew.seen(appContext) },
+        )
+    }
     LaunchedEffect(accountVm, vm) { accountVm.onListsChanged = { skip -> vm.listsChanged(skip) } }
     // The tabs sit under the small player; the full player covers them (Reed, 2026-12-22; from 2026-12-15 to then
     // they stayed under it). Everything above the tabs lives in the clipped box.
