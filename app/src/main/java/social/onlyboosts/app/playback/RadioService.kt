@@ -1154,6 +1154,26 @@ class RadioService : MediaLibraryService() {
         return null
     }
 
+    /**
+     * A song tapped in search (Reed, 2026-12-29: "Nobody wants a list of search results to be their list of songs that's
+     * playing"). With something playing, the song cuts in as the one playing now, and the station or list carries on
+     * after it with the song that was next, as a song brought back from Recently Played does. With nothing playing, or a
+     * list that ran to its end, it plays on its own and stops at its end. Null when it plays; otherwise what to tell the
+     * listener.
+     */
+    private suspend fun playSongNow(song: Song, title: String): String? {
+        if (player.mediaItemCount == 0 || playlistEnded()) {
+            keepSongList(listOf(song))
+            return startPlaylist(PlaylistQueue.SONGS_GUID, title, shuffle = false, startPosition = null, kind = PlaylistQueue.SONGS)
+        }
+        val current = player.currentMediaItemIndex
+        player.addMediaItem(current + 1, song.toRadioItem())
+        player.seekTo(current + 1, 0)
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        player.play()
+        return null
+    }
+
     /** A song from the history, as the radio has it now or as it was recorded; null when neither can play it. */
     private fun songFor(p: Played): Song? {
         pool.firstOrNull { it.id == p.id }?.let { return it }
@@ -1262,6 +1282,7 @@ class RadioService : MediaLibraryService() {
                     .add(SessionCommand(COMMAND_LISTS_CHANGED, Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_SETTINGS_CHANGED, Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_PLAY_FROM_HISTORY, Bundle.EMPTY))
+                    .add(SessionCommand(COMMAND_PLAY_SONG_NOW, Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_START_PLAYLIST, Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_END_PLAYLIST, Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_PLAYLIST_SHUFFLE, Bundle.EMPTY))
@@ -1300,6 +1321,18 @@ class RadioService : MediaLibraryService() {
             }
             if (customCommand.customAction == COMMAND_PLAY_FROM_HISTORY) {
                 val failure = playFromHistory(args.getString(EXTRA_SONG_ID).orEmpty())
+                return@future if (failure == null) SessionResult(SessionResult.RESULT_SUCCESS)
+                else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
+            }
+            if (customCommand.customAction == COMMAND_PLAY_SONG_NOW) {
+                val failure = try {
+                    val song = args.getString(EXTRA_SONGS_JSON)?.let { songsJson.decodeFromString(ListSerializer(Song.serializer()), it) }?.firstOrNull()
+                    if (song == null) CANT_PLAY else playSongNow(song, args.getString(EXTRA_PLAYLIST_TITLE).orEmpty())
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    "Something went wrong starting that. Try again."
+                }
                 return@future if (failure == null) SessionResult(SessionResult.RESULT_SUCCESS)
                 else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
             }
@@ -1429,6 +1462,8 @@ class RadioService : MediaLibraryService() {
         const val COMMAND_SETTINGS_CHANGED = "social.onlyboosts.app.SETTINGS_CHANGED"
         /** Recently Played: back to the song in [EXTRA_SONG_ID] and on from there. */
         const val COMMAND_PLAY_FROM_HISTORY = "social.onlyboosts.app.PLAY_FROM_HISTORY"
+        /** A song found in search ([EXTRA_SONGS_JSON], one song; [EXTRA_PLAYLIST_TITLE]): it plays now ([playSongNow]). */
+        const val COMMAND_PLAY_SONG_NOW = "social.onlyboosts.app.PLAY_SONG_NOW"
         /**
          * Play a playlist: [EXTRA_PLAYLIST_GUID] and [EXTRA_PLAYLIST_TITLE], [EXTRA_PLAYLIST_SHUFFLE], and for a song the
          * listener tapped, its [EXTRA_PLAYLIST_POSITION]. The same keys say what is playing, on the session and on
