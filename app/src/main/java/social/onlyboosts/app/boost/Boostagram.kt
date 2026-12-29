@@ -26,7 +26,15 @@ object Boostagram {
         val podcastGuid: String = "", val itemGuid: String = "",
         val feedUrl: String = "", val boostLink: String = "",
         val recipientName: String = "", val boostUuid: String = "", val ts: Double? = null,
+        /**
+         * bLIP-10's `action`: "boost" for every boost the listener sends, "auto" for an auto boost (Reed,
+         * 2026-12-29), which Helipad marks with its clock ("Automated boost"). The site sends only "boost".
+         */
+        val action: String = ACTION_BOOST,
     )
+
+    const val ACTION_BOOST = "boost"
+    const val ACTION_AUTO = "auto"
 
     /** One split's boostagram JSON, keys in the site's order (it is measured in bytes against the onion). */
     fun build(a: Args, appName: String = APP_NAME): String {
@@ -35,7 +43,7 @@ object Boostagram {
         fun key(k: String) { if (!first) sb.append(','); first = false; sb.appendQuoted(k); sb.append(':') }
         fun str(k: String, v: String) { key(k); sb.appendQuoted(v) }
         fun num(k: String, v: Long) { key(k); sb.append(v) }
-        str("action", "boost")
+        str("action", a.action)
         str("app_name", appName)
         num("value_msat", a.legMsats)
         num("value_msat_total", a.totalMsats)

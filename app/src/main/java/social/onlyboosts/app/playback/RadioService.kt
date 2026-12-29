@@ -36,6 +36,8 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.CoroutineScope
+import social.onlyboosts.app.boost.AutoBoostStore
+import social.onlyboosts.app.boost.FinishedSong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -225,6 +227,7 @@ class RadioService : MediaLibraryService() {
         unavailable = UnavailableSongs(this)
         notSongs = NotSongs(this)
         lastPlayed = LastPlayed(this)
+        AutoBoostStore.load(this)
         stationId = lastPlayed.station() ?: Station.RADIO_ID
 
         val http = DefaultHttpDataSource.Factory()
@@ -967,7 +970,16 @@ class RadioService : MediaLibraryService() {
             if (playWhenReady) playlist?.ended = false
         }
 
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            // ⚠️ AUTO BOOST ONLY ON A SONG THAT PLAYED TO ITS END (AutoBoostTrigger): a skip, a seek, or a song taken out
+            // after an error never pays.
+            if (AutoBoostTrigger.finishedByTransition(reason)) oldPosition.mediaItem?.let { autoBoost(it, oldPosition.positionMs) }
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
+            // A list's last song ended: nothing follows, so no transition says so. Once per end, and before the list is
+            // put back to its top below.
+            if (endLatch.onState(playbackState, player.playbackState)) player.currentMediaItem?.let { autoBoost(it, player.currentPosition) }
             if (playbackState == Player.STATE_READY) {
                 networkRetryDelayMs = NETWORK_RETRY_START_MS
                 connectionCheck?.cancel()
@@ -1055,6 +1067,30 @@ class RadioService : MediaLibraryService() {
             i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
         }
         ArtCache.ahead(this, urls)
+    }
+
+    /** Hands the ENDED state to auto boost once per end. */
+    private val endLatch = AutoBoostTrigger.EndLatch()
+
+    /**
+     * [item] played to its end at [positionMs]: auto boost decides whether it pays (the switch, the wallet, the day's
+     * limit, the splits). A live stream or a non-song never does; those are skipped before they end anyway.
+     */
+    private fun autoBoost(item: MediaItem, positionMs: Long) {
+        if (item.mediaId.split('\n').size != 2) return
+        if (positionMs <= 0 || SongRules.isTooLong(positionMs)) return
+        val m = item.mediaMetadata
+        AutoBoostStore.songFinished(
+            this,
+            FinishedSong(
+                id = item.mediaId,
+                title = m.title?.toString().orEmpty(),
+                artist = m.artist?.toString().orEmpty(),
+                album = m.albumTitle?.toString().orEmpty(),
+                feedUrl = m.extras?.getString(EXTRA_FEED_URL),
+                endedAtSec = positionMs / 1000.0,
+            ),
+        )
     }
 
     /** The song playing now joins the history, unless it is about to be skipped as a non-song. */

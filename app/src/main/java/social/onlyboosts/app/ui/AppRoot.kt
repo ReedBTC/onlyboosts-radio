@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.filled.DownloadDone
 import social.onlyboosts.app.downloads.Downloads
+import social.onlyboosts.app.boost.AutoBoostStore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -82,6 +83,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -765,6 +767,24 @@ fun AppRoot(
     val boostOpen by boostVm.target.collectAsStateWithLifecycle()
     if (walletOpen && boostOpen == null) WalletDialog(boostVm)
 
+    // Auto boost's setup sheet, the first time it is turned on (Reed, 2026-12-29). With no wallet it offers the wallet
+    // sheet, and comes back once a wallet connects.
+    val autoSetup by AutoBoostStore.setupOpen.collectAsStateWithLifecycle()
+    var autoSetupAfterWallet by rememberSaveable { mutableStateOf(false) }
+    val walletNow by boostVm.wallet.collectAsStateWithLifecycle()
+    LaunchedEffect(walletOpen, walletNow.connected) {
+        if (!autoSetupAfterWallet) return@LaunchedEffect
+        if (walletNow.connected) { autoSetupAfterWallet = false; AutoBoostStore.setupOpen.value = true }
+        else if (!walletOpen) autoSetupAfterWallet = false
+    }
+    if (autoSetup) {
+        AutoBoostSetupDialog(
+            songTitle = ui.nowPlaying?.title, songArtist = ui.nowPlaying?.artist,
+            onConnectWallet = { AutoBoostStore.setupOpen.value = false; autoSetupAfterWallet = true; boostVm.walletSheet.value = true },
+            onDismiss = { AutoBoostStore.setupOpen.value = false },
+        )
+    }
+
     addingToStation?.let { item ->
         AddToStationDialog(
             item, stations,
@@ -1174,6 +1194,8 @@ private fun NowPlayingScreen(
                                         onClick = { menu = false; shareSong(shareContext, np, songPage) },
                                     )
                                 }
+                                // Auto boost's switch, for every song from here on (Reed, 2026-12-29); its amounts are in the Account tab.
+                                AutoBoostMenuItem(onDone = { menu = false })
                             }
                         }
                     }
@@ -1234,7 +1256,11 @@ private fun NowPlayingScreen(
                 // What to do with the song sits under its name; the timeline and the play buttons, pressed most, go
                 // to the foot of the screen, by the thumb (Reed, 2026-12-21).
                 // A fixed slot for messages, right above the buttons that make them, so one appearing never moves anything else.
+                val auto = autoBoostView()
                 Box(Modifier.fillMaxWidth().height(32.dp), contentAlignment = Alignment.Center) {
+                    // While auto boost is on, what happens when this song ends (Reed, 2026-12-29); a message about a
+                    // favorite takes the slot while it shows.
+                    if (favorite.message == null && auto != null) AutoBoostPlayerLine(auto)
                     favorite.message?.let {
                         val toAccount = when (it) {
                             AccountViewModel.NEEDS_LOGIN -> "Log In"
@@ -1641,6 +1667,8 @@ private fun HistoryRow(vm: AccountViewModel, p: Played, now: Boolean, playing: B
                 color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
             Text(p.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Its auto boost landed (Reed, 2026-12-29): the clock beside the words, never alone.
+            p.autoBoosted?.let { AutoBoostedMark(it) }
         }
         IconButton(onClick = { vm.toggleFavorite(p.id) }) {
             Icon(
@@ -1707,7 +1735,8 @@ private fun SongActions(
             ActionButton(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, ACTION_LABELS[2], fav, each, label) {
                 vm.toggleFavorite(np.id)
             }
-            ActionButton(Icons.Outlined.Bolt, ACTION_LABELS[3], false, each, label, onClick = onBoost)
+            // While auto boost is on: a green ring and Helipad's clock on the Boost button (Reed, 2026-12-29).
+            ActionButton(Icons.Outlined.Bolt, ACTION_LABELS[3], false, each, label, auto = autoBoostView() != null, onClick = onBoost)
         }
     }
 }
@@ -1718,19 +1747,36 @@ private val ACTION_LABELS = listOf("Don't\nRecommend", "Remove From\nStation", "
 @Composable
 private fun ActionButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, modifier: Modifier,
-    style: androidx.compose.ui.text.TextStyle, onClick: () -> Unit,
+    style: androidx.compose.ui.text.TextStyle,
+    /** Auto boost is on: Boost alone gets the green ring and the clock. */
+    auto: Boolean = false,
+    onClick: () -> Unit,
 ) {
     val color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val name = label.replace('\n', ' ').trim()
     Column(
         modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = label.replace('\n', ' ').trim(), tint = color, modifier = Modifier.size(30.dp))
+        Box(Modifier.size(56.dp)) {
+            Box(
+                Modifier.matchParentSize().clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                    // The ring sits just outside the circle, inside the button's own padding, so nothing moves.
+                    .then(if (auto) Modifier.border(2.5.dp, AutoBoostGreen, androidx.compose.foundation.shape.CircleShape) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = if (auto) "$name. Auto boost is on" else name, tint = color, modifier = Modifier.size(30.dp))
+            }
+            if (auto) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).size(22.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape).background(NowPlayingBase),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(autoBoostIcon(), contentDescription = null, Modifier.size(16.dp), tint = AutoBoostGreen)
+                }
+            }
         }
         Spacer(Modifier.height(6.dp))
         Text(

@@ -27,6 +27,8 @@ data class Played(
      * the app restarts. Null for songs recorded before 2026-12-16.
      */
     val audioUrl: String? = null,
+    /** Sats this play's auto boost landed, once it has (Recently Played marks it); null otherwise. */
+    val autoBoosted: Long? = null,
 )
 
 /**
@@ -59,6 +61,22 @@ object PlayHistory {
         if (next == _songs.value) return
         _songs.value = next
         p.edit { putString(KEY, json.encodeToString(next)) }
+    }
+
+    /**
+     * The song [id]'s auto boost landed [sats]: its row in Recently Played says so. A later play of the same song is a
+     * new row, unmarked until its own auto boost lands.
+     */
+    fun markAutoBoosted(context: Context, id: String, sats: Long) {
+        val p = load(context)
+        synchronized(this) {
+            val cur = _songs.value
+            val k = cur.indexOfFirst { it.id == id }
+            if (k < 0) return
+            val next = cur.toMutableList().also { it[k] = it[k].copy(autoBoosted = sats) }
+            _songs.value = next
+            p.edit { putString(KEY, json.encodeToString(next)) }
+        }
     }
 
     /** [song] first; an earlier play of the same song moves up rather than appearing twice. */

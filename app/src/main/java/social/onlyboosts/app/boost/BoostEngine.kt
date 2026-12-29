@@ -97,6 +97,10 @@ class BoostEngine(
         val boost: BoostIdentity,
         /** Prefetched LNURL metadata by address; a miss or a null is fetched live. */
         val lnurlCache: Map<String, Lnurl.Meta?> = emptyMap(),
+        /** The boostagram's `action`: "boost", or "auto" for an auto boost. */
+        val action: String = Boostagram.ACTION_BOOST,
+        /** The boostagram's `ts`, seconds into the song; an auto boost's is where the song ended. */
+        val ts: Double? = null,
     )
 
     /**
@@ -199,6 +203,7 @@ class BoostEngine(
             podcastGuid = ctx.meta.podcastGuid, itemGuid = ctx.meta.itemGuid, feedUrl = ctx.meta.feedUrl,
             // The note's link, as the site's boostagram carries it (OB-web, 2026-12-15). None without a title.
             boostLink = Boostagram.episodeLink(ctx.meta.itemGuid, ctx.meta.episodeTitle).orEmpty(),
+            ts = ctx.ts, action = ctx.action,
         ))
         // ⚠️ THE HASH IS KNOWN BEFORE THE WALLET IS ASKED, because the app chooses the preimage, so a reply
         // that never arrives still leaves something to look up.

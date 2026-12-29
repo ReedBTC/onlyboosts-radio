@@ -67,6 +67,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -262,6 +264,7 @@ fun AccountScreen(
                 android.widget.Toast.makeText(context, "No app on this phone can share text.", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
+        AutoBoostSection(wallet.connected || social.onlyboosts.app.boost.AutoBoostStore.debugFakes != null)
         if (acct != null) {
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(Modifier.padding(horizontal = 20.dp))
@@ -318,18 +321,69 @@ fun AccountScreen(
     }
 }
 
+/**
+ * Auto boost's settings (Reed, 2026-12-29): the switch, the sats per song, the day's limit and what today has sent.
+ * They stay on this phone; the Nostr backup leaves them out.
+ */
+@Composable
+private fun AutoBoostSection(walletReady: Boolean) {
+    val context = LocalContext.current
+    val s by social.onlyboosts.app.boost.AutoBoostStore.settings.collectAsStateWithLifecycle()
+    val today by social.onlyboosts.app.boost.AutoBoostStore.today.collectAsStateWithLifecycle()
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    SectionLabel("Auto Boost")
+    SwitchRow(
+        autoBoostIcon(), "Auto Boost",
+        when {
+            !s.enabled -> "Send a few sats to a song's artists each time one plays to its end."
+            !walletReady -> "On, but no wallet is connected, so nothing is sent."
+            else -> "Sends ${BoostRules.fmt(s.sats)} sats to a song's artists each time one plays to its end."
+        },
+        s.enabled, { social.onlyboosts.app.boost.AutoBoostStore.setEnabled(context, it) },
+        iconTint = if (s.enabled) AutoBoostGreen else null, colors = autoBoostSwitchColors(),
+    )
+    SettingRow(Icons.Outlined.Bolt, "Sats Per Song", "A song with more splits than this is skipped.", value = "${BoostRules.fmt(s.sats)} sats") { editing = "sats" }
+    SettingRow(
+        Icons.Outlined.Today, "Daily Limit",
+        "Today: ${BoostRules.fmt(social.onlyboosts.app.boost.AutoBoostStore.todaySats(today))} of ${BoostRules.fmt(s.dailyLimit)} sats",
+        value = "${BoostRules.fmt(s.dailyLimit)} sats",
+    ) { editing = "limit" }
+    Text(
+        "No note is posted on Nostr, and auto boosts aren't counted on OnlyBoosts. Artists see each one as an auto boost.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 64.dp, end = 20.dp, bottom = 4.dp),
+    )
+    when (editing) {
+        "sats" -> AutoBoostNumberDialog(
+            "Sats Per Song", s.sats, social.onlyboosts.app.boost.AutoBoostRules::validSats,
+            "From ${social.onlyboosts.app.boost.AutoBoostRules.MIN_SATS} to ${BoostRules.fmt(social.onlyboosts.app.boost.AutoBoostRules.MAX_SATS)} sats.",
+            onSave = { social.onlyboosts.app.boost.AutoBoostStore.setSats(context, it); editing = null }, onDismiss = { editing = null },
+        )
+        "limit" -> AutoBoostNumberDialog(
+            "Daily Limit", s.dailyLimit, { social.onlyboosts.app.boost.AutoBoostRules.validLimit(it, s.sats) },
+            "At least one song's worth (${BoostRules.fmt(s.sats)} sats), up to ${BoostRules.fmt(social.onlyboosts.app.boost.AutoBoostRules.MAX_DAILY_LIMIT)}.",
+            onSave = { social.onlyboosts.app.boost.AutoBoostStore.setDailyLimit(context, it); editing = null }, onDismiss = { editing = null },
+        )
+    }
+}
+
 /** A setting that is on or off: a tap anywhere on the row flips it. */
 @Composable
-private fun SwitchRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit,
+    iconTint: androidx.compose.ui.graphics.Color? = null,
+    colors: androidx.compose.material3.SwitchColors? = null,
+) {
     Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(icon, null, tint = iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(20.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
+        if (colors != null) Switch(checked = checked, onCheckedChange = onChange, colors = colors)
+        else Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 
