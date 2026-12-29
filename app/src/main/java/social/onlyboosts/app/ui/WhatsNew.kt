@@ -56,7 +56,7 @@ object WhatsNew {
 
     /** The three a tester should hear about, each with its icon. */
     internal val HIGHLIGHTS = listOf(
-        "Auto Boost" to "Sends a few sats to a song's artists each time one plays to its end. Turn it on in Account, under Auto Boost.",
+        "Auto Boost" to "Sends a few sats to a song's artists each time one plays to its end. Auto boosts aren't shared to Nostr. Turn it on in Account, under Auto Boost.",
         "At Least One Sat Per Split" to "Every split on a boost gets at least 1 sat, as on the site.",
         "@Mentions In Boost Messages" to "Type @ and part of a name in a boost message to mention someone on Nostr.",
     )

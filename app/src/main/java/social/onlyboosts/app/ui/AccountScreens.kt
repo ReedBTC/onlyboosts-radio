@@ -342,17 +342,18 @@ private fun AutoBoostSection(walletReady: Boolean) {
         s.enabled, { social.onlyboosts.app.boost.AutoBoostStore.setEnabled(context, it) },
         iconTint = if (s.enabled) AutoBoostGreen else null, colors = autoBoostSwitchColors(),
     )
+    // Right under the switch, where it is read first (Reed, 2026-12-29: "make it clear that these ones don't go to Nostr").
+    Text(
+        "Auto boosts aren't shared to Nostr, and they aren't counted on OnlyBoosts. Artists see each one as an auto boost.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 64.dp, end = 20.dp, bottom = 4.dp),
+    )
     SettingRow(Icons.Outlined.Bolt, "Sats Per Song", "A song with more splits than this is skipped.", value = "${BoostRules.fmt(s.sats)} sats") { editing = "sats" }
     SettingRow(
         Icons.Outlined.Today, "Daily Limit",
         "Today: ${BoostRules.fmt(social.onlyboosts.app.boost.AutoBoostStore.todaySats(today))} of ${BoostRules.fmt(s.dailyLimit)} sats",
         value = "${BoostRules.fmt(s.dailyLimit)} sats",
     ) { editing = "limit" }
-    Text(
-        "No note is posted on Nostr, and auto boosts aren't counted on OnlyBoosts. Artists see each one as an auto boost.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 64.dp, end = 20.dp, bottom = 4.dp),
-    )
     when (editing) {
         "sats" -> AutoBoostNumberDialog(
             "Sats Per Song", s.sats, social.onlyboosts.app.boost.AutoBoostRules::validSats, social.onlyboosts.app.boost.AutoBoostRules::satsProblem,

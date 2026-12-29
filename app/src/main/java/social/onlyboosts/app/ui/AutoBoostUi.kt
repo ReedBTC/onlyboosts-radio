@@ -161,7 +161,7 @@ fun AutoBoostSetupDialog(songTitle: String?, songArtist: String?, onConnectWalle
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     "When a song plays to its end, the app sends its artists a few sats from your wallet, split the way they set. " +
-                        "Skipped songs send nothing. No note is posted on Nostr, and auto boosts aren't counted on OnlyBoosts.",
+                        "Skipped songs send nothing. Auto boosts aren't shared to Nostr, and they aren't counted on OnlyBoosts.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
