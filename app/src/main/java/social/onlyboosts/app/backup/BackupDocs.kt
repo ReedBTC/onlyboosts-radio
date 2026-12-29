@@ -124,6 +124,21 @@ data class ListDoc(
     val boostMessage: String = "",
     /** When it was last set (milliseconds), 0 for never; the newer one wins. */
     val boostMessageAt: Long = 0,
+    /** Auto boost's settings ([AutoBoostDoc]); absent until the listener first changes them. */
+    val autoBoost: AutoBoostDoc? = null,
+)
+
+/**
+ * Auto boost's settings (Reed, 2026-12-29: "add the auto boost settings to the Nostr backup"): on or off, the sats a
+ * song, the daily limit, and when the listener last changed any of them (milliseconds); the newer change wins, whole.
+ * The day's running total stays on each phone. Versions before this one leave it out.
+ */
+@Serializable
+data class AutoBoostDoc(
+    val on: Boolean = false,
+    val sats: Long = social.onlyboosts.app.boost.AutoBoostRules.DEFAULT_SATS,
+    val limit: Long = social.onlyboosts.app.boost.AutoBoostRules.DEFAULT_DAILY_LIMIT,
+    val at: Long = 0,
 )
 
 /** One station's note: the station, or, once it was deleted, when. */

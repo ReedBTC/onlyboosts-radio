@@ -19,9 +19,10 @@ import social.onlyboosts.app.wallet.WalletConnection
 import java.time.LocalDate
 
 /**
- * The phone's auto boost: its settings and the day's sats ([AutoBoostLedger]), kept in SharedPreferences on this phone
- * only. They are not part of the Nostr backup: a wallet spending by itself is a setting for this phone (and the wallet
- * itself is this phone's alone).
+ * The phone's auto boost: its settings and the day's sats ([AutoBoostLedger]), kept in SharedPreferences. The settings
+ * (on or off, the sats a song, the daily limit) ride the Nostr backup like the default boost message (Reed, 2026-12-29:
+ * "add the auto boost settings to the Nostr backup"): the newer change wins on every phone, logging out puts the
+ * phone back to the defaults (off), and logging in brings the account's back. The day's sats stay on each phone.
  *
  * The player service hands it each song that finishes on its own ([songFinished]); the payment runs in this process's
  * own scope, not a screen's and not the service's, so a screen closing or the service stopping never cuts one off
@@ -34,6 +35,8 @@ object AutoBoostStore {
     private const val K_SATS = "sats"
     private const val K_LIMIT = "limit"
     private const val K_INTRO = "introduced"
+    /** When the listener last changed the settings (milliseconds), 0 for never: the backup's newer-wins clock. */
+    private const val K_AT = "at"
     private const val K_DAY = "day"
     private const val K_DAY_SATS = "day_sats"
 
@@ -42,6 +45,13 @@ object AutoBoostStore {
     private val _today = MutableStateFlow(AutoBoostLedger.Day("", 0))
     /** The day's sats as last written; [todaySats] reads it against today's date. */
     val today: StateFlow<AutoBoostLedger.Day> = _today
+    /** Moved by the listener's own changes, which the backup saves. */
+    private val _edits = MutableStateFlow(0)
+    val edits: StateFlow<Int> = _edits
+    /** Moved by every change, a backup's or a logout's included. */
+    private val _changes = MutableStateFlow(0)
+    val changes: StateFlow<Int> = _changes
+
     /** The setup sheet is open (the player's ⋮ menu or the Account tab asked for it). */
     val setupOpen = MutableStateFlow(false)
 
@@ -68,11 +78,50 @@ object AutoBoostStore {
         }
     }
 
+    /** A change the listener made: saved, and marked for the backup with when. */
     private fun save(context: Context, next: AutoBoostSettings) {
+        val p = load(context)
+        val prev = _settings.value
+        val backedUp = next.enabled != prev.enabled || next.sats != prev.sats || next.dailyLimit != prev.dailyLimit
+        val at = if (backedUp) maxOf(System.currentTimeMillis(), p.getLong(K_AT, 0) + 1) else p.getLong(K_AT, 0)
+        write(context, next, at)
+        if (backedUp) _edits.value++
+    }
+
+    private fun write(context: Context, next: AutoBoostSettings, at: Long) {
         load(context).edit {
             putBoolean(K_ON, next.enabled); putLong(K_SATS, next.sats); putLong(K_LIMIT, next.dailyLimit); putBoolean(K_INTRO, next.introduced)
+            if (at > 0) putLong(K_AT, at) else remove(K_AT)
         }
         _settings.value = next
+        _changes.value++
+    }
+
+    /** What the backup keeps: null until the listener first changed the settings. */
+    fun backupDoc(context: Context): social.onlyboosts.app.backup.AutoBoostDoc? {
+        val at = load(context).getLong(K_AT, 0)
+        if (at <= 0) return null
+        val s = _settings.value
+        return social.onlyboosts.app.backup.AutoBoostDoc(on = s.enabled, sats = s.sats, limit = s.dailyLimit, at = at)
+    }
+
+    /**
+     * What the account's backup holds, put on this phone (not a change of its own). Turned on from another phone
+     * counts as set up: the listener saw the setup sheet there.
+     */
+    fun applyBackup(context: Context, doc: social.onlyboosts.app.backup.AutoBoostDoc) {
+        load(context)
+        val sats = AutoBoostRules.validSats(doc.sats) ?: AutoBoostRules.DEFAULT_SATS
+        val limit = AutoBoostRules.validLimit(doc.limit, sats) ?: maxOf(AutoBoostRules.DEFAULT_DAILY_LIMIT, sats)
+        val s = _settings.value
+        write(context, s.copy(enabled = doc.on, sats = sats, dailyLimit = limit, introduced = s.introduced || doc.on), doc.at)
+    }
+
+    /** Logging out: back to the defaults, off, with the setup sheet to see again. The day's sats stay. */
+    fun clear(context: Context) {
+        load(context)
+        setupOpen.value = false
+        write(context, AutoBoostSettings(), 0)
     }
 
     /** The switch. Turning it on the first time opens the setup sheet instead. */
