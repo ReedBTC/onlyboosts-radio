@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -92,8 +94,8 @@ const val ONLY_FAVORITES_HELP = "Only songs you've hearted, or songs on albums y
 fun autoBoostSummary(s: AutoBoostSettings, walletReady: Boolean): String = when {
     !s.enabled -> "Off"
     !walletReady -> "On, but no wallet is connected"
-    s.favoritesOnly -> "${BoostRules.fmt(s.sats)} sats a favorite song"
-    else -> "${BoostRules.fmt(s.sats)} sats a song"
+    s.favoritesOnly -> "${BoostRules.fmt(s.sats)} sats per favorite song"
+    else -> "${BoostRules.fmt(s.sats)} sats per song"
 }
 
 /** The player's ⋮ menu row: the clock, "Auto Boost", what it does, and a switch. */
@@ -114,6 +116,13 @@ fun AutoBoostMenuItem(onDone: () -> Unit) {
         leadingIcon = { Icon(autoBoostIcon(), contentDescription = null, tint = if (s.enabled) AutoBoostGreen else MaterialTheme.colorScheme.onSurfaceVariant) },
         trailingIcon = { Switch(checked = s.enabled, onCheckedChange = { toggle(it) }, colors = autoBoostSwitchColors()) },
         onClick = { toggle(!s.enabled) },
+    )
+    // Under it, the way to the sats per song, the daily limit and Only My Favorites (Reed, 2026-12-30: "I want people
+    // to be able to find that they have settings").
+    DropdownMenuItem(
+        text = { Text("Auto Boost Settings") },
+        leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+        onClick = { onDone(); AutoBoostStore.settingsOpen.value = true },
     )
 }
 

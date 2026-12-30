@@ -35,6 +35,8 @@ import social.onlyboosts.app.radio.RadioSettings
 import social.onlyboosts.app.radio.StationItem
 import social.onlyboosts.app.wallet.WalletConnection
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.setValue
@@ -123,6 +125,9 @@ fun AccountScreen(
     onFavorites: () -> Unit,
 ) {
     var managing by rememberSaveable { mutableStateOf<String?>(null) }
+    // Auto Boost Settings in the player's menu: this tab opens at its Auto Boost section, over any list open here.
+    val showAutoBoost by social.onlyboosts.app.boost.AutoBoostStore.settingsOpen.collectAsStateWithLifecycle()
+    LaunchedEffect(showAutoBoost) { if (showAutoBoost) managing = null }
     managing?.let { d ->
         BackHandler { managing = null }
         PrivateListScreen(vm, d, onBack = { managing = null })
@@ -146,7 +151,13 @@ fun AccountScreen(
     // The balance is asked for when this tab opens and again after a boost (the boost marks it out of date); never on a timer.
     LaunchedEffect(wallet.connected, balance.at) { if (wallet.connected) onRefreshWallet() }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(vertical = 20.dp)) {
+    val scroll = rememberScrollState()
+    var autoBoostAt by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(showAutoBoost, autoBoostAt) {
+        val y = autoBoostAt
+        if (showAutoBoost && y != null) { scroll.animateScrollTo(y); social.onlyboosts.app.boost.AutoBoostStore.settingsOpen.value = false }
+    }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(scroll).padding(vertical = 20.dp)) {
         Text("Account", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
         Spacer(Modifier.height(16.dp))
         val acct = account
@@ -264,7 +275,9 @@ fun AccountScreen(
                 android.widget.Toast.makeText(context, "No app on this phone can share text.", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
-        AutoBoostSection(wallet.connected || social.onlyboosts.app.boost.AutoBoostStore.debugFakes != null)
+        Column(Modifier.fillMaxWidth().onGloballyPositioned { autoBoostAt = it.positionInParent().y.toInt() }) {
+            AutoBoostSection(wallet.connected || social.onlyboosts.app.boost.AutoBoostStore.debugFakes != null)
+        }
         if (acct != null) {
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(Modifier.padding(horizontal = 20.dp))
@@ -322,8 +335,8 @@ fun AccountScreen(
 }
 
 /**
- * Auto boost's settings (Reed, 2026-12-29): the switch, the sats per song, the day's limit and what today has sent.
- * They stay on this phone; the Nostr backup leaves them out.
+ * Auto boost's settings (Reed, 2026-12-29): the switch, Only My Favorites, the sats per song, the day's limit and what
+ * today has sent. The settings ride the Nostr backup; what today has sent stays on this phone.
  */
 @Composable
 private fun AutoBoostSection(walletReady: Boolean) {

@@ -801,6 +801,16 @@ fun AppRoot(
             onDismiss = { AutoBoostStore.setupOpen.value = false },
         )
     }
+    // Auto Boost Settings in the player's ⋮ menu (Reed, 2026-12-30): the player closes and the Account tab opens at
+    // its Auto Boost section, which clears the request once it is there. Whatever was open over a tab closes, as a tab
+    // pressed in the bar closes it; Back from Account returns to the tab that was under the player.
+    val autoSettings by AutoBoostStore.settingsOpen.collectAsStateWithLifecycle()
+    LaunchedEffect(autoSettings) {
+        if (!autoSettings) return@LaunchedEffect
+        nowPlayingOpen = false; editingStation = null; showingDontRecommend = false
+        if (infoTab == Tab.Account) { infoStack = emptyList(); infoTab = null }
+        goTo(Tab.Account)
+    }
 
     addingToStation?.let { item ->
         AddToStationDialog(

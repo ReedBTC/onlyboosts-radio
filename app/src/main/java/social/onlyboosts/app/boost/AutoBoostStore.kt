@@ -55,6 +55,8 @@ object AutoBoostStore {
 
     /** The setup sheet is open (the player's ⋮ menu or the Account tab asked for it). */
     val setupOpen = MutableStateFlow(false)
+    /** The player's ⋮ menu asked for the settings: the Account tab opens at its Auto Boost section, then clears this. */
+    val settingsOpen = MutableStateFlow(false)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     @Volatile private var prefs: SharedPreferences? = null
