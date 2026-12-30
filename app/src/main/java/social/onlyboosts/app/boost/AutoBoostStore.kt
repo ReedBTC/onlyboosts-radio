@@ -35,6 +35,7 @@ object AutoBoostStore {
     private const val K_SATS = "sats"
     private const val K_LIMIT = "limit"
     private const val K_INTRO = "introduced"
+    private const val K_FAVORITES = "favorites_only"
     /** When the listener last changed the settings (milliseconds), 0 for never: the backup's newer-wins clock. */
     private const val K_AT = "at"
     private const val K_DAY = "day"
@@ -72,6 +73,7 @@ object AutoBoostStore {
                 sats = AutoBoostRules.validSats(p.getLong(K_SATS, AutoBoostRules.DEFAULT_SATS)) ?: AutoBoostRules.DEFAULT_SATS,
                 dailyLimit = p.getLong(K_LIMIT, AutoBoostRules.DEFAULT_DAILY_LIMIT).coerceIn(AutoBoostRules.MIN_SATS, AutoBoostRules.MAX_DAILY_LIMIT),
                 introduced = p.getBoolean(K_INTRO, false),
+                favoritesOnly = p.getBoolean(K_FAVORITES, false),
             )
             _today.value = AutoBoostLedger.Day(p.getString(K_DAY, "") ?: "", p.getLong(K_DAY_SATS, 0))
             prefs = p
@@ -82,7 +84,8 @@ object AutoBoostStore {
     private fun save(context: Context, next: AutoBoostSettings) {
         val p = load(context)
         val prev = _settings.value
-        val backedUp = next.enabled != prev.enabled || next.sats != prev.sats || next.dailyLimit != prev.dailyLimit
+        val backedUp = next.enabled != prev.enabled || next.sats != prev.sats || next.dailyLimit != prev.dailyLimit ||
+            next.favoritesOnly != prev.favoritesOnly
         val at = if (backedUp) maxOf(System.currentTimeMillis(), p.getLong(K_AT, 0) + 1) else p.getLong(K_AT, 0)
         write(context, next, at)
         if (backedUp) _edits.value++
@@ -91,6 +94,7 @@ object AutoBoostStore {
     private fun write(context: Context, next: AutoBoostSettings, at: Long) {
         load(context).edit {
             putBoolean(K_ON, next.enabled); putLong(K_SATS, next.sats); putLong(K_LIMIT, next.dailyLimit); putBoolean(K_INTRO, next.introduced)
+            putBoolean(K_FAVORITES, next.favoritesOnly)
             if (at > 0) putLong(K_AT, at) else remove(K_AT)
         }
         _settings.value = next
@@ -102,7 +106,7 @@ object AutoBoostStore {
         val at = load(context).getLong(K_AT, 0)
         if (at <= 0) return null
         val s = _settings.value
-        return social.onlyboosts.app.backup.AutoBoostDoc(on = s.enabled, sats = s.sats, limit = s.dailyLimit, at = at)
+        return social.onlyboosts.app.backup.AutoBoostDoc(on = s.enabled, sats = s.sats, limit = s.dailyLimit, at = at, favoritesOnly = s.favoritesOnly)
     }
 
     /**
@@ -114,7 +118,7 @@ object AutoBoostStore {
         val sats = AutoBoostRules.validSats(doc.sats) ?: AutoBoostRules.DEFAULT_SATS
         val limit = AutoBoostRules.validLimit(doc.limit, sats) ?: maxOf(AutoBoostRules.DEFAULT_DAILY_LIMIT, sats)
         val s = _settings.value
-        write(context, s.copy(enabled = doc.on, sats = sats, dailyLimit = limit, introduced = s.introduced || doc.on), doc.at)
+        write(context, s.copy(enabled = doc.on, sats = sats, dailyLimit = limit, introduced = s.introduced || doc.on, favoritesOnly = doc.favoritesOnly), doc.at)
     }
 
     /** Logging out: back to the defaults, off, with the setup sheet to see again. The day's sats stay. */
@@ -133,10 +137,30 @@ object AutoBoostStore {
     }
 
     /** The setup sheet's Turn On: the amounts it showed, and on. */
-    fun turnOn(context: Context, sats: Long, dailyLimit: Long) {
+    fun turnOn(context: Context, sats: Long, dailyLimit: Long, favoritesOnly: Boolean) {
         load(context)
-        save(context, _settings.value.copy(enabled = true, sats = sats, dailyLimit = dailyLimit, introduced = true))
+        save(context, _settings.value.copy(enabled = true, sats = sats, dailyLimit = dailyLimit, introduced = true, favoritesOnly = favoritesOnly))
         setupOpen.value = false
+    }
+
+    /** Only My Favorites, on or off. */
+    fun setFavoritesOnly(context: Context, on: Boolean) {
+        load(context)
+        save(context, _settings.value.copy(favoritesOnly = on))
+    }
+
+    /**
+     * Set by the app's screens while they are up: whether a song is a favorite as its heart shows it now (a heart
+     * still saving included), or null before the list is read. Without it, or when it can't say, the phone's copy of
+     * the last read decides: the songs hearted one by one and the albums hearted whole.
+     */
+    @Volatile var favoriteNow: ((songId: String) -> Boolean?)? = null
+
+    internal fun isFavorite(context: Context, songId: String): Boolean {
+        favoriteNow?.invoke(songId)?.let { return it }
+        val albumGuid = songId.substringBefore('\n')
+        return songId in social.onlyboosts.app.favorites.FavoritesRepository.chosenSongIds(context) ||
+            albumGuid in social.onlyboosts.app.favorites.FavoritesRepository.favoriteAlbumGuids(context)
     }
 
     fun setSats(context: Context, sats: Long) {
@@ -183,6 +207,7 @@ object AutoBoostStore {
                 val acct = AccountStore.account.value
                 if (acct == null) AutoBoostRunner.Sender(null, "") else AutoBoostRunner.Sender(Boosts.profileName, acct.pubkey)
             },
+            isFavorite = { id -> AccountStore.account.value != null && isFavorite(context, id) },
             log = { Log.i(TAG, it) },
         ).also { runner = it }
     }

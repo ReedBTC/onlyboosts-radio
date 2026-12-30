@@ -68,6 +68,7 @@ class AutoBoostTest {
         sender: AutoBoostRunner.Sender = AutoBoostRunner.Sender("Listener Name", "ab".repeat(32)),
         days: Days = Days(),
         today: () -> String = { "2026-12-29" },
+        favorite: (String) -> Boolean = { false },
     ): Rig {
         var fetches = 0
         val now = { testScheduler.currentTime }
@@ -82,6 +83,7 @@ class AutoBoostTest {
             engineFor = { BoostEngine(it, Lnurl { _, _, _ -> HttpGet.Response(404, null) }, KeysendLookup({ _, _, _ -> HttpGet.Response(404, null) }, now), now = now, log = {}) },
             ledger = ledger,
             sender = { sender },
+            isFavorite = favorite,
             newUuid = { "00000000-0000-4000-8000-000000000001" },
         )
         return Rig(runner, w, days, { fetches }, ledger)
@@ -141,6 +143,24 @@ class AutoBoostTest {
         val notASong = rig()
         assertEquals(AutoBoostRunner.Skip.NOT_A_SONG, notASong.runner.songFinished(song.copy(id = "just-one-guid")).skip)
         assertEquals(0, notASong.fetches())
+    }
+
+    @Test fun onlyMyFavoritesPaysAFavoriteAndNothingElse() = runTest {
+        val onlyFavorites = AutoBoostSettings(enabled = true, introduced = true, favoritesOnly = true)
+        // Not a favorite: nothing read, nothing paid, nothing counted toward the day.
+        val other = rig(settings = onlyFavorites, favorite = { false })
+        assertEquals(AutoBoostRunner.Skip.NOT_A_FAVORITE, other.runner.songFinished(song).skip)
+        assertEquals(0, other.fetches())
+        assertTrue(other.wallet.keysends.isEmpty())
+        assertNull(other.days.day)
+        // A favorite (its heart or its album's, as the store's check answers) pays as any song would.
+        val asked = mutableListOf<String>()
+        val fav = rig(settings = onlyFavorites, favorite = { asked += it; true })
+        assertNull(fav.runner.songFinished(song).skip)
+        assertEquals(listOf(song.id), asked)
+        assertEquals(AutoBoostLedger.Day("2026-12-29", 33), fav.days.day)
+        // With the switch off (the default), favorites are never asked about.
+        assertNull(rig(favorite = { error("asked with Only My Favorites off") }).runner.songFinished(song).skip)
     }
 
     @Test fun yesterdaysSpendingDoesNotCountToday() = runTest {

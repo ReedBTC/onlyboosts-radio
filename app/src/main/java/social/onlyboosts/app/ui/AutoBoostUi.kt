@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -69,20 +71,28 @@ fun autoBoostSwitchColors(): SwitchColors = SwitchDefaults.colors(
 /** What the player shows about auto boost: off, or on with an amount, or on with the day's limit used up. */
 data class AutoBoostView(val on: Boolean, val sats: Long, val limitReached: Boolean)
 
-/** On, with a wallet to pay from; null when the player shows nothing about it. */
+/**
+ * On, with a wallet to pay from; null when the player shows nothing about it. [favorite]: the song is a favorite (its
+ * heart or its album's); with Only My Favorites on, any other song shows nothing, as it will send nothing.
+ */
 @Composable
-fun autoBoostView(): AutoBoostView? {
+fun autoBoostView(favorite: Boolean): AutoBoostView? {
     val s by AutoBoostStore.settings.collectAsStateWithLifecycle()
     val today by AutoBoostStore.today.collectAsStateWithLifecycle()
     val wallet by WalletConnection.status.collectAsStateWithLifecycle()
     if (!s.enabled || !(wallet.connected || AutoBoostStore.debugFakes != null)) return null
+    if (s.favoritesOnly && !favorite) return null
     return AutoBoostView(true, s.sats, AutoBoostStore.todaySats(today) + s.sats > s.dailyLimit)
 }
+
+/** What Only My Favorites does, under its switch. */
+const val ONLY_FAVORITES_HELP = "Only songs you've hearted, or songs on albums you've hearted, are auto boosted."
 
 /** The short line under the switch: what it does now. */
 fun autoBoostSummary(s: AutoBoostSettings, walletReady: Boolean): String = when {
     !s.enabled -> "Off"
     !walletReady -> "On, but no wallet is connected"
+    s.favoritesOnly -> "${BoostRules.fmt(s.sats)} sats a favorite song"
     else -> "${BoostRules.fmt(s.sats)} sats a song"
 }
 
@@ -147,6 +157,7 @@ fun AutoBoostSetupDialog(songTitle: String?, songArtist: String?, onConnectWalle
     val ready = wallet.connected || AutoBoostStore.debugFakes != null
     var satsText by rememberSaveable { mutableStateOf(s.sats.toString()) }
     var limitText by rememberSaveable { mutableStateOf(s.dailyLimit.toString()) }
+    var favoritesOnly by rememberSaveable { mutableStateOf(s.favoritesOnly) }
     val sats = AutoBoostRules.validSats(satsText.trim().toLongOrNull())
     val limit = sats?.let { AutoBoostRules.validLimit(limitText.trim().toLongOrNull(), it) }
     val example = AutoBoostRules.message(
@@ -172,6 +183,18 @@ fun AutoBoostSetupDialog(songTitle: String?, songArtist: String?, onConnectWalle
                 val limitProblem = sats?.let { AutoBoostRules.limitProblem(limitText.trim().toLongOrNull(), it) }
                 NumberField("Daily Limit", limitText, { limitText = it },
                     limitProblem ?: "Auto boost stops for the day once this much has gone.", isError = limitProblem != null)
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { favoritesOnly = !favoritesOnly }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Only My Favorites", style = MaterialTheme.typography.bodyLarge)
+                        Text(ONLY_FAVORITES_HELP, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(checked = favoritesOnly, onCheckedChange = { favoritesOnly = it }, colors = autoBoostSwitchColors())
+                }
                 Spacer(Modifier.height(12.dp))
                 Text("What the Artist Sees", style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(4.dp))
@@ -187,7 +210,7 @@ fun AutoBoostSetupDialog(songTitle: String?, songArtist: String?, onConnectWalle
         },
         confirmButton = {
             if (ready) {
-                TextButton(onClick = { if (sats != null && limit != null) AutoBoostStore.turnOn(context, sats, limit) }, enabled = sats != null && limit != null) { Text("Turn On") }
+                TextButton(onClick = { if (sats != null && limit != null) AutoBoostStore.turnOn(context, sats, limit, favoritesOnly) }, enabled = sats != null && limit != null) { Text("Turn On") }
             } else {
                 TextButton(onClick = onConnectWallet) { Text("Connect a Wallet") }
             }

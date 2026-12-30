@@ -375,6 +375,27 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         ),
     )
 
+    /**
+     * Auto boost's Only My Favorites (Reed, 2026-12-30): the song's own heart or its album's, as the hearts show now,
+     * a heart still saving included.
+     */
+    fun favoriteForAutoBoost(songId: String): Boolean = isFavorite(songId) || isAlbumFavorite(songId.substringBefore('\n'))
+
+    /** The same for the player service, which asks as a song ends; null before the list is read (the phone's copy decides). */
+    private val favoriteNow: (String) -> Boolean? = { songId ->
+        val albumGuid = songId.substringBefore('\n')
+        val pending = _pending.value
+        if (favorites.value is FavoritesState.Loaded) favoriteForAutoBoost(songId)
+        else if (pending["fav:$songId"] == true || pending["fav-feed:$albumGuid"] == true) true
+        else null
+    }
+
+    init { social.onlyboosts.app.boost.AutoBoostStore.favoriteNow = favoriteNow }
+
+    override fun onCleared() {
+        if (social.onlyboosts.app.boost.AutoBoostStore.favoriteNow === favoriteNow) social.onlyboosts.app.boost.AutoBoostStore.favoriteNow = null
+    }
+
     /** Whether a song (its id: album guid, newline, item guid) is on the list as read. */
     fun isFavorite(songId: String): Boolean {
         _pending.value["fav:$songId"]?.let { return it }

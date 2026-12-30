@@ -180,6 +180,23 @@ class BackupTest {
         assertEquals(AutoBoostDoc(true, 21, 2_100, 5), kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(ListDoc.serializer(), text).autoBoost)
     }
 
+    @Test fun onlyMyFavoritesRidesTheBackupAndOlderVersionsStillReadIt() {
+        // Reed, 2026-12-30: the switch is saved to Nostr with the other auto boost settings.
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = false; explicitNulls = false }
+        val on = AutoBoostDoc(on = true, sats = 33, limit = 3_333, at = 40, favoritesOnly = true)
+        val text = json.encodeToString(ListDoc.serializer(), ListDoc(autoBoost = on))
+        assertEquals(on, json.decodeFromString(ListDoc.serializer(), text).autoBoost)
+        // Off is left out, so a list written with it off reads the same as one from before the switch.
+        assertFalse(json.encodeToString(ListDoc.serializer(), ListDoc(autoBoost = on.copy(favoritesOnly = false))).contains("favoritesOnly"))
+        // A version before the switch reads the list (it ignores what it doesn't know), and the switch alone is a change.
+        @kotlinx.serialization.Serializable data class OldAutoBoostDoc(val on: Boolean = false, val sats: Long = 33, val limit: Long = 3_333, val at: Long = 0)
+        @kotlinx.serialization.Serializable data class OldListDoc(val autoBoost: OldAutoBoostDoc? = null)
+        assertEquals(OldAutoBoostDoc(true, 33, 3_333, 40), json.decodeFromString(OldListDoc.serializer(), text).autoBoost)
+        val off = on.copy(favoritesOnly = false)
+        assertFalse(BackupMerge.fingerprint(side().copy(autoBoost = on)) == BackupMerge.fingerprint(side().copy(autoBoost = off)))
+        assertFalse(BackupMerge.sameList(ListDoc(autoBoost = on), ListDoc(autoBoost = off)))
+    }
+
     @Test fun pinsFollowTheSameRules() {
         // An unpin later than the pin wins; a pin later than the unpin wins; a tie keeps this phone's names.
         val m = BackupMerge.merge(

@@ -337,6 +337,7 @@ private fun AutoBoostSection(walletReady: Boolean) {
         when {
             !s.enabled -> "Send a few sats to a song's artists each time one plays to its end."
             !walletReady -> "On, but no wallet is connected, so nothing is sent."
+            s.favoritesOnly -> "Sends ${BoostRules.fmt(s.sats)} sats to a favorite song's artists each time one plays to its end."
             else -> "Sends ${BoostRules.fmt(s.sats)} sats to a song's artists each time one plays to its end."
         },
         s.enabled, { social.onlyboosts.app.boost.AutoBoostStore.setEnabled(context, it) },
@@ -347,6 +348,11 @@ private fun AutoBoostSection(walletReady: Boolean) {
         "Auto boosts aren't shared to Nostr, and they aren't counted on OnlyBoosts. Artists see each one as an auto boost.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 64.dp, end = 20.dp, bottom = 4.dp),
+    )
+    SwitchRow(
+        Icons.Outlined.FavoriteBorder, "Only My Favorites", ONLY_FAVORITES_HELP,
+        s.favoritesOnly, { social.onlyboosts.app.boost.AutoBoostStore.setFavoritesOnly(context, it) },
+        colors = autoBoostSwitchColors(),
     )
     SettingRow(Icons.Outlined.Bolt, "Sats Per Song", "A song with more splits than this is skipped.", value = "${BoostRules.fmt(s.sats)} sats") { editing = "sats" }
     SettingRow(

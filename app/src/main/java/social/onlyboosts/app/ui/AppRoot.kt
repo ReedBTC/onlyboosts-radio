@@ -699,10 +699,14 @@ fun AppRoot(
         ui.nowPlaying?.let { np ->
             val played by vm.history.collectAsStateWithLifecycle()
             val downloaded by Downloads.done.collectAsStateWithLifecycle()
+            val autoPending by accountVm.pending.collectAsStateWithLifecycle()
+            val autoFavorites by accountVm.favorites.collectAsStateWithLifecycle()
+            autoPending; autoFavorites // read so Only My Favorites follows a heart as it is tapped
             NowPlayingScreen(
                 np, ui,
                 downloaded = np.id in downloaded,
                 favorite = favoriteState(accountVm, np.id),
+                autoFavorite = accountVm.favoriteForAutoBoost(np.id),
                 actions = {
                     SongActions(
                         accountVm, np, favoriteState(accountVm, np.id), listKind = ui.playlist?.kind,
@@ -1103,6 +1107,8 @@ private fun NowPlayingScreen(
     /** The song is on this phone (Downloaded Favorites). */
     downloaded: Boolean,
     favorite: HeartState,
+    /** The song is a favorite (its heart or its album's), for auto boost's Only My Favorites. */
+    autoFavorite: Boolean,
     actions: @Composable () -> Unit,
     /** The Recently Played sheet; it calls its argument to close. */
     history: @Composable (close: () -> Unit) -> Unit,
@@ -1269,7 +1275,7 @@ private fun NowPlayingScreen(
                 // What to do with the song sits under its name; the timeline and the play buttons, pressed most, go
                 // to the foot of the screen, by the thumb (Reed, 2026-12-21).
                 // A fixed slot for messages, right above the buttons that make them, so one appearing never moves anything else.
-                val auto = autoBoostView()
+                val auto = autoBoostView(autoFavorite)
                 Box(Modifier.fillMaxWidth().height(32.dp), contentAlignment = Alignment.Center) {
                     // While auto boost is on, what happens when this song ends (Reed, 2026-12-29); a message about a
                     // favorite takes the slot while it shows.
@@ -1716,8 +1722,9 @@ private fun SongActions(
 ) {
     val lists by vm.lists.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
+    val favorites by vm.favorites.collectAsStateWithLifecycle()
     val settings by vm.radioSettings.collectAsStateWithLifecycle()
-    lists; pending // read so the buttons follow the lists and the taps still saving
+    lists; pending; favorites // read so the buttons follow the lists and the taps still saving
     val dont = vm.isDontRecommended(np.id)
     val fav = vm.isFavorite(np.id)
     val showDont = PlaylistQueue.offersDontRecommend(listKind, settings.skipDontRecommendInPlaylists)
@@ -1749,7 +1756,7 @@ private fun SongActions(
                 vm.toggleFavorite(np.id)
             }
             // While auto boost is on: a green ring and Helipad's clock on the Boost button (Reed, 2026-12-29).
-            ActionButton(Icons.Outlined.Bolt, ACTION_LABELS[3], false, each, label, auto = autoBoostView() != null, onClick = onBoost)
+            ActionButton(Icons.Outlined.Bolt, ACTION_LABELS[3], false, each, label, auto = autoBoostView(vm.favoriteForAutoBoost(np.id)) != null, onClick = onBoost)
         }
     }
 }

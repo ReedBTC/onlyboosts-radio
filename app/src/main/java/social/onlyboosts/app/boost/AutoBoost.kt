@@ -20,6 +20,11 @@ data class AutoBoostSettings(
     val dailyLimit: Long = AutoBoostRules.DEFAULT_DAILY_LIMIT,
     /** The setup sheet was confirmed once; after that the switch turns it on straight away. */
     val introduced: Boolean = false,
+    /**
+     * Only My Favorites (Reed, 2026-12-30: "only auto boost my favorites"): a song pays only if its own heart is on, or
+     * its album's. Off by default, so auto boost works as it did until the listener turns it on.
+     */
+    val favoritesOnly: Boolean = false,
 )
 
 object AutoBoostRules {
@@ -126,7 +131,7 @@ class AutoBoostLedger(private val store: Store, private val today: () -> String)
  * minimum is the site's 21), `Boosts.active` (which reopens an unclosed boost) or the boost journal (which holds the
  * one manual boost that must never be overwritten). Nothing it does is retried, and nothing is ever re-paid.
  *
- * The checks, in order, each one ending it quietly: the switch; a connected wallet; a song with a boost target that
+ * The checks, in order, each one ending it quietly: the switch; Only My Favorites, where it is on; a connected wallet; a song with a boost target that
  * the site does not exclude; the day's limit; no boost already paying (the listener's own, or another auto boost);
  * then ONE fresh `/api/value` read (OB-web, 2026-12-29: one per song finished is fine; never cached for money). A
  * read that fails pays nothing. A song with more splits than sats is skipped, never raised (the one-sat rule).
@@ -143,13 +148,15 @@ class AutoBoostRunner(
     private val engineFor: (BoostWallet) -> BoostEngine,
     private val ledger: AutoBoostLedger,
     private val sender: () -> Sender,
+    /** Whether the song (album guid, newline, item guid) is a favorite now: its own heart or its album's. */
+    private val isFavorite: (songId: String) -> Boolean = { false },
     private val newUuid: () -> String = BoostEngine::newBoostUuid,
     private val log: (String) -> Unit = {},
 ) {
     /** Who the record names: the listener's Nostr name and key when logged in, else nobody. */
     data class Sender(val name: String?, val pubkey: String)
 
-    enum class Skip { OFF, NO_WALLET, NOT_A_SONG, EXCLUDED, LIMIT, BUSY, FETCH_FAILED, NO_SPLITS, TOO_MANY_SPLITS }
+    enum class Skip { OFF, NOT_A_FAVORITE, NO_WALLET, NOT_A_SONG, EXCLUDED, LIMIT, BUSY, FETCH_FAILED, NO_SPLITS, TOO_MANY_SPLITS }
 
     data class Outcome(
         val skip: Skip? = null,
@@ -165,6 +172,8 @@ class AutoBoostRunner(
     suspend fun songFinished(song: FinishedSong): Outcome {
         val s = settings()
         if (!s.enabled) return skipped(Skip.OFF)
+        // Decided as the song ends, by the hearts as they are now (Reed, 2026-12-30).
+        if (s.favoritesOnly && !isFavorite(song.id)) return skipped(Skip.NOT_A_FAVORITE)
         val w = wallet() ?: return skipped(Skip.NO_WALLET)
         val parts = song.id.split('\n')
         if (parts.size != 2 || parts.any { it.isBlank() }) return skipped(Skip.NOT_A_SONG)

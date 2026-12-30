@@ -139,6 +139,8 @@ data class AutoBoostDoc(
     val sats: Long = social.onlyboosts.app.boost.AutoBoostRules.DEFAULT_SATS,
     val limit: Long = social.onlyboosts.app.boost.AutoBoostRules.DEFAULT_DAILY_LIMIT,
     val at: Long = 0,
+    /** Only My Favorites (2026-12-30); absent while off, and in what older versions wrote. */
+    val favoritesOnly: Boolean = false,
 )
 
 /** One station's note: the station, or, once it was deleted, when. */
