@@ -86,6 +86,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1765,8 +1766,16 @@ private fun SongActions(
             ActionButton(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, ACTION_LABELS[2], fav, each, label) {
                 vm.toggleFavorite(np.id)
             }
-            // While auto boost is on: a green ring and Helipad's clock on the Boost button (Reed, 2026-12-29).
-            ActionButton(Icons.Outlined.Bolt, ACTION_LABELS[3], false, each, label, auto = autoBoostView(vm.favoriteForAutoBoost(np.id)) != null, onClick = onBoost)
+            // While auto boost is on: a green ring and Helipad's clock on the Boost button (Reed, 2026-12-29). A long
+            // press turns auto boost on or off (Reed, 2026-12-30).
+            val autoFavorite = vm.favoriteForAutoBoost(np.id)
+            val autoOn by AutoBoostStore.settings.collectAsStateWithLifecycle()
+            ActionButton(
+                Icons.Outlined.Bolt, ACTION_LABELS[3], false, each, label, auto = autoBoostView(autoFavorite) != null,
+                onLongClick = rememberAutoBoostLongPress(autoFavorite),
+                onLongClickLabel = if (autoOn.enabled) "Turn auto boost off" else "Turn auto boost on",
+                onClick = onBoost,
+            )
         }
     }
 }
@@ -1780,12 +1789,20 @@ private fun ActionButton(
     style: androidx.compose.ui.text.TextStyle,
     /** Auto boost is on: Boost alone gets the green ring and the clock. */
     auto: Boolean = false,
+    /** Boost's long press, which turns auto boost on or off; the other buttons have none. */
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     onClick: () -> Unit,
 ) {
     val color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     val name = label.replace('\n', ' ').trim()
     Column(
-        modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        modifier.clip(RoundedCornerShape(16.dp))
+            .then(
+                if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel)
+                else Modifier.clickable(onClick = onClick),
+            )
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(56.dp)) {
