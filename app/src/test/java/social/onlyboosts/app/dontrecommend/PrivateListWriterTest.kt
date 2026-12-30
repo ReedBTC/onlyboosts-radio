@@ -139,6 +139,34 @@ class PrivateListWriterTest {
         assertEquals(ListsCache.EMPTY, ListsCache.parse("not json"))
     }
 
+    @Test fun thePhonesCopyShowsTheWholeListToItsOwnMemberOnly() {
+        // Saved after a good read: the list comes back whole for that member, and the radio's keys with it.
+        val list = PrivateList.parse(listOf(song, PrivateList.albumTag("F2")))
+        val saved = ListsCache.parse(ListsCache.encode(ListsCache.EMPTY, list, "pk-a"))
+        assertEquals(list.entries, saved.listFor("pk-a")?.entries)
+        assertEquals(list.keys, saved.dontRecommend)
+        // Another member on this phone never sees it; nor does anyone from a file saved before the copy kept its entries.
+        assertEquals(null, saved.listFor("pk-b"))
+        assertEquals(null, ListsCache.parse("""{"dont":["k5"]}""").listFor("pk-a"))
+        // A failed read keeps what was saved.
+        assertEquals(list.entries, ListsCache.parse(ListsCache.encode(saved, null, "pk-a")).listFor("pk-a")?.entries)
+    }
+
+    @Test fun aBackgroundReadNeverPutsTheSignerOnScreenAndAPressedOneMay() = runBlocking {
+        held = listEvent(listOf(song), 100)
+        val asked = mutableListOf<Boolean>()
+        val signer = object : FavoritesWriter.Signer {
+            override val canDecrypt = true
+            override suspend fun decrypt(ciphertext: String, prompt: Boolean): String? { asked += prompt; return dec(ciphertext) }
+            override suspend fun encrypt(plaintext: String) = enc(plaintext)
+            override suspend fun sign(template: FavoritesWriter.Template) = me.sign(template)
+        }
+        assertEquals(Status.UNCHANGED, writer(signer).read().status)
+        assertEquals(Status.UNCHANGED, writer(signer).read(prompt = true).status)
+        assertEquals(listOf(false, true), asked)
+        assertTrue(published.isEmpty())
+    }
+
     @Test fun anErrorMessageInPlaceOfCiphertextIsNeverPublished() = runBlocking {
         held = listEvent(listOf(PrivateList.albumTag("F9")), 100)
         val bad = object : FavoritesWriter.Signer {

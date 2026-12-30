@@ -82,15 +82,18 @@ class PrivateListWriter(
     private fun accepts(ev: NostrEvent?) = ev != null && ev.kind == KIND && ev.pubkey == pk &&
         ev.tags.any { it.size >= 2 && it[0] == "d" && it[1] == dTag } && try { deps.verify(ev) } catch (e: Exception) { false }
 
-    /** Reads the list (opening it through the signer) without changing it. */
-    suspend fun read(keep: FavoritesWriter.Keep? = null): Result = sync(emptyList(), keep, readOnly = true)
+    /**
+     * Reads the list (opening it through the signer) without changing it. [prompt]: the member pressed for it, so the
+     * signer may ask on screen; a read in the background never puts it there.
+     */
+    suspend fun read(keep: FavoritesWriter.Keep? = null, prompt: Boolean = false): Result = sync(emptyList(), keep, readOnly = true, prompt = prompt)
 
     /** True for a read in the background: the signer is never put on screen without a press. */
     private var quiet = false
 
-    suspend fun sync(changes: List<PrivateList.Change>, keep: FavoritesWriter.Keep? = null, readOnly: Boolean = false): Result =
+    suspend fun sync(changes: List<PrivateList.Change>, keep: FavoritesWriter.Keep? = null, readOnly: Boolean = false, prompt: Boolean = false): Result =
         cycle.withLock {
-            quiet = readOnly
+            quiet = readOnly && !prompt
             try { run(changes, keep, readOnly) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result(Status.ERROR) }
         }
 

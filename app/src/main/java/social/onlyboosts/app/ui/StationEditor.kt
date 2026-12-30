@@ -169,10 +169,12 @@ fun StationEditorScreen(
     vm: PlayerViewModel,
     station: Station,
     loggedIn: Boolean,
-    /** How many songs and albums are on the listener's Don't Recommend list; null when it can't be read. */
-    dontRecommendCount: Int?,
+    /** The listener's Don't Recommend list and whether it could be read. */
+    dontRecommend: PrivateLists,
     /** Opens the Don't Recommend list. */
     onDontRecommend: () -> Unit,
+    /** Reads the list again, where it couldn't be read. */
+    onRetryDontRecommend: () -> Unit,
     onBack: () -> Unit,
 ) {
     var adding by remember { mutableStateOf(false) }
@@ -305,7 +307,7 @@ fun StationEditorScreen(
                 Text("Add a Source")
             }
             LeftOut(
-                draft, dontRecommendCount, onDontRecommend,
+                draft, dontRecommend, onDontRecommend, onRetryDontRecommend,
                 onDeMu = { on -> save(draft.copy(demuOnly = on)) },
                 onPutBack = { r -> save(draft.copy(removed = draft.removed - r)) },
             )
@@ -330,12 +332,15 @@ fun StationEditorScreen(
 /**
  * What a station leaves out (Reed, 2026-12-21: "help people make sense out of what's in their station"): the
  * listener's Don't Recommend list, which no station plays, and the songs removed from this one, each to be put back.
+ * Don't Recommend is always listed, with why when it can't be shown (Reed, 2026-12-30: "I don't want it disappearing
+ * randomly").
  */
 @Composable
 private fun LeftOut(
     station: Station,
-    dontRecommendCount: Int?,
+    dontRecommend: PrivateLists,
     onDontRecommend: () -> Unit,
+    onRetryDontRecommend: () -> Unit,
     onDeMu: (Boolean) -> Unit,
     onPutBack: (RemovedSong) -> Unit,
 ) {
@@ -346,23 +351,23 @@ private fun LeftOut(
     )
     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 4.dp)) {
-            if (dontRecommendCount != null) {
-                Row(
-                    Modifier.fillMaxWidth().clickable(onClick = onDontRecommend).padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Outlined.Block, contentDescription = null, tint = muted)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Don't Recommend", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            if (dontRecommendCount == 0) "Nothing yet. No station plays what you add."
-                            else "%,d %s, never played on any station".format(dontRecommendCount, if (dontRecommendCount == 1) "song or album" else "songs and albums"),
-                            style = MaterialTheme.typography.bodySmall, color = muted,
-                        )
-                    }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = muted)
+            val count = dontRecommend.dontRecommend?.entries?.size
+            val failed = count == null && dontRecommend.read == ListRead.FAILED
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onDontRecommend).padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Block, contentDescription = null, tint = muted)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Don't Recommend", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        dontRecommendLine(count, dontRecommend.read),
+                        style = MaterialTheme.typography.bodySmall, color = muted,
+                    )
                 }
+                if (failed) TextButton(onClick = onRetryDontRecommend) { Text("Try Again") }
+                else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = muted)
             }
             // DeMu Only, for the whole station, every source (Reed, 2026-12-22: "it's kind of removing content").
             Row(
@@ -664,4 +669,14 @@ private fun rankLine(kind: StationSource.Kind): String = when (kind) {
     StationSource.Kind.PLAYLIST -> "Most boosted first. It follows the playlist as it changes. Don't Recommend skips a song."
     StationSource.Kind.ALBUM -> "Every song on the album. Don't Recommend skips a song."
     StationSource.Kind.SONGS -> "Add a song from the player's menu: Add to Station."
+}
+
+/** The line under Don't Recommend: how many it holds, or why that can't be shown. */
+internal fun dontRecommendLine(count: Int?, read: ListRead): String = when {
+    count == 0 -> "Nothing yet. No station plays what you add."
+    count != null -> "%,d %s, never played on any station".format(count, if (count == 1) "song or album" else "songs and albums")
+    read == ListRead.LOGGED_OUT -> "Log in to keep this list. No station plays what you add."
+    read == ListRead.VIEW_ONLY -> "A view-only login can't open this list."
+    read == ListRead.FAILED -> "Couldn't read your list just now."
+    else -> "Reading your list\u2026"
 }

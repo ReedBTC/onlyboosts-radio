@@ -649,8 +649,9 @@ fun AppRoot(
                 val lists by accountVm.lists.collectAsStateWithLifecycle()
                 StationEditorScreen(
                     vm, editing, loggedIn = acct != null,
-                    dontRecommendCount = lists.dontRecommend?.entries?.size,
+                    dontRecommend = lists,
                     onDontRecommend = { showingDontRecommend = true },
+                    onRetryDontRecommend = accountVm::retryLists,
                     onBack = { editingStation = null },
                 )
             }

@@ -51,8 +51,17 @@ data class ListShrunkCard(val dTag: String, val change: PrivateList.Change, val 
 /** One row on a private list, as the Account tab shows it: the song (or album, or artist), who made it, its cover. */
 data class ListRow(val title: String, val subtitle: String?, val image: String?)
 
-/** The two private lists as last read; null until read. */
-data class PrivateLists(val dontRecommend: PrivateList.Parsed?)
+/**
+ * Where the Don't Recommend list stands: no one logged in, a view-only login (which can't open it), being read from
+ * Nostr, read, or not readable just now.
+ */
+enum class ListRead { LOGGED_OUT, VIEW_ONLY, READING, READ, FAILED }
+
+/**
+ * The private list as last read; null until read. Before Nostr answers it is the phone's copy of the last good read
+ * ([ListsCache]), shown only: a change always reads the list from Nostr first.
+ */
+data class PrivateLists(val dontRecommend: PrivateList.Parsed?, val read: ListRead = ListRead.LOGGED_OUT)
 
 sealed interface FavoritesState {
     data object LoggedOut : FavoritesState
@@ -155,13 +164,28 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun listWriter(acct: Account, dTag: String) = PrivateListWriter(writer(acct).deps, dTag)
 
-    /** Reads both lists (opening them through the signer) and hands them to the radio. Changes nothing. */
-    private suspend fun readLists(acct: Account) {
-        if (acct.signerPackage == AmberSigner.VIEW_ONLY) return
-        val dont = listWriter(acct, PrivateListWriter.DONT_RECOMMEND).read()
-        val d = dont.entries.takeIf { dont.status == FavoritesWriter.Status.UNCHANGED }
-        _lists.value = _lists.value.copy(dontRecommend = d ?: _lists.value.dontRecommend)
-        ListsCache.save(app, d)
+    /**
+     * Reads the list (opening it through the signer) and hands it to the radio. Changes nothing. [prompt]: the member
+     * pressed Try Again, so the signer may ask on screen.
+     */
+    private suspend fun readLists(acct: Account, prompt: Boolean = false) {
+        if (acct.signerPackage == AmberSigner.VIEW_ONLY) { _lists.value = PrivateLists(null, ListRead.VIEW_ONLY); return }
+        if (_lists.value.read != ListRead.READ) _lists.value = _lists.value.copy(read = ListRead.READING)
+        val dont = try {
+            listWriter(acct, PrivateListWriter.DONT_RECOMMEND).read(prompt = prompt)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+        if (account.value?.pubkey != acct.pubkey) return // logged out meanwhile
+        val d = dont?.entries?.takeIf { dont.status == FavoritesWriter.Status.UNCHANGED }
+        val now = _lists.value
+        // A good read this session stays good; a failed one keeps showing what was there (the phone's copy, if any).
+        _lists.value = PrivateLists(d ?: now.dontRecommend, if (d != null || now.read == ListRead.READ) ListRead.READ else ListRead.FAILED)
+        if (d != null) ListsCache.save(app, d, acct.pubkey)
+    }
+
+    /** Try Again, where the list couldn't be read: a read that may ask the signer on screen, and never writes. */
+    fun retryLists() {
+        val acct = account.value ?: return
+        viewModelScope.launch { readLists(acct, prompt = true) }
     }
 
     /** The rows named so far, by entry key. Kept for the session, so taking an entry off never asks the site again. */
@@ -318,8 +342,8 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
             val name = "Don't Recommend"
             when (r.status) {
                 FavoritesWriter.Status.PUBLISHED, FavoritesWriter.Status.UNCHANGED -> {
-                    _lists.value = _lists.value.copy(dontRecommend = r.entries)
-                    ListsCache.save(app, _lists.value.dontRecommend)
+                    _lists.value = PrivateLists(r.entries ?: _lists.value.dontRecommend, ListRead.READ)
+                    ListsCache.save(app, _lists.value.dontRecommend, acct.pubkey)
                     _message.value = if (change.add) "Saved: that song won't be recommended again." else "Taken off $name."
                     // The song was already skipped at the tap; this only brings the radio's pool up to date.
                     onListsChanged(false)
@@ -775,6 +799,14 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _profile.value = AccountStore.profile(acct.pubkey)
             Boosts.profileName = _profile.value?.name
+        }
+        // Don't Recommend shows at once from the phone's last good read, then is read from Nostr straight away, not
+        // after the whole favorites read (Reed, 2026-12-30: it went missing from a station's Left Out until then).
+        viewModelScope.launch {
+            if (acct.signerPackage == AmberSigner.VIEW_ONLY) { _lists.value = PrivateLists(null, ListRead.VIEW_ONLY); return@launch }
+            val mine = withContext(Dispatchers.IO) { ListsCache.load(app).listFor(acct.pubkey) }
+            if (_lists.value.read != ListRead.READ) _lists.value = PrivateLists(mine ?: _lists.value.dontRecommend, ListRead.READING)
+            readLists(acct)
         }
         refreshFavorites()
     }

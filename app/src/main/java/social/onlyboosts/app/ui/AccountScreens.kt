@@ -930,11 +930,15 @@ internal fun PrivateListScreen(vm: AccountViewModel, dTag: String, onBack: () ->
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
             Spacer(Modifier.height(8.dp))
             val empty = when {
-                list == null -> "This list hasn't been read yet. Turn on Save Favorites To Nostr, open Your Favorites from Home, then come back."
+                list == null -> dontRecommendLine(null, lists.read)
                 tags.isEmpty() -> "Nothing here yet. Tap Don't Recommend on the player to add the song playing."
                 else -> null
             }
             empty?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
+            // Where it couldn't be read, a pressed read: it may ask the signer, and never writes.
+            if (list == null && lists.read == ListRead.FAILED) {
+                TextButton(onClick = vm::retryLists, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Try Again") }
+            }
         }
         items(tags, key = { it.joinToString("|") }) { tag ->
             val key = social.onlyboosts.app.dontrecommend.PrivateList.keyOf(tag)
