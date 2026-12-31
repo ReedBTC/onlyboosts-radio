@@ -648,10 +648,17 @@ fun WalletDialog(vm: BoostViewModel) {
                         }, Modifier.weight(1f)) { Text("Paste") }
                         OutlinedButton(onClick = {
                             scanNote = ""
-                            GmsBarcodeScanning.getClient(context).startScan().addOnSuccessListener { b ->
-                                b.rawValue?.let { text = it.trim() }
-                            }.addOnFailureListener {
-                                scanNote = "The scanner could not open on this phone. Copy the string from your wallet and press Paste instead."
+                            val cantScan = "The scanner could not open on this phone. Copy the string from your wallet and press Paste instead."
+                            // Google's scanner can throw before it starts instead of failing its task: seen on a phone
+                            // running Android 16 on a Pixel 4a, where the app closed (rc30, 2026-12-30). Both ways
+                            // end in the same note, and Paste still works.
+                            try {
+                                GmsBarcodeScanning.getClient(context).startScan().addOnSuccessListener { b ->
+                                    b.rawValue?.let { text = it.trim() }
+                                }.addOnFailureListener { scanNote = cantScan }
+                            } catch (e: RuntimeException) {
+                                android.util.Log.w("OBWallet", "scanner could not start: ${e.javaClass.simpleName}")
+                                scanNote = cantScan
                             }
                         }, Modifier.weight(1f)) { Text("Scan") }
                     }
