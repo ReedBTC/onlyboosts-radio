@@ -546,20 +546,34 @@ class RadioService : MediaLibraryService() {
         /** The song tapped, by id, where the list's own numbering is not known to the screen (favorites, an album, a search). */
         startSongId: String? = null,
     ): String? {
-        if (guid.isEmpty()) return CANT_PLAY
+        val (start, failure) = playlistStart(guid, title, shuffle, startPosition, kind, songIds, startSongId)
+        if (start == null) return failure
+        player.setMediaItems(start.mediaItems, start.startIndex, start.startPositionMs)
+        player.prepare()
+        player.play()
+        return null
+    }
+
+    /**
+     * [startPlaylist]'s songs, made the playlist playing, for whoever hands them to the player: the app's own command,
+     * or the car's choice ([onSetMediaItems][MediaLibrarySession.Callback.onSetMediaItems]). Null and the reason when
+     * it can't play.
+     */
+    private suspend fun playlistStart(
+        guid: String, title: String, shuffle: Boolean, startPosition: Int?,
+        kind: String = Pins.PLAYLIST, songIds: List<String> = emptyList(), startSongId: String? = null,
+    ): Pair<MediaSession.MediaItemsWithStartPosition?, String?> {
+        if (guid.isEmpty()) return null to CANT_PLAY
         val (base, failure) = playlistBase(guid, keep = startPosition, kind = kind, songIds = songIds, keepSongId = startSongId)
-        if (base == null) return failure
+        if (base == null) return null to failure
         // A tapped song the list cannot play says so, rather than the list starting somewhere else.
-        val at = startPosition ?: startSongId?.let { id -> base.firstOrNull { it.song.id == id }?.position ?: return CANT_PLAY }
+        val at = startPosition ?: startSongId?.let { id -> base.firstOrNull { it.song.id == id }?.position ?: return null to CANT_PLAY }
         val order = PlaylistQueue.arrange(base, shuffle)
         var start = if (shuffle) 0 else PlaylistQueue.startIndex(order, at)
         // With no connection the favorites begin at the first one kept on the phone, when any is.
         if (kind == PlaylistQueue.FAVORITES && !isOnline()) downloadedFrom(order, start).takeIf { it >= 0 }?.let { start = it }
         val (items, index) = enterPlaylist(PlayingPlaylist(guid, title, shuffle, base, order, kind = kind, songIds = songIds), start)
-        player.setMediaItems(items, index, 0)
-        player.prepare()
-        player.play()
-        return null
+        return MediaSession.MediaItemsWithStartPosition(items, index, 0) to null
     }
 
     /** Makes [p] the playlist playing; returns the first songs to hand the player and where among them it starts. */
@@ -1327,6 +1341,47 @@ class RadioService : MediaLibraryService() {
         .build()
     }
 
+    /** What the car lists under [parentId]: the tabs at the top, then each tab's items, from the phone's own copies. */
+    private fun carChildren(parentId: String): List<MediaItem> {
+        val stations = Stations.load(this)
+        Pins.load(this)
+        val pins = Pins.pins.value
+        // Favorites are only on the phone after a logged-in read; logged out, the tab isn't there.
+        val loggedIn = FavoritesRepository.savedSongs(this).isNotEmpty()
+        val songs = loggedIn && FavoritesRepository.chosenSongIds(this).isNotEmpty()
+        val albums = loggedIn && FavoritesRepository.favoriteAlbumGuids(this).isNotEmpty()
+        val mark = "android.resource://$packageName/${R.drawable.ic_mark}".toUri()
+        return CarLibrary.children(parentId, stations, pins, songs, albums) { st ->
+            social.onlyboosts.app.ui.StationLine.short(st) ?: social.onlyboosts.app.ui.StationLine.full(st)
+        }.map { it.toMediaItem(mark) }
+    }
+
+    /** One item the car asks for again by its id. */
+    private fun carItem(mediaId: String): MediaItem? {
+        val parent = CarLibrary.parentOf(mediaId) ?: return null
+        return carChildren(parent).firstOrNull { it.mediaId == mediaId }
+    }
+
+    private fun CarLibrary.Entry.toMediaItem(mark: android.net.Uri): MediaItem = MediaItem.Builder()
+        .setMediaId(id)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title)
+                .setSubtitle(subtitle)
+                .setIsBrowsable(folder).setIsPlayable(!folder)
+                .setMediaType(
+                    when {
+                        folder -> MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
+                        kind == CarLibrary.Kind.STATION -> MediaMetadata.MEDIA_TYPE_RADIO_STATION
+                        kind == CarLibrary.Kind.ALBUM -> MediaMetadata.MEDIA_TYPE_ALBUM
+                        else -> MediaMetadata.MEDIA_TYPE_PLAYLIST
+                    },
+                )
+                .setArtworkUri(art?.takeIf { it.startsWith("https://") }?.toUri() ?: mark)
+                .build(),
+        )
+        .build()
+
     /** The app's own screens, in this process: the only controller the app's own commands answer. */
     private fun isOwnApp(controller: MediaSession.ControllerInfo) = controller.uid == android.os.Process.myUid()
 
@@ -1459,7 +1514,8 @@ class RadioService : MediaLibraryService() {
             else SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(EXTRA_FAILURE, failure) })
         }
 
-        // The browsable library, for Android Auto and other system browsers: one item, the radio.
+        // The browsable library, for Android Auto and other system browsers (Reed, 2027-01-01, the car lists): the
+        // stations, the favorites, and the playlists and albums pinned on Home, each a tab in the car ([CarLibrary]).
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
@@ -1473,22 +1529,23 @@ class RadioService : MediaLibraryService() {
             page: Int,
             pageSize: Int,
             params: LibraryParams?,
-        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = Futures.immediateFuture(
-            if (parentId == ROOT_ID) LibraryResult.ofItemList(ImmutableList.of(radioItem), params)
-            else LibraryResult.ofItemList(ImmutableList.of(), params),
-        )
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
+            val items = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { carChildren(parentId) }
+            LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
+        }
 
         override fun onGetItem(
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
             mediaId: String,
-        ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(
+        ): ListenableFuture<LibraryResult<MediaItem>> = scope.future {
             when (mediaId) {
                 ROOT_ID -> LibraryResult.ofItem(rootItem, null)
                 RADIO_ID -> LibraryResult.ofItem(radioItem, null)
-                else -> LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
-            },
-        )
+                else -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { carItem(mediaId) }
+                    ?.let { LibraryResult.ofItem(it, null) } ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+            }
+        }
 
         // Choosing the radio in Android Auto (or asking an assistant to play) turns it into songs.
         override fun onSetMediaItems(
@@ -1498,8 +1555,27 @@ class RadioService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
-            setMode(Mode.RADIO)
-            freshStart(resume = false).first ?: throw IllegalStateException("Radio unavailable")
+            // Only the car's own ids are read here; anything else (an assistant's "play", an old "radio" item) plays
+            // the station last played, as it always did. Each plays just as the same choice on the phone does.
+            val (start, failure) = when (val c = CarLibrary.choice(mediaItems.singleOrNull()?.mediaId)) {
+                is CarLibrary.Choice.Station -> {
+                    val g = gather(c.id)
+                    if (g.failure != null) null to g.failure
+                    else { setMode(Mode.RADIO); freshStart(resume = false, g) }
+                }
+                CarLibrary.Choice.FavoriteSongs ->
+                    playlistStart(PlaylistQueue.FAVORITE_SONGS_GUID, CarLibrary.FAVORITE_SONGS, shuffle = true, startPosition = null, kind = PlaylistQueue.FAVORITES)
+                CarLibrary.Choice.FavoriteAlbums ->
+                    playlistStart(PlaylistQueue.FAVORITE_ALBUMS_GUID, CarLibrary.FAVORITE_ALBUMS, shuffle = true, startPosition = null, kind = PlaylistQueue.FAVORITES)
+                is CarLibrary.Choice.Pinned -> {
+                    Pins.load(this@RadioService)
+                    val pin = Pins.pins.value.firstOrNull { it.kind == c.kind && it.guid == c.guid }
+                    if (pin == null) null to CANT_PLAY
+                    else playlistStart(pin.guid, pin.title, shuffle = false, startPosition = null, kind = pin.kind, songIds = pin.songIds)
+                }
+                null -> { setMode(Mode.RADIO); freshStart(resume = false) }
+            }
+            start ?: throw IllegalStateException(failure ?: "Radio unavailable")
         }
 
         // Android's "resume" card and a Bluetooth play press with the app closed land here. When
@@ -1573,7 +1649,7 @@ class RadioService : MediaLibraryService() {
         /** For You's own reason, when the song is there for For You: [Song.Because]'s kind and title. */
         const val EXTRA_BECAUSE_KIND = "because_kind"
         const val EXTRA_BECAUSE_TITLE = "because_title"
-        private const val ROOT_ID = "root"
+        private const val ROOT_ID = CarLibrary.ROOT
         private const val RADIO_ID = "radio"
         private const val NO_STATIONS = "You don't have any stations. Make one on the Stations tab."
         private const val KEEP_BEHIND = 20

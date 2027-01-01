@@ -55,6 +55,8 @@ class MainActivity : ComponentActivity() {
             }
             // A made-up connected wallet for checking the Account tab; nothing behind it can pay.
             if (intent?.getBooleanExtra("debug_wallet_preview", false) == true) social.onlyboosts.app.wallet.WalletConnection.debugPreview()
+            // The car lists as Android Auto is sent them, in logcat; with debug_car_play, a car's tap on one item.
+            if (intent?.getBooleanExtra("debug_car", false) == true) social.onlyboosts.app.playback.DebugCar.walk(this, intent?.getStringExtra("debug_car_play"))
         }
         setContent {
             OnlyBoostsTheme {
