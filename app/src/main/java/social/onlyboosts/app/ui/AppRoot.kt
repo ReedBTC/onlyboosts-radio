@@ -377,14 +377,23 @@ fun AppRoot(
     val openAddToStation: (StationItem) -> Unit = { addingToStation = it }
     CompositionLocalProvider(LocalAddToStation provides openAddToStation) {
     Box(Modifier.fillMaxSize()) {
+    val boostStatus = rememberBoostStatus(boostVm)
     Column(Modifier.fillMaxSize()) {
       Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
         Scaffold(
             // The tab bar below takes the system navigation bar's inset; this part only needs the top.
             contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             bottomBar = {
-                ui.nowPlaying?.let { np ->
-                    MiniPlayer(np, ui, onOpen = { nowPlayingOpen = true }, onToggle = vm::togglePlay, onSkip = vm::skip, onClose = vm::close)
+                Column {
+                    // Over the tabs, the boost still going (or ended, not yet looked at) after its window was closed.
+                    boostStatus?.let {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                            BoostStatusPill(it, boostVm::showActive)
+                        }
+                    }
+                    ui.nowPlaying?.let { np ->
+                        MiniPlayer(np, ui, onOpen = { nowPlayingOpen = true }, onToggle = vm::togglePlay, onSkip = vm::skip, onClose = vm::close)
+                    }
                 }
             },
         ) { padding ->
@@ -708,6 +717,8 @@ fun AppRoot(
                 downloaded = np.id in downloaded,
                 favorite = favoriteState(accountVm, np.id),
                 autoFavorite = accountVm.favoriteForAutoBoost(np.id),
+                boostStatus = boostStatus,
+                onOpenBoost = boostVm::showActive,
                 actions = {
                     SongActions(
                         accountVm, np, favoriteState(accountVm, np.id), listKind = ui.playlist?.kind,
@@ -1120,6 +1131,9 @@ private fun NowPlayingScreen(
     favorite: HeartState,
     /** The song is a favorite (its heart or its album's), for auto boost's Only My Favorites. */
     autoFavorite: Boolean,
+    /** A boost still going, or ended and not yet looked at, while its window is closed; a tap opens it. */
+    boostStatus: BoostStatus?,
+    onOpenBoost: () -> Unit,
     actions: @Composable () -> Unit,
     /** The Recently Played sheet; it calls its argument to close. */
     history: @Composable (close: () -> Unit) -> Unit,
@@ -1291,7 +1305,10 @@ private fun NowPlayingScreen(
                 Box(Modifier.fillMaxWidth().height(32.dp), contentAlignment = Alignment.Center) {
                     // While auto boost is on, what happens when this song ends (Reed, 2026-12-29); a message about a
                     // favorite takes the slot while it shows.
-                    if (favorite.message == null && auto != null) AutoBoostPlayerLine(auto)
+                    // A boost sending (or ended, not yet looked at) comes before auto boost's line (a tester's report,
+                    // Reed 2027-01-01: no more waiting in the boost window).
+                    if (favorite.message == null && boostStatus != null) BoostStatusPill(boostStatus, onOpenBoost)
+                    else if (favorite.message == null && auto != null) AutoBoostPlayerLine(auto)
                     favorite.message?.let {
                         val toAccount = when (it) {
                             AccountViewModel.NEEDS_LOGIN -> "Log In"

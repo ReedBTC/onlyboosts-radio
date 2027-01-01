@@ -83,7 +83,8 @@ class BoostSession(
     val recipients: List<Recipient>,
     val totalWeight: Double,
     val meta: BoostMeta,
-    private val noteRoute: NoteRoute,
+    /** Who the note is from; read by the status line shown while the boost window is closed. */
+    val noteRoute: NoteRoute,
     private val message: String,
     private val gif: Boostagram.Gif?,
     private val senderName: String,

@@ -130,6 +130,9 @@ class BoostViewModel(private val app: Application) : AndroidViewModel(app) {
         target.value = t
     }
 
+    /** The status line tapped: the boost in progress, or ended and not yet closed, shows again. */
+    fun showActive() { if (Boosts.active.value != null) target.value = Boosts.target }
+
     fun open(np: NowPlaying) {
         // A boost not yet closed with Done or ✕ is shown again, whichever song is playing now: its results must
         // never be thrown away unseen.

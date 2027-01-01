@@ -33,12 +33,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -101,11 +102,10 @@ fun BoostDialog(vm: BoostViewModel, signedIn: Boolean, profileName: String?, onL
     val target by vm.target.collectAsStateWithLifecycle()
     val t = target ?: return
     val session by vm.session.collectAsStateWithLifecycle()
-    var confirmLeave by remember { mutableStateOf(false) }
     val s = session
-    val close = {
-        if (s != null && s.paying()) confirmLeave = true else vm.close()
-    }
+    // Closing while it pays just closes (a tester's report, Reed 2027-01-01): the payments keep going, and the status
+    // line on the player and over the tabs ([BoostStatusPill]) shows how far it got and opens it again.
+    val close = { vm.close() }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         OnlyBoostsTheme {
             Surface(
@@ -127,19 +127,68 @@ fun BoostDialog(vm: BoostViewModel, signedIn: Boolean, profileName: String?, onL
                 }
             }
         }
-        if (confirmLeave && s != null) {
-            val f = s.figures()
-            AlertDialog(
-                onDismissRequest = { confirmLeave = false },
-                title = { Text("Payment still processing") },
-                text = { Text("${f.paidCount} of ${f.activeCount.takeIf { it > 0 } ?: s.recipients.size} recipients paid so far. The payments keep going if you leave, and the boost will be here when you come back.") },
-                confirmButton = { TextButton(onClick = { confirmLeave = false }) { Text("Keep waiting") } },
-                dismissButton = { TextButton(onClick = { confirmLeave = false; vm.target.value = null }) { Text("Leave anyway") } },
-            )
-        }
     }
     val walletOpen by vm.walletSheet.collectAsStateWithLifecycle()
     if (walletOpen) WalletDialog(vm)
+}
+
+// ── The status line, while the boost window is closed ───────────────────────────────────────────────────────
+
+/** What the status line says, and whether the boost went through whole (it then closes itself). */
+data class BoostStatus(val text: String, val sending: Boolean, val whole: Boolean)
+
+/**
+ * The line for a boost whose window is closed: still paying, finished whole, or finished with something for the
+ * booster to see (a split that failed or isn't confirmed, an invoice to pay, a note that didn't post). Null in the form.
+ */
+internal fun boostStatus(s: BoostState, paying: Boolean, notePosts: Boolean, recovered: Boolean): BoostStatus? {
+    val f = BoostFigures(s)
+    if (paying) return BoostStatus(if (f.activeCount > 0) "Sending your boost: ${f.paidCount} of ${f.activeCount} paid" else "Sending your boost…", sending = true, whole = false)
+    if (s.phase != BoostPhase.DONE) return null
+    val paidWhole = !recovered && f.allPaid && !f.stillChecking
+    return when {
+        paidWhole && (!notePosts || s.shareState == ShareState.SHARED) -> BoostStatus("Boost sent", sending = false, whole = true)
+        paidWhole && s.shareState != ShareState.ERROR && (s.shareState == ShareState.SIGNING || !s.watchSettled) ->
+            BoostStatus("Boost paid. Posting it…", sending = true, whole = false)
+        f.stillChecking -> BoostStatus("Checking your boost with your wallet…", sending = true, whole = false)
+        else -> BoostStatus("Your boost needs a look. Tap to see it.", sending = false, whole = false)
+    }
+}
+
+/** The status of the boost in progress while its window is closed; null when there is none or the window is open. */
+@Composable
+fun rememberBoostStatus(vm: BoostViewModel): BoostStatus? {
+    val session by vm.session.collectAsStateWithLifecycle()
+    val open by vm.target.collectAsStateWithLifecycle()
+    val s = session ?: return null
+    val st by s.state.collectAsStateWithLifecycle()
+    val status = boostStatus(st, s.paying(), s.noteRoute != NoteRoute.NONE, s.recovered)
+    // A boost that went through whole says so for a moment, then closes itself as Done would; anything else waits
+    // for the booster to open it.
+    LaunchedEffect(s, status?.whole, open) {
+        if (status?.whole == true && open == null) {
+            delay(BOOST_SENT_SHOWS_MS)
+            if (vm.target.value == null && Boosts.active.value === s) Boosts.dismiss()
+        }
+    }
+    return status.takeIf { open == null }
+}
+
+private const val BOOST_SENT_SHOWS_MS = 6_000L
+
+/** The status line itself: a tap opens the boost. */
+@Composable
+fun BoostStatusPill(status: BoostStatus, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClickLabel = "Open the boost", onClick = onOpen).padding(horizontal = 14.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (status.sending) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+        else Text("⚡", style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.width(8.dp))
+        Text(status.text, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
@@ -158,10 +207,8 @@ private fun Subject(t: BoostTarget) {
 private fun FormPhase(vm: BoostViewModel, signedIn: Boolean, profileName: String?, onLogIn: () -> Unit) {
     val splits by vm.splits.collectAsStateWithLifecycle()
     when (val sp = splits) {
-        SplitsState.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(10.dp)); Text("Finding who this boost pays…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        // The form shows at once; only its Boost button waits for the splits (a tester's report, Reed 2027-01-01).
+        SplitsState.Loading, is SplitsState.Ready -> Form(vm, sp, signedIn, profileName, onLogIn)
         is SplitsState.None -> {
             Muted("This song doesn’t have a Podcasting 2.0 value block, so there’s no split to boost to.")
             sp.reason?.let { Muted("OnlyBoosts said: $it.") }
@@ -171,12 +218,13 @@ private fun FormPhase(vm: BoostViewModel, signedIn: Boolean, profileName: String
             Muted(sp.message)
             Spacer(Modifier.height(10.dp)); OutlinedButton(onClick = { vm.retrySplits() }, Modifier.fillMaxWidth()) { Text("Try again") }
         }
-        is SplitsState.Ready -> Form(vm, sp, signedIn, profileName, onLogIn)
     }
 }
 
 @Composable
-private fun Form(vm: BoostViewModel, sp: SplitsState.Ready, signedIn: Boolean, profileName: String?, onLogIn: () -> Unit) {
+/** [sp] is Loading or Ready: while it loads, everything can be filled in and only the Boost button waits. */
+private fun Form(vm: BoostViewModel, sp: SplitsState, signedIn: Boolean, profileName: String?, onLogIn: () -> Unit) {
+    val ready = sp as? SplitsState.Ready
     val amounts by vm.amounts.collectAsStateWithLifecycle()
     val wallet by vm.wallet.collectAsStateWithLifecycle()
     val awaiting by vm.awaitingWallet.collectAsStateWithLifecycle()
@@ -265,21 +313,27 @@ private fun Form(vm: BoostViewModel, sp: SplitsState.Ready, signedIn: Boolean, p
               else "Without a Nostr login nothing is posted to Nostr, so this boost stays out of the OnlyBoosts feeds and totals. Your sats and your message still reach the artist.")
     }
 
-    val nodes = sp.splits.recipients.filter { it.type == "node" }
-    if (wallet.connected && wallet.keysend == "no" && nodes.isNotEmpty()) {
-        val share = nodes.sumOf { it.splitWeight } / sp.splits.totalWeight
+    val nodes = ready?.splits?.recipients?.filter { it.type == "node" }.orEmpty()
+    if (ready != null && wallet.connected && wallet.keysend == "no" && nodes.isNotEmpty()) {
+        val share = nodes.sumOf { it.splitWeight } / ready.splits.totalWeight
         Spacer(Modifier.height(8.dp))
-        Warn(if (nodes.size == sp.splits.recipients.size) "Your wallet can’t pay these splits: they all go to node addresses, which need a wallet that can keysend, such as your own node or Alby Hub. Nothing would be sent."
-             else "Your wallet can’t pay ${nodes.size} of ${sp.splits.recipients.size} splits (${if (share >= 0.995) 99 else maxOf(1, Math.round(share * 100).toInt())}% of this boost): they go to node addresses, which need a wallet that can keysend, such as your own node or Alby Hub. The rest will be sent.")
+        Warn(if (nodes.size == ready.splits.recipients.size) "Your wallet can’t pay these splits: they all go to node addresses, which need a wallet that can keysend, such as your own node or Alby Hub. Nothing would be sent."
+             else "Your wallet can’t pay ${nodes.size} of ${ready.splits.recipients.size} splits (${if (share >= 0.995) 99 else maxOf(1, Math.round(share * 100).toInt())}% of this boost): they go to node addresses, which need a wallet that can keysend, such as your own node or Alby Hub. The rest will be sent.")
     }
     if (error.isNotEmpty()) { Spacer(Modifier.height(8.dp)); Text(error, color = MaterialTheme.colorScheme.error) }
     Spacer(Modifier.height(14.dp))
     Button(
         // The expanded message, never the field: a note that still says @name mentions nobody (docs/mentions.md).
         onClick = { vm.press(BoostForm(amount.toLongOrNull() ?: 0, mentions.expand(message.text), anonymous, fromName, privateBoost)) },
+        enabled = ready != null,
         modifier = Modifier.fillMaxWidth().height(50.dp),
         colors = ButtonDefaults.buttonColors(containerColor = BrandDd, contentColor = Color.White),
-    ) { Text("⚡ Boost song", fontWeight = FontWeight.Bold) }
+    ) {
+        if (ready == null) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+            Spacer(Modifier.width(10.dp)); Text("Finding who this boost pays…")
+        } else Text("⚡ Boost song", fontWeight = FontWeight.Bold)
+    }
     if (!wallet.connected) {
         Spacer(Modifier.height(6.dp))
         Muted(if (awaiting) "Waiting for a wallet. Connect one and this boost sends itself." else "No wallet connected yet. We’ll ask for one when you press Boost.")
