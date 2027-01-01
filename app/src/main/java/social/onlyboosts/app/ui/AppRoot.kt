@@ -1346,7 +1346,7 @@ private fun NowPlayingScreen(
                             Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(36.dp))
                         }
                         Spacer(Modifier.width(if (list != null) 12.dp else 16.dp))
-                        PlayPauseButton(ui, onToggle, size = 72)
+                        PlayPauseButton(ui, onToggle, size = if (LocalCompactPlayer.current) 60 else 72)
                         Spacer(Modifier.width(if (list != null) 12.dp else 16.dp))
                         IconButton(onClick = onSkip, modifier = Modifier.size(56.dp)) {
                             Icon(Icons.Filled.SkipNext, contentDescription = "Skip", modifier = Modifier.size(36.dp))
@@ -1370,6 +1370,14 @@ private fun NowPlayingScreen(
                 }
         }
         if (!landscape) {
+          // A short screen (a small phone, or one with its display and text sizes turned up; a tester's report, Reed
+          // 2027-01-01): the player's text keeps its normal size however large the phone's text setting is, and the
+          // buttons are a little smaller, so the art keeps some room. Other screens are as they were.
+          val compact = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < COMPACT_PLAYER_HEIGHT_DP.dp
+          CompositionLocalProvider(
+              LocalDensity provides if (compact) androidx.compose.ui.unit.Density(density.density, density.fontScale.coerceAtMost(1f)) else density,
+              LocalCompactPlayer provides compact,
+          ) {
             Column(
                 // The queue panel's handle sits at the foot of the player; everything else moves up to make its room.
                 // The open player covers the tabs, so it keeps clear of the system's navigation bar itself. Spacing
@@ -1388,6 +1396,7 @@ private fun NowPlayingScreen(
                 controls()
                 Spacer(Modifier.height(8.dp))
             }
+          }
         } else {
             // The tab strip is hidden while the player is open rotated, so the player keeps clear of the system's
             // bars and the camera itself; the right side scrolls when the screen is too short for all of it.
@@ -1496,6 +1505,12 @@ internal fun Artwork(url: String?, modifier: Modifier) {
 }
 
 /** The three figures, always in this order: sats, boosts, boosters. */
+/** Below this window height (dp, portrait) the player is compact: text at its normal size at most, smaller buttons. */
+private const val COMPACT_PLAYER_HEIGHT_DP = 740
+
+/** The open player is on a short screen ([COMPACT_PLAYER_HEIGHT_DP]). */
+private val LocalCompactPlayer = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 internal fun figuresLine(np: NowPlaying): String? {
     val sats = np.sats ?: return null
     fun n(v: Long, one: String, many: String) = "%,d %s".format(v, if (v == 1L) one else many)
@@ -1823,7 +1838,8 @@ private fun ActionButton(
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(56.dp)) {
+        val compact = LocalCompactPlayer.current
+        Box(Modifier.size(if (compact) 46.dp else 56.dp)) {
             Box(
                 Modifier.matchParentSize().clip(androidx.compose.foundation.shape.CircleShape)
                     .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
@@ -1831,7 +1847,7 @@ private fun ActionButton(
                     .then(if (auto) Modifier.border(2.5.dp, AutoBoostGreen, androidx.compose.foundation.shape.CircleShape) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = if (auto) "$name. Auto boost is on" else name, tint = color, modifier = Modifier.size(30.dp))
+                Icon(icon, contentDescription = if (auto) "$name. Auto boost is on" else name, tint = color, modifier = Modifier.size(if (compact) 26.dp else 30.dp))
             }
             if (auto) {
                 Box(
