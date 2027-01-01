@@ -185,8 +185,8 @@ fun AutoBoostSetupDialog(songTitle: String?, songArtist: String?, onConnectWalle
                 Text(
                     "When a song plays to its end, the app sends its artists a few sats from your wallet, split the way they set. " +
                         "Skipped songs send nothing. " +
-                        // Record on Nostr can arrive on from another phone's backup before this sheet is ever seen.
-                        if (s.records && social.onlyboosts.app.boost.QuietRecords.canRecord(account)) "Auto boosts aren't posted to Nostr, and they aren't counted on OnlyBoosts yet; Record on Nostr, in the settings, keeps a public record of each one."
+                        // Auto Boosts on Nostr can arrive on from another phone's backup before this sheet is ever seen.
+                        if (s.records && social.onlyboosts.app.boost.QuietRecords.canRecord(account)) "Auto boosts don't show in anyone's Nostr feed, and they aren't counted on OnlyBoosts yet; Auto Boosts on Nostr, in the settings, saves each one on Nostr in public."
                         else "Auto boosts aren't shared to Nostr, and they aren't counted on OnlyBoosts.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

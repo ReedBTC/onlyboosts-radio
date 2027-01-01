@@ -26,7 +26,7 @@ data class AutoBoostSettings(
      */
     val favoritesOnly: Boolean = false,
     /**
-     * Record on Nostr (Reed, 2027-01-01): each auto boost that went through is also kept on Nostr as a public record
+     * Auto Boosts on Nostr (Reed, 2027-01-01): each auto boost that went through is also kept on Nostr as a public record
      * ([QuietRecord]), under the listener's own key. Off until the listener turns it on, as the spec requires.
      */
     val records: Boolean = false,

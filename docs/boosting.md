@@ -75,7 +75,7 @@ Since rc31 (Reed, 2027-01-01), an auto boost that went through can also be kept 
 code is `boost/QuietRecord.kt` (the event), `QuietRecorder.kt` (waiting, signing, sending) and `QuietRecords.kt`
 (the signer and relays).
 
-- **Off until the listener turns it on** (Record on Nostr, in the Auto Boost settings, after a dialog). It rides the
+- **Off until the listener turns it on** (Auto Boosts on Nostr, in the Auto Boost settings, after a dialog). It rides the
   Nostr backup with the other auto boost settings; logging out turns it off and drops what waits.
 - **Only under the listener's own key**, only for the account that paid, never logged out or under a look-only login.
   No app-signed anonymous record: the app has no key of its own (a later job for the site, on the pre-launch list).

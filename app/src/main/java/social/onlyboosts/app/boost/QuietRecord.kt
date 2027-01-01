@@ -7,7 +7,7 @@ import social.onlyboosts.app.favorites.FavoritesWriter
  * `nip-value-playback-events.md` (updated 2026-12-30; Reed, 2027-01-01: "I would like to adopt his spec for how we
  * store auto boosts on Nostr"). One record per auto boost, never per split. It is not a post: no text, no `p` tag,
  * none of the boost `t` tags, so no feed shows it and nobody is notified; but anyone can read it, so it is off until
- * the listener turns it on (Record on Nostr, in the Auto Boost settings), signed only by the listener's own key, and
+ * the listener turns it on (Auto Boosts on Nostr, in the Auto Boost settings), signed only by the listener's own key, and
  * never written logged out.
  *
  * What is built here is the event to sign. Signing, waiting and sending are [QuietRecorder]'s.

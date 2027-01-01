@@ -361,7 +361,7 @@ private fun AutoBoostSection(walletReady: Boolean, acct: social.onlyboosts.app.a
     val canRecord = social.onlyboosts.app.boost.QuietRecords.canRecord(acct)
     val recording = s.records && canRecord
     Text(
-        if (recording) "Auto boosts aren't posted to Nostr, and they aren't counted on OnlyBoosts yet. Each one is kept there as a record (Record on Nostr, below). Artists see each one as an auto boost."
+        if (recording) "Auto boosts don't show in anyone's Nostr feed, and they aren't counted on OnlyBoosts yet. Each one is saved on Nostr (Auto Boosts on Nostr, below). Artists see each one as an auto boost."
         else "Auto boosts aren't shared to Nostr, and they aren't counted on OnlyBoosts. Artists see each one as an auto boost.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 64.dp, end = 20.dp, bottom = 4.dp),
@@ -371,17 +371,17 @@ private fun AutoBoostSection(walletReady: Boolean, acct: social.onlyboosts.app.a
         s.favoritesOnly, { social.onlyboosts.app.boost.AutoBoostStore.setFavoritesOnly(context, it) },
         colors = autoBoostSwitchColors(),
     )
-    // Record on Nostr (Reed, 2027-01-01), off until turned on here, after the dialog says what it means.
+    // Auto Boosts on Nostr (Reed, 2027-01-01; named so, not "Record on Nostr", which sounded like recording audio), off until turned on here, after the dialog says what it means.
     var confirmRecords by rememberSaveable { mutableStateOf(false) }
     val amber = acct != null && canRecord && !Signers.isLocalKey(acct)
     SwitchRow(
-        Icons.Outlined.History, "Record on Nostr",
+        Icons.Outlined.History, "Auto Boosts on Nostr",
         when {
-            acct == null -> "Log in with Nostr to keep a public record of your auto boosts."
-            !canRecord -> "This login can't sign, so no records can be kept."
-            recording && amber -> "Each auto boost is kept on Nostr under your account. In Amber, always allow event kind 3369, or each record waits until you open the app."
-            recording -> "Each auto boost is kept on Nostr under your account."
-            else -> "Keep a public record on Nostr of each auto boost: the song, the sats that arrived and when you heard it."
+            acct == null -> "Log in with Nostr to save your auto boosts on Nostr."
+            !canRecord -> "This login can't sign, so auto boosts can't be saved on Nostr."
+            recording && amber -> "Each auto boost is saved on Nostr under your account. In Amber, always allow event kind 3369, or each one waits until you open the app."
+            recording -> "Each auto boost is saved on Nostr under your account."
+            else -> "Save each auto boost on Nostr, in public: the song, the sats that arrived and when you heard it."
         },
         recording,
         { on ->
@@ -392,7 +392,7 @@ private fun AutoBoostSection(walletReady: Boolean, acct: social.onlyboosts.app.a
         colors = autoBoostSwitchColors(), enabled = canRecord,
     )
     if (confirmRecords) {
-        RecordOnNostrDialog(
+        AutoBoostsOnNostrDialog(
             amber = amber,
             onTurnOn = { social.onlyboosts.app.boost.AutoBoostStore.setRecords(context, true); confirmRecords = false },
             onDismiss = { confirmRecords = false },
@@ -439,14 +439,14 @@ private fun SwitchRow(
 }
 
 /**
- * What Record on Nostr means, said before it is turned on (the spec's rule 3 and its Privacy section: the records are
+ * What Auto Boosts on Nostr means, said before it is turned on (the spec's rule 3 and its Privacy section: the records are
  * a public listening history with times, and there is no way back).
  */
 @Composable
-private fun RecordOnNostrDialog(amber: Boolean, onTurnOn: () -> Unit, onDismiss: () -> Unit) {
+private fun AutoBoostsOnNostrDialog(amber: Boolean, onTurnOn: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Record Auto Boosts on Nostr") },
+        title = { Text("Auto Boosts on Nostr") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
@@ -455,18 +455,18 @@ private fun RecordOnNostrDialog(amber: Boolean, onTurnOn: () -> Unit, onDismiss:
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "It isn't a post: it doesn't show in anyone's feed, and it doesn't notify the artist. However, anyone can look these records up, so together they are a public history of what you listened to and when. A record can't be taken back once it's sent.",
+                    "It isn't a post: it doesn't show in anyone's feed, and it doesn't notify the artist. However, anyone can look them up, so together they are a public history of what you listened to and when. Once one is sent, it can't be taken back.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Nothing is recorded for a boost that failed or couldn't be confirmed, or while you're logged out.",
+                    "Nothing is saved for a boost that failed or couldn't be confirmed, or while you're logged out.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (amber) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Amber signs each record. When it asks, choose to always allow event kind 3369 for OnlyBoosts Radio; otherwise each record waits on this phone until you open the app.",
+                        "Amber signs each one. When it asks, choose to always allow event kind 3369 for OnlyBoosts Radio; otherwise each one waits on this phone until you open the app.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }

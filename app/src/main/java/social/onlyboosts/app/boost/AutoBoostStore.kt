@@ -148,7 +148,7 @@ object AutoBoostStore {
         setupOpen.value = false
     }
 
-    /** Record on Nostr, on or off. Off drops every record still waiting on this phone. */
+    /** Auto Boosts on Nostr, on or off. Off drops every record still waiting on this phone. */
     fun setRecords(context: Context, on: Boolean) {
         load(context)
         save(context, _settings.value.copy(records = on))
@@ -225,7 +225,7 @@ object AutoBoostStore {
     }
 
     /**
-     * The auto boost's public record, when Record on Nostr is on: only for a payment that settled whole or in part
+     * The auto boost's public record, when Auto Boosts on Nostr is on: only for a payment that settled whole or in part
      * with no split left unknown, only under the account that paid, and never logged out (the spec's rules 4 and 5).
      * Nothing here can touch the payment or the day's sats.
      */
