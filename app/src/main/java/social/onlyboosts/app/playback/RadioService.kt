@@ -55,6 +55,7 @@ import social.onlyboosts.app.data.PlaylistRepository
 import social.onlyboosts.app.radio.PlaylistQueue
 import kotlinx.serialization.builtins.ListSerializer
 import social.onlyboosts.app.data.Song
+import social.onlyboosts.app.data.SongsLike
 import social.onlyboosts.app.dontrecommend.ListsCache
 import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.radio.Shuffler
@@ -1158,13 +1159,16 @@ class RadioService : MediaLibraryService() {
      * A song tapped in search (Reed, 2026-12-29: "Nobody wants a list of search results to be their list of songs that's
      * playing"). With something playing, the song cuts in as the one playing now, and the station or list carries on
      * after it with the song that was next, as a song brought back from Recently Played does. With nothing playing, or a
-     * list that ran to its end, it plays on its own and stops at its end. Null when it plays; otherwise what to tell the
-     * listener.
+     * list that ran to its end, it starts Songs Like This (Reed, 2027-01-01): the song plays at once, and the songs like
+     * it join after it when the site answers ([playOnInto]). Null when it plays; otherwise what to tell the listener.
      */
-    private suspend fun playSongNow(song: Song, title: String): String? {
+    private suspend fun playSongNow(song: Song): String? {
         if (player.mediaItemCount == 0 || playlistEnded()) {
             keepSongList(listOf(song))
-            return startPlaylist(PlaylistQueue.SONGS_GUID, title, shuffle = false, startPosition = null, kind = PlaylistQueue.SONGS)
+            val name = SongsLike.title(song)
+            val failure = startPlaylist(PlaylistQueue.SONGS_GUID, name, shuffle = false, startPosition = null, kind = PlaylistQueue.SONGS)
+            if (failure == null) playOnInto(song, name)
+            return failure
         }
         val current = player.currentMediaItemIndex
         player.addMediaItem(current + 1, song.toRadioItem())
@@ -1172,6 +1176,45 @@ class RadioService : MediaLibraryService() {
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
         player.play()
         return null
+    }
+
+    private var songsLikeJob: Job? = null
+
+    /**
+     * Songs Like This, once the site answers: the songs like [seed] join its list after it, and the list starts over
+     * at its end as a station does (Repeat All; the listener can turn it off on the player). An answer that comes after
+     * the listener moved on to something else changes nothing. Should [seed] have ended before the answer came, the
+     * list goes on with the first of them.
+     */
+    private fun playOnInto(seed: Song, name: String) {
+        songsLikeJob?.cancel()
+        songsLikeJob = scope.launch {
+            val more = SongsLike(this@RadioService).after(seed)
+            val p = playlist?.takeIf {
+                mode == Mode.PLAYLIST && it.kind == PlaylistQueue.SONGS && it.title == name &&
+                    it.base.size == 1 && it.base[0].song.id == seed.id
+            } ?: return@launch
+            val songs = listOf(seed) + more
+            val base = songs.mapIndexed { i, s -> PlaylistQueue.Entry(i + 1, s) }
+            val dead = unavailable.current()
+            val notSong = notSongs.all()
+            val added = PlaylistQueue.arrange(base.drop(1), p.shuffle, skip = { it.song.id in dead || it.song.id in notSong })
+            if (added.isEmpty()) return@launch
+            keepSongList(songs)
+            p.base = base
+            p.entries = p.entries + added
+            p.repeat = PlaylistQueue.Repeat.ALL
+            if (p.ended) {
+                p.ended = false
+                val (items, index) = windowAt(p, p.entries.size - added.size)
+                player.setMediaItems(items, index, 0)
+                player.prepare()
+                player.play()
+            } else {
+                topUpPlaylist()
+            }
+            announce()
+        }
     }
 
     /** A song from the history, as the radio has it now or as it was recorded; null when neither can play it. */
@@ -1327,7 +1370,7 @@ class RadioService : MediaLibraryService() {
             if (customCommand.customAction == COMMAND_PLAY_SONG_NOW) {
                 val failure = try {
                     val song = args.getString(EXTRA_SONGS_JSON)?.let { songsJson.decodeFromString(ListSerializer(Song.serializer()), it) }?.firstOrNull()
-                    if (song == null) CANT_PLAY else playSongNow(song, args.getString(EXTRA_PLAYLIST_TITLE).orEmpty())
+                    if (song == null) CANT_PLAY else playSongNow(song)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1462,7 +1505,7 @@ class RadioService : MediaLibraryService() {
         const val COMMAND_SETTINGS_CHANGED = "social.onlyboosts.app.SETTINGS_CHANGED"
         /** Recently Played: back to the song in [EXTRA_SONG_ID] and on from there. */
         const val COMMAND_PLAY_FROM_HISTORY = "social.onlyboosts.app.PLAY_FROM_HISTORY"
-        /** A song found in search ([EXTRA_SONGS_JSON], one song; [EXTRA_PLAYLIST_TITLE]): it plays now ([playSongNow]). */
+        /** A song found in search ([EXTRA_SONGS_JSON], one song): it plays now ([playSongNow]). */
         const val COMMAND_PLAY_SONG_NOW = "social.onlyboosts.app.PLAY_SONG_NOW"
         /**
          * Play a playlist: [EXTRA_PLAYLIST_GUID] and [EXTRA_PLAYLIST_TITLE], [EXTRA_PLAYLIST_SHUFFLE], and for a song the

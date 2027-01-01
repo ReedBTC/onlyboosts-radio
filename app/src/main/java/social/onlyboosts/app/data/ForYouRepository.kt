@@ -65,24 +65,6 @@ class ForYouRepository(
             .putInt("format", FORMAT).apply()
     }
 
-    private fun post(url: String, body: String): String? {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        return try {
-            conn.requestMethod = "POST"
-            conn.doOutput = true
-            conn.connectTimeout = 15_000
-            conn.readTimeout = 30_000
-            conn.setRequestProperty("Content-Type", "application/json")
-            conn.setRequestProperty("User-Agent", ChartRepository.USER_AGENT)
-            conn.outputStream.use { it.write(body.toByteArray()) }
-            if (conn.responseCode == 200) conn.inputStream.bufferedReader().use { it.readText() } else null
-        } catch (e: Exception) {
-            null
-        } finally {
-            conn.disconnect()
-        }
-    }
-
     private fun save(songs: List<Song>) {
         val file = File(context.filesDir, FILE)
         val tmp = File(file.path + ".tmp")
@@ -144,7 +126,7 @@ class ForYouRepository(
     )
 
     companion object {
-        private const val PATH = "/api/v1/recommend"
+        internal const val PATH = "/api/v1/recommend"
         const val FILE = "for-you-songs.json"
         const val ALBUMS_FILE = "for-you-albums.json"
         /** Albums For You: the API's most. Asking for 50 in place of 1 costs about 1% more (OB-web, 2026-12-20). */
@@ -164,12 +146,31 @@ class ForYouRepository(
 
         private val json = Json { ignoreUnknownKeys = true }
 
+        /** One POST to the site; null on anything but a 200. The body is never logged. */
+        internal fun post(url: String, body: String): String? {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            return try {
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 30_000
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.setRequestProperty("User-Agent", ChartRepository.USER_AGENT)
+                conn.outputStream.use { it.write(body.toByteArray()) }
+                if (conn.responseCode == 200) conn.inputStream.bufferedReader().use { it.readText() } else null
+            } catch (e: Exception) {
+                null
+            } finally {
+                conn.disconnect()
+            }
+        }
+
         /**
          * The request: songs first, then albums, [MAX_FAVORITES] in all (a song is the stronger seed). A bare feed
          * guid tells the site the album was favorited whole, so it leaves that album's songs out; a song's album
          * still seeds the album side through its pair.
          */
-        internal fun requestBody(pubkey: String?, seeds: Seeds, exclude: Exclude): String = buildJsonObject {
+        internal fun requestBody(pubkey: String?, seeds: Seeds, exclude: Exclude, albumsLimit: Int = ALBUMS_LIMIT): String = buildJsonObject {
             pubkey?.let { put("pubkey", it) }
             val songs = seeds.songs.distinct().take(MAX_FAVORITES)
             val albums = seeds.albums.distinct().take(MAX_FAVORITES - songs.size)
@@ -180,7 +181,7 @@ class ForYouRepository(
             put("songs_limit", SONGS_LIMIT)
             // The albums are Discover's Albums For You, singles left out before the list is cut (Reed: "the album
             // discovery should not include singles"). The podcast side and the Because rails come along unused.
-            put("limit", ALBUMS_LIMIT)
+            put("limit", albumsLimit)
             put("album_singles", false)
             if (!exclude.isEmpty) {
                 putJsonObject("exclude") {

@@ -1190,9 +1190,10 @@ private fun NowPlayingScreen(
                     IconButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterStart)) {
                         Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
                     }
-                    // What is playing: the radio, or a list (a playlist's name is on the line under the song's figures).
+                    // What is playing: the radio, or a list (a playlist's name is on the line under the song's figures; a
+                    // list of songs, such as Songs Like This, has no such line, so its name is here).
                     // From the close button to the three on the right; a station named after a long playlist ends in "…".
-                    Text(when (ui.playlist?.kind) { null -> ui.stationName; Pins.ALBUM -> "Album"; PlaylistQueue.FAVORITES -> "Favorites"; PlaylistQueue.SONGS -> "Songs"; else -> "Playlist" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text(when (ui.playlist?.kind) { null -> ui.stationName; Pins.ALBUM -> "Album"; PlaylistQueue.FAVORITES -> "Favorites"; PlaylistQueue.SONGS -> ui.playlist?.title?.takeIf { it.isNotBlank() } ?: "Songs"; else -> "Playlist" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.align(Alignment.CenterStart).padding(start = 52.dp, end = 148.dp))
                     Row(Modifier.align(Alignment.CenterEnd)) {
