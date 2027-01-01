@@ -946,6 +946,9 @@ class RadioService : MediaLibraryService() {
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // When this song became the one playing, for its auto boost record. Media3 reports the old song's end
+            // (onPositionDiscontinuity) before this, so the song that just ended still has its own time here.
+            currentSince = mediaItem?.mediaId?.let { it to System.currentTimeMillis() / 1000 }
             networkRetryDelayMs = NETWORK_RETRY_START_MS
             saveLastPlayed()
             // A song that follows on by itself never leaves READY or stops playing, so neither callback below
@@ -1073,6 +1076,9 @@ class RadioService : MediaLibraryService() {
     /** Hands the ENDED state to auto boost once per end. */
     private val endLatch = AutoBoostTrigger.EndLatch()
 
+    /** The song playing (its media id) and when it became the one playing, in unix seconds. */
+    private var currentSince: Pair<String, Long>? = null
+
     /**
      * [item] played to its end at [positionMs]: auto boost decides whether it pays (the switch, the wallet, the day's
      * limit, the splits). A live stream or a non-song never does; those are skipped before they end anyway.
@@ -1084,8 +1090,12 @@ class RadioService : MediaLibraryService() {
         val ex = m.extras
         // A record names the playlist a song was heard on, never a station, a song list or a favorited album.
         val playlist = ex?.getString(EXTRA_PLAYLIST_GUID)?.takeIf { it.isNotBlank() && ex.getString(EXTRA_PLAYLIST_KIND) == Pins.PLAYLIST }
-        // When it was heard: ended now, started as long ago as it played (a pause inside it is not counted).
+        // When it was heard: ended now, started as long ago as it played (a pause inside it is not counted), but never
+        // before it became the song playing: after a seek forward, its position is ahead of the time it was heard, and
+        // a record's times must not reach into the song before it.
         val endedAt = System.currentTimeMillis() / 1000
+        val since = currentSince?.takeIf { it.first == item.mediaId }?.second
+        val heardFrom = (endedAt - positionMs / 1000).let { if (since != null && since <= endedAt) maxOf(it, since) else it }
         AutoBoostStore.songFinished(
             this,
             FinishedSong(
@@ -1097,7 +1107,7 @@ class RadioService : MediaLibraryService() {
                 endedAtSec = positionMs / 1000.0,
                 playlistGuid = playlist,
                 playlistTitle = playlist?.let { ex.getString(EXTRA_PLAYLIST_TITLE) },
-                heardFromSec = endedAt - positionMs / 1000,
+                heardFromSec = heardFrom,
                 heardToSec = endedAt,
             ),
         )

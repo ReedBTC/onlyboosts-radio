@@ -67,3 +67,23 @@ Read-only in v1: `boostAmounts` from `onlyboosts:settings`, cleaned per the cont
 
 `GET /api/v1/boosts?booster=<pubkey>&since=<last fetch>&limit=200`, paging on `next_cursor`, at most once a day per
 member. Keep only items whose feeds are known music. Joining the pool is Reed's call.
+
+## Auto Boost Records
+
+Since rc31 (Reed, 2027-01-01), an auto boost that went through can also be kept on Nostr as a kind 3369 record, the
+"quiet record" of PC20-Nostr's `nip-value-playback-events.md` (updated 2026-12-30). The spec is the authority; the
+code is `boost/QuietRecord.kt` (the event), `QuietRecorder.kt` (waiting, signing, sending) and `QuietRecords.kt`
+(the signer and relays).
+
+- **Off until the listener turns it on** (Record on Nostr, in the Auto Boost settings, after a dialog). It rides the
+  Nostr backup with the other auto boost settings; logging out turns it off and drops what waits.
+- **Only under the listener's own key**, only for the account that paid, never logged out or under a look-only login.
+  No app-signed anonymous record: the app has no key of its own (a later job for the site, on the pre-launch list).
+- **One record per auto boost**, never per split; `amount` is the millisats that settled. No record when any split is
+  not known either way, or when nothing settled.
+- **No `p`, no boost `t` tags, no text**: no feed shows it and nobody is notified.
+- **The signer is asked only with the app on screen**, at most once a record and once a session; one "no" drops what is
+  still unsigned. A record that didn't land is sent again as the same signed event.
+- **Relays**: the listener's NIP-65 write relays, OnlyBoosts' relay (OB-back's policy takes kind 3369 since
+  2027-01-01), Primal, Damus and nos.lol; never relay.fountain.fm ("kinds not supported").
+- **Nothing reads them yet.** OB-web and OB-back may count them later (the spec's "If you only read").
