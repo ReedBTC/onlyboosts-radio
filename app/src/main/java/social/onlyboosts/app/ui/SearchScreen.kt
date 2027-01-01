@@ -3,6 +3,7 @@ package social.onlyboosts.app.ui
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -424,8 +425,13 @@ private fun SongResultRow(
     /** Where a Music Index copy is published (Wavlake, the artist's own feed): one song can be in several. */
     publisher: String? = null,
 ) {
+    val menuOpen = remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Play ${song.title}", onClick = onPlay)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .combinedClickable(
+                onClickLabel = "Play ${song.title}", onClick = onPlay,
+                onLongClickLabel = "More for ${song.title}", onLongClick = { menuOpen.value = true },
+            )
             .padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -458,6 +464,7 @@ private fun SongResultRow(
             )
         }
         IconButton(onClick = onBoost) { Icon(Icons.Outlined.Bolt, contentDescription = "Boost ${song.title}") }
+        SongMenuButton(song.forMenu(), menuOpen)
     }
 }
 

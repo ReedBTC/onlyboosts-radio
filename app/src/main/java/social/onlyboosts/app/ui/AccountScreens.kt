@@ -6,6 +6,7 @@ import social.onlyboosts.app.data.Pins
 import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.dontrecommend.PrivateListWriter
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -721,6 +722,11 @@ private fun FavoritesList(
             isPlaying = isPlaying,
             // Every song answers a tap: one whose audio the app couldn't find says so rather than doing nothing.
             onTap = { row -> { onPlaySong(row.key.replace('|', '\n')) } },
+            // Each song's ⋮ (Reed, 2027-01-01); one the app couldn't find still has Song Info and Don't Recommend.
+            menuOf = { row ->
+                val id = row.key.replace('|', '\n')
+                byId[id]?.forMenu() ?: NowPlaying(id, row.title, row.subtitle.orEmpty(), "", row.image, null, null, null, null)
+            },
         )
         albumSection(
             "Albums (${snap.albums.size})", "Albums", snap.albums,
@@ -768,6 +774,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     isPlaying: Boolean = false,
     /** What a tap on the row does, if anything. */
     onTap: (FavoritesRepository.Row) -> (() -> Unit)? = { null },
+    /** A song row's ⋮ menu, which a long press opens too; none for other rows. */
+    menuOf: ((FavoritesRepository.Row) -> NowPlaying)? = null,
 ) {
     if (rows.isEmpty()) return
     item {
@@ -777,7 +785,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     }
     items(rows, key = { title + it.key }) { row ->
         val now = playing(row)
-        val tap = onTap(row)?.let { go -> Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Play ${row.title}", onClick = go) } ?: Modifier
+        val menuOpen = remember { mutableStateOf(false) }
+        val menu = menuOf?.invoke(row)
+        val tap = onTap(row)?.let { go ->
+            Modifier.clip(RoundedCornerShape(12.dp)).combinedClickable(
+                onClickLabel = "Play ${row.title}", onClick = go,
+                onLongClickLabel = menu?.let { "More for ${row.title}" }, onLongClick = menu?.let { { menuOpen.value = true } },
+            )
+        } ?: Modifier
         Row(Modifier.fillMaxWidth().then(tap).padding(vertical = 6.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.secondaryContainer)) {
                 row.image?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
@@ -801,6 +816,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
                 Spacer(Modifier.width(8.dp))
                 Icon(Icons.Filled.DownloadDone, contentDescription = "Downloaded", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
             }
+            menu?.let { SongMenuButton(it, menuOpen) }
         }
     }
 }
@@ -901,11 +917,15 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
             }
             items(songs.orEmpty(), key = { keyPrefix + "Song" + row.key + it.id }) { song ->
                 val now = song.id == playingId
+                val menuOpen = remember { mutableStateOf(false) }
                 // A song's row, a step smaller and set in from the album's, so it reads as the album's list
                 // (Reed, 2026-12-20): its own picture, then its name.
                 Row(
                     Modifier.fillMaxWidth().padding(start = 28.dp).clip(RoundedCornerShape(10.dp))
-                        .clickable(onClickLabel = "Play ${song.title}") { onPlaySong(song) }
+                        .combinedClickable(
+                            onClickLabel = "Play ${song.title}", onClick = { onPlaySong(song) },
+                            onLongClickLabel = "More for ${song.title}", onLongClick = { menuOpen.value = true },
+                        )
                         .padding(vertical = 5.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -922,6 +942,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
                         color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
+                    SongMenuButton(song.forMenu(), menuOpen)
                 }
             }
         }

@@ -3,6 +3,7 @@ package social.onlyboosts.app.ui
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,7 +46,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +67,7 @@ import kotlinx.coroutines.withContext
 import social.onlyboosts.app.data.ChartRepository
 import social.onlyboosts.app.data.ForYouRepository
 import social.onlyboosts.app.data.Song
+import social.onlyboosts.app.favorites.FavoritesRepository
 import social.onlyboosts.app.dontrecommend.ListsCache
 import social.onlyboosts.app.playback.NotSongs
 import social.onlyboosts.app.radio.RadioSettings
@@ -132,6 +136,11 @@ internal fun LibrarySongs(
     val favorites by accountVm.favorites.collectAsStateWithLifecycle()
     val hearts = songHearts(accountVm)
     val search: SongSearchViewModel = viewModel()
+    // The favorite songs as the last read saved them, whole, so a row's ⋮ can add one to a station.
+    val context = LocalContext.current
+    val savedFavorites by produceState(emptyMap<String, Song>(), favorites) {
+        value = withContext(Dispatchers.IO) { FavoritesRepository.savedSongs(context).associateBy { it.id } }
+    }
     if (stack.lastOrNull() == DISCOVER_SONGS) {
         DiscoverSongs(
             ui, hearts, search, loggedIn = favorites !is FavoritesState.LoggedOut,
@@ -187,6 +196,8 @@ internal fun LibrarySongs(
                         now = ui.nowPlaying?.id == id, isPlaying = ui.isPlaying,
                         favorite = hearts.isFavorite(id), onHeart = { hearts.press(id) },
                         onClick = { onPlayFavorite(id) },
+                        menu = savedFavorites[id]?.forMenu()
+                            ?: NowPlaying(id, row.title, row.subtitle.orEmpty(), "", row.image, null, null, null, null),
                     )
                 }
             }
@@ -237,6 +248,7 @@ private fun DiscoverSongs(
                 now = ui.nowPlaying?.id == song.id, isPlaying = ui.isPlaying,
                 favorite = hearts.isFavorite(song.id), onHeart = { hearts.press(song.id) },
                 onClick = { onPlayList(title, list, song) }, onBoost = { onBoost(song) },
+                menu = song.forMenu(),
             )
         }
     }
@@ -369,9 +381,16 @@ internal fun SongRow(
     onBoost: (() -> Unit)? = null,
     /** Its place on a chart, shown before it. */
     rank: Int? = null,
+    /** The song for its ⋮ menu, which a long press on the row opens too; no ⋮ without it. */
+    menu: NowPlaying? = null,
 ) {
+    val menuOpen = remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Play from $title", onClick = onClick)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .combinedClickable(
+                onClickLabel = "Play from $title", onClick = onClick,
+                onLongClickLabel = menu?.let { "More for $title" }, onLongClick = menu?.let { { menuOpen.value = true } },
+            )
             .padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -403,6 +422,7 @@ internal fun SongRow(
         onBoost?.let {
             IconButton(onClick = it, modifier = Modifier.size(44.dp)) { Icon(Icons.Outlined.Bolt, contentDescription = "Boost $title") }
         }
+        menu?.let { SongMenuButton(it, menuOpen) }
     }
 }
 

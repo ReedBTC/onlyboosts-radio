@@ -375,7 +375,9 @@ fun AppRoot(
     // The tabs sit under the small player; the full player covers them (Reed, 2026-12-22; from 2026-12-15 to then
     // they stayed under it). Everything above the tabs lives in the clipped box.
     val openAddToStation: (StationItem) -> Unit = { addingToStation = it }
-    CompositionLocalProvider(LocalAddToStation provides openAddToStation) {
+    // A song row's ⋮ (Reed, 2027-01-01): Song Info opens over the list, or over the player for Recently Played.
+    val songMenu = remember(accountVm, infoVm, vm) { SongMenuActions(accountVm, songInfo = { np -> infoVm.open(np) }, playingId = { vm.ui.value.nowPlaying?.id }) }
+    CompositionLocalProvider(LocalAddToStation provides openAddToStation, LocalSongMenu provides songMenu) {
     Box(Modifier.fillMaxSize()) {
     val boostStatus = rememberBoostStatus(boostVm)
     Column(Modifier.fillMaxSize()) {
@@ -784,6 +786,14 @@ fun AppRoot(
     BackHandler(enabled = editingStation != null && !nowPlayingOpen && !showingDontRecommend) { editingStation = null }
     BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
     LaunchedEffect(nowPlayingOpen) { if (!nowPlayingOpen) infoVm.close() }
+    // Song Info from a song row's ⋮, with the player closed; with it open, the player shows its own.
+    if (!nowPlayingOpen) {
+        SongInfoSheet(
+            infoVm, onDismiss = infoVm::close,
+            onOpenAlbum = { ref -> openFromInfo(AlbumRoutes.album(ref)) },
+            onOpenArtist = { a -> openFromInfo(ArtistRoutes.artist(a)) },
+        )
+    }
 
     val acct by accountVm.account.collectAsStateWithLifecycle()
     val profile by accountVm.profile.collectAsStateWithLifecycle()
@@ -1430,7 +1440,7 @@ private fun NowPlayingScreen(
 }
 
 /** Hands the song's name and its page on OnlyBoosts to whichever app the listener picks. */
-private fun shareSong(context: android.content.Context, np: NowPlaying, link: String) {
+internal fun shareSong(context: android.content.Context, np: NowPlaying, link: String) {
     val name = listOf(np.title, np.artist).filter { it.isNotBlank() }.joinToString(" - ")
     val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
         type = "text/plain"
@@ -1714,7 +1724,12 @@ private fun HistoryRow(vm: AccountViewModel, p: Played, now: Boolean, playing: B
     pending // read so the heart follows a press still waiting to be saved
     val fav = vm.isFavorite(p.id)
     // A tap on an earlier song plays it again (the buttons keep their own taps); the song playing now does nothing.
-    val tap = if (onPlay != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Play ${p.title} again", onClick = onPlay) else Modifier
+    // A long press opens its ⋮ menu.
+    val menuOpen = remember { mutableStateOf(false) }
+    val tap = Modifier.clip(RoundedCornerShape(12.dp)).combinedClickable(
+        onClickLabel = onPlay?.let { "Play ${p.title} again" }, onClick = { onPlay?.invoke() },
+        onLongClickLabel = "More for ${p.title}", onLongClick = { menuOpen.value = true },
+    )
     Row(Modifier.fillMaxWidth().then(tap).padding(vertical = 6.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
             Artwork(p.artUrl, Modifier.matchParentSize())
@@ -1743,6 +1758,7 @@ private fun HistoryRow(vm: AccountViewModel, p: Played, now: Boolean, playing: B
         IconButton(onClick = { onBoost(p) }) {
             Icon(Icons.Outlined.Bolt, contentDescription = "Boost ${p.title}")
         }
+        SongMenuButton(p.forMenu(), menuOpen)
     }
 }
 

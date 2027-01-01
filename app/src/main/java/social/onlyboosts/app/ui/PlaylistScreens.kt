@@ -887,7 +887,13 @@ private fun LazyListScope.playlistSongs(
             val song = songs[t.position]
             val can = song != null
             val now = playingPosition == t.position
-            val tap = if (can) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Play from ${t.title}") { onTap(t) } else Modifier
+            val menuOpen = remember { mutableStateOf(false) }
+            val tap = if (can) {
+                Modifier.clip(RoundedCornerShape(12.dp)).combinedClickable(
+                    onClickLabel = "Play from ${t.title}", onClick = { onTap(t) },
+                    onLongClickLabel = "More for ${t.title}", onLongClick = { menuOpen.value = true },
+                )
+            } else Modifier
             Row(Modifier.fillMaxWidth().then(tap).padding(vertical = 6.dp, horizontal = 4.dp).alpha(if (can) 1f else 0.38f), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
                     Artwork(t.artUrl, Modifier.fillMaxSize())
@@ -918,6 +924,7 @@ private fun LazyListScope.playlistSongs(
                     IconButton(onClick = { onBoost(t, song) }, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Outlined.Bolt, contentDescription = "Boost ${t.title}")
                     }
+                    SongMenuButton(song.forMenu(), menuOpen)
                 }
             }
         }

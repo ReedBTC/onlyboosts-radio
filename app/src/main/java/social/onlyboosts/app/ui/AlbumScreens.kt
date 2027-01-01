@@ -4,6 +4,7 @@ import social.onlyboosts.app.radio.StationItem
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -567,9 +569,13 @@ internal fun AlbumScreen(
             else -> items(entries, key = { "t" + it.position }) { e ->
                 val now = playing?.playlistPosition == e.position
                 val song = e.song
+                val menuOpen = remember { mutableStateOf(false) }
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .clickable(onClickLabel = "Play from ${song.title}") { onPlay(ref, ids, false, e.position) }
+                        .combinedClickable(
+                            onClickLabel = "Play from ${song.title}", onClick = { onPlay(ref, ids, false, e.position) },
+                            onLongClickLabel = "More for ${song.title}", onLongClick = { menuOpen.value = true },
+                        )
                         .padding(vertical = 4.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -595,6 +601,7 @@ internal fun AlbumScreen(
                     IconButton(onClick = { onBoost(playing?.takeIf { now && it.id == song.id } ?: song.toNowPlaying()) }, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Outlined.Bolt, contentDescription = "Boost ${song.title}")
                     }
+                    SongMenuButton(song.forMenu(), menuOpen)
                 }
             }
         }

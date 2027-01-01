@@ -288,9 +288,10 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /**
      * Don't Recommend this song (songs only, Reed 2026-12-12), or take it back off when it is already on the list.
-     * Asks first when the song is a favorite.
+     * Asks first when the song is a favorite. [skipPlaying]: the song is the one playing, so the radio skips it at
+     * once; false from a song row's ⋮ for any other song, which must not skip what is playing (2027-01-01).
      */
-    fun dontRecommend(songId: String, title: String) {
+    fun dontRecommend(songId: String, title: String, skipPlaying: Boolean = true) {
         whyNot()?.let { _message.value = it; return }
         val tag = songTag(songId) ?: return
         val (albumGuid, itemGuid) = songId.split('\n')
@@ -301,18 +302,18 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         val change = PrivateList.Change(true, tag)
         if (isFavorite(songId)) {
             val (itemHeld, albumHeld) = held(songId)
-            _alsoUnfavorite.value = AlsoUnfavorite(change, favoriteChanges(albumGuid, itemGuid, add = false, itemHeld, albumHeld), title, skip = true)
+            _alsoUnfavorite.value = AlsoUnfavorite(change, favoriteChanges(albumGuid, itemGuid, add = false, itemHeld, albumHeld), title, skip = skipPlaying)
             return
         }
-        onListsChanged(true)
-        runListChange(PrivateListWriter.DONT_RECOMMEND, change, skip = true)
+        onListsChanged(skipPlaying)
+        runListChange(PrivateListWriter.DONT_RECOMMEND, change, skip = skipPlaying)
     }
 
     fun answerAlsoUnfavorite(remove: Boolean?) {
         val a = _alsoUnfavorite.value ?: return
         _alsoUnfavorite.value = null
         if (remove == null) return // dismissed: nothing at all
-        onListsChanged(true)
+        onListsChanged(a.skip)
         runListChange(PrivateListWriter.DONT_RECOMMEND, a.change, skip = a.skip, thenUnfavorite = if (remove) a.favoriteChanges else null)
     }
 
