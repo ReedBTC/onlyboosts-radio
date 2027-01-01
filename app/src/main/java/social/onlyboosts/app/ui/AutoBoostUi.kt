@@ -99,38 +99,9 @@ fun autoBoostSummary(s: AutoBoostSettings, walletReady: Boolean): String = when 
 }
 
 /**
- * What a long press on the player's Boost says it did (Reed, 2026-12-30). [favorite] is whether the song playing
- * counts as a favorite, for Only My Favorites.
+ * The player's ⋮ menu row, also the menu a long press on Boost opens: the clock, "Auto Boost", what it does, and a
+ * switch. The first time, the switch opens the setup sheet instead, so nothing is sent before the amounts were seen.
  */
-fun autoBoostToggledText(s: AutoBoostSettings, walletReady: Boolean, favorite: Boolean): String = when {
-    !s.enabled -> "Auto boost off"
-    !walletReady -> "Auto boost on, but no wallet is connected"
-    s.favoritesOnly && !favorite -> "Auto boost on, for favorite songs only. This song isn't one."
-    else -> "Auto boost on: ${autoBoostSummary(s, walletReady)}"
-}
-
-/**
- * A long press on the player's Boost turns auto boost on or off, as the ⋮ menu's switch does (Reed, 2026-12-30):
- * the first time, it opens the setup sheet instead, so nothing is sent before the listener has seen the amounts.
- * Otherwise a short message says what it did.
- */
-@Composable
-fun rememberAutoBoostLongPress(favorite: Boolean): () -> Unit {
-    val context = LocalContext.current
-    val fav by androidx.compose.runtime.rememberUpdatedState(favorite)
-    return androidx.compose.runtime.remember(context) {
-        {
-            val was = AutoBoostStore.settings.value
-            AutoBoostStore.setEnabled(context, !was.enabled)
-            if (was.enabled || was.introduced) {
-                val ready = WalletConnection.status.value.connected || AutoBoostStore.debugFakes != null
-                android.widget.Toast.makeText(context, autoBoostToggledText(AutoBoostStore.settings.value, ready, fav), android.widget.Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-}
-
-/** The player's ⋮ menu row: the clock, "Auto Boost", what it does, and a switch. */
 @Composable
 fun AutoBoostMenuItem(onDone: () -> Unit) {
     val context = LocalContext.current

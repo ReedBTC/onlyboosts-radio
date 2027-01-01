@@ -1800,15 +1800,21 @@ private fun SongActions(
                 vm.toggleFavorite(np.id)
             }
             // While auto boost is on: a green ring and Helipad's clock on the Boost button (Reed, 2026-12-29). A long
-            // press turns auto boost on or off (Reed, 2026-12-30).
+            // press opens a small menu with auto boost's switch and the way to its settings, the same two rows as
+            // the ⋮ menu (Reed, 2027-01-01: "if you hold down boost, you get a little menu").
             val autoFavorite = vm.favoriteForAutoBoost(np.id)
-            val autoOn by AutoBoostStore.settings.collectAsStateWithLifecycle()
-            ActionButton(
-                Icons.Outlined.Bolt, ACTION_LABELS[3], false, each, label, auto = autoBoostView(autoFavorite) != null,
-                onLongClick = rememberAutoBoostLongPress(autoFavorite),
-                onLongClickLabel = if (autoOn.enabled) "Turn auto boost off" else "Turn auto boost on",
-                onClick = onBoost,
-            )
+            var autoMenu by remember { mutableStateOf(false) }
+            Box(each) {
+                ActionButton(
+                    Icons.Outlined.Bolt, ACTION_LABELS[3], false, Modifier.fillMaxWidth(), label, auto = autoBoostView(autoFavorite) != null,
+                    onLongClick = { autoMenu = true },
+                    onLongClickLabel = "Auto boost options",
+                    onClick = onBoost,
+                )
+                DropdownMenu(expanded = autoMenu, onDismissRequest = { autoMenu = false }) {
+                    AutoBoostMenuItem(onDone = { autoMenu = false })
+                }
+            }
         }
     }
 }
@@ -1822,7 +1828,7 @@ private fun ActionButton(
     style: androidx.compose.ui.text.TextStyle,
     /** Auto boost is on: Boost alone gets the green ring and the clock. */
     auto: Boolean = false,
-    /** Boost's long press, which turns auto boost on or off; the other buttons have none. */
+    /** Boost's long press, which opens the auto boost menu; the other buttons have none. */
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     onClick: () -> Unit,
