@@ -37,6 +37,7 @@ object CarLibrary {
 
     enum class Kind { FOLDER, STATION, FAVORITES, PLAYLIST, ALBUM }
 
+    /** [art] is kept for a later content:// provider; cars show no web artwork in a list. */
     data class Entry(val id: String, val title: String, val subtitle: String?, val art: String?, val kind: Kind) {
         val folder: Boolean get() = kind == Kind.FOLDER
     }
@@ -106,6 +107,14 @@ object CarLibrary {
             }
             else -> null
         }
+    }
+
+    /** Page [page] of [items], [pageSize] at a time, as a car asks for them; empty past the end. */
+    fun <T> page(items: List<T>, page: Int, pageSize: Int): List<T> {
+        if (page < 0 || pageSize < 1) return emptyList()
+        val from = page.toLong() * pageSize
+        if (from >= items.size) return emptyList()
+        return items.subList(from.toInt(), minOf(items.size.toLong(), from + pageSize).toInt())
     }
 
     private fun pinId(p: Pin) = PIN + p.kind + ":" + p.guid

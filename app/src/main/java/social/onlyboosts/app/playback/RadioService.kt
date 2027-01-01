@@ -1377,7 +1377,10 @@ class RadioService : MediaLibraryService() {
                         else -> MediaMetadata.MEDIA_TYPE_PLAYLIST
                     },
                 )
-                .setArtworkUri(art?.takeIf { it.startsWith("https://") }?.toUri() ?: mark)
+                // Cars show a list's artwork only from a content:// or android.resource:// address, never a web one
+                // (Android for Cars, "Display media artwork"), so every item has the app's mark. The song playing
+                // has its own art, from the session.
+                .setArtworkUri(mark)
                 .build(),
         )
         .build()
@@ -1531,7 +1534,8 @@ class RadioService : MediaLibraryService() {
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
             val items = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { carChildren(parentId) }
-            LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
+            // The page the car asked for, never more than its size (media3 checks the size; page 1 is not page 0 again).
+            LibraryResult.ofItemList(ImmutableList.copyOf(CarLibrary.page(items, page, pageSize)), params)
         }
 
         override fun onGetItem(

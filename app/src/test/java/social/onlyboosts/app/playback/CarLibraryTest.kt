@@ -75,6 +75,17 @@ class CarLibraryTest {
     }
 
     @Test
+    fun aCarGetsThePageItAskedFor() {
+        val items = (1..7).toList()
+        assertEquals(listOf(1, 2, 3), CarLibrary.page(items, 0, 3))
+        assertEquals(listOf(4, 5, 6), CarLibrary.page(items, 1, 3))
+        assertEquals(listOf(7), CarLibrary.page(items, 2, 3))
+        assertEquals(emptyList<Int>(), CarLibrary.page(items, 3, 3))
+        assertEquals(items, CarLibrary.page(items, 0, Int.MAX_VALUE))
+        assertEquals(emptyList<Int>(), CarLibrary.page(items, 1, Int.MAX_VALUE))
+    }
+
+    @Test
     fun aLongListIsCutShortForTheCar() {
         val many = (1..80).map { Station("st-$it", "Station $it", emptyList()) }
         assertEquals(CarLibrary.MAX_ITEMS, CarLibrary.children(CarLibrary.STATIONS, many, emptyList(), false, false).size)

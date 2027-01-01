@@ -25,6 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import social.onlyboosts.app.boost.Boostagram
 import social.onlyboosts.app.data.Song
 import social.onlyboosts.app.playback.Played
@@ -40,6 +44,8 @@ internal class SongMenuActions(
     val songInfo: (NowPlaying) -> Unit,
     /** The song playing now, if any: Don't Recommend skips it only when it is the row's song. */
     val playingId: () -> String?,
+    /** Outlives a row that scrolls away, to say how a save from its menu ended. */
+    val scope: kotlinx.coroutines.CoroutineScope,
 )
 
 internal val LocalSongMenu = staticCompositionLocalOf<SongMenuActions?> { null }
@@ -92,7 +98,15 @@ private fun SongMenuItems(np: NowPlaying, actions: SongMenuActions, onDone: () -
             // Logged out, or a login that can't write: say why here, since a list's screen may not show the message.
             val why = vm.whyNot()
             if (why != null) android.widget.Toast.makeText(context, why, android.widget.Toast.LENGTH_LONG).show()
-            else vm.dontRecommend(np.id, np.title, skipPlaying = actions.playingId() == np.id)
+            else {
+                vm.dontRecommend(np.id, np.title, skipPlaying = actions.playingId() == np.id)
+                // Most lists show no message line, so how the save ended is said here: saved, taken off, or not saved.
+                // A favorite asks first (Remove From Favorites Too?); the answer's outcome is said the same way.
+                actions.scope.launch {
+                    kotlinx.coroutines.withTimeoutOrNull(120_000) { vm.message.drop(1).filterNotNull().first() }
+                        ?.let { android.widget.Toast.makeText(context.applicationContext, it, android.widget.Toast.LENGTH_LONG).show() }
+                }
+            }
         },
     )
     DropdownMenuItem(

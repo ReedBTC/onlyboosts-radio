@@ -376,7 +376,10 @@ fun AppRoot(
     // they stayed under it). Everything above the tabs lives in the clipped box.
     val openAddToStation: (StationItem) -> Unit = { addingToStation = it }
     // A song row's ⋮ (Reed, 2027-01-01): Song Info opens over the list, or over the player for Recently Played.
-    val songMenu = remember(accountVm, infoVm, vm) { SongMenuActions(accountVm, songInfo = { np -> infoVm.open(np) }, playingId = { vm.ui.value.nowPlaying?.id }) }
+    val songMenuScope = rememberCoroutineScope()
+    val songMenu = remember(accountVm, infoVm, vm) {
+        SongMenuActions(accountVm, songInfo = { np -> infoVm.open(np) }, playingId = { vm.ui.value.nowPlaying?.id }, scope = songMenuScope)
+    }
     CompositionLocalProvider(LocalAddToStation provides openAddToStation, LocalSongMenu provides songMenu) {
     Box(Modifier.fillMaxSize()) {
     val boostStatus = rememberBoostStatus(boostVm)
@@ -1711,8 +1714,12 @@ private fun HistorySheet(
                 }
             }
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                current?.let { HistoryRow(vm, it, now = true, playing = playing, onBoost = onBoost, onPlay = null) }
-                for (p in songs) HistoryRow(vm, p, now = false, playing = false, onBoost = onBoost, onPlay = { onPlay(p) })
+                // Each row's state (its open ⋮) goes with its song: when the next song starts every row moves down one,
+                // and an open menu must stay the song's it was opened on. A song twice in the list is matched in order.
+                current?.let { androidx.compose.runtime.key("now", it.id) { HistoryRow(vm, it, now = true, playing = playing, onBoost = onBoost, onPlay = null) } }
+                for (p in songs) {
+                    androidx.compose.runtime.key(p.id) { HistoryRow(vm, p, now = false, playing = false, onBoost = onBoost, onPlay = { onPlay(p) }) }
+                }
             }
         }
     }
