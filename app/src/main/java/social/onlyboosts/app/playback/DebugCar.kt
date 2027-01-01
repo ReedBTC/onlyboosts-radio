@@ -3,6 +3,8 @@ package social.onlyboosts.app.playback
 import android.content.ComponentName
 import android.content.Context
 import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.MainScope
@@ -18,6 +20,7 @@ import kotlinx.coroutines.launch
 object DebugCar {
     private const val TAG = "DebugCar"
 
+    @OptIn(UnstableApi::class)
     fun walk(context: Context, play: String?) {
         val app = context.applicationContext
         MainScope().launch {
