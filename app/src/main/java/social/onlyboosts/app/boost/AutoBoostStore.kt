@@ -36,6 +36,7 @@ object AutoBoostStore {
     private const val K_LIMIT = "limit"
     private const val K_INTRO = "introduced"
     private const val K_FAVORITES = "favorites_only"
+    private const val K_RECORDS = "records"
     /** When the listener last changed the settings (milliseconds), 0 for never: the backup's newer-wins clock. */
     private const val K_AT = "at"
     private const val K_DAY = "day"
@@ -76,6 +77,7 @@ object AutoBoostStore {
                 dailyLimit = p.getLong(K_LIMIT, AutoBoostRules.DEFAULT_DAILY_LIMIT).coerceIn(AutoBoostRules.MIN_SATS, AutoBoostRules.MAX_DAILY_LIMIT),
                 introduced = p.getBoolean(K_INTRO, false),
                 favoritesOnly = p.getBoolean(K_FAVORITES, false),
+                records = p.getBoolean(K_RECORDS, false),
             )
             _today.value = AutoBoostLedger.Day(p.getString(K_DAY, "") ?: "", p.getLong(K_DAY_SATS, 0))
             prefs = p
@@ -87,7 +89,7 @@ object AutoBoostStore {
         val p = load(context)
         val prev = _settings.value
         val backedUp = next.enabled != prev.enabled || next.sats != prev.sats || next.dailyLimit != prev.dailyLimit ||
-            next.favoritesOnly != prev.favoritesOnly
+            next.favoritesOnly != prev.favoritesOnly || next.records != prev.records
         val at = if (backedUp) maxOf(System.currentTimeMillis(), p.getLong(K_AT, 0) + 1) else p.getLong(K_AT, 0)
         write(context, next, at)
         if (backedUp) _edits.value++
@@ -96,7 +98,7 @@ object AutoBoostStore {
     private fun write(context: Context, next: AutoBoostSettings, at: Long) {
         load(context).edit {
             putBoolean(K_ON, next.enabled); putLong(K_SATS, next.sats); putLong(K_LIMIT, next.dailyLimit); putBoolean(K_INTRO, next.introduced)
-            putBoolean(K_FAVORITES, next.favoritesOnly)
+            putBoolean(K_FAVORITES, next.favoritesOnly); putBoolean(K_RECORDS, next.records)
             if (at > 0) putLong(K_AT, at) else remove(K_AT)
         }
         _settings.value = next
@@ -108,7 +110,7 @@ object AutoBoostStore {
         val at = load(context).getLong(K_AT, 0)
         if (at <= 0) return null
         val s = _settings.value
-        return social.onlyboosts.app.backup.AutoBoostDoc(on = s.enabled, sats = s.sats, limit = s.dailyLimit, at = at, favoritesOnly = s.favoritesOnly)
+        return social.onlyboosts.app.backup.AutoBoostDoc(on = s.enabled, sats = s.sats, limit = s.dailyLimit, at = at, favoritesOnly = s.favoritesOnly, records = s.records)
     }
 
     /**
@@ -120,7 +122,7 @@ object AutoBoostStore {
         val sats = AutoBoostRules.validSats(doc.sats) ?: AutoBoostRules.DEFAULT_SATS
         val limit = AutoBoostRules.validLimit(doc.limit, sats) ?: maxOf(AutoBoostRules.DEFAULT_DAILY_LIMIT, sats)
         val s = _settings.value
-        write(context, s.copy(enabled = doc.on, sats = sats, dailyLimit = limit, introduced = s.introduced || doc.on, favoritesOnly = doc.favoritesOnly), doc.at)
+        write(context, s.copy(enabled = doc.on, sats = sats, dailyLimit = limit, introduced = s.introduced || doc.on, favoritesOnly = doc.favoritesOnly, records = doc.records), doc.at)
     }
 
     /** Logging out: back to the defaults, off, with the setup sheet to see again. The day's sats stay. */
@@ -128,6 +130,7 @@ object AutoBoostStore {
         load(context)
         setupOpen.value = false
         write(context, AutoBoostSettings(), 0)
+        QuietRecords.clear(context)
     }
 
     /** The switch. Turning it on the first time opens the setup sheet instead. */
@@ -143,6 +146,13 @@ object AutoBoostStore {
         load(context)
         save(context, _settings.value.copy(enabled = true, sats = sats, dailyLimit = dailyLimit, introduced = true, favoritesOnly = favoritesOnly))
         setupOpen.value = false
+    }
+
+    /** Record on Nostr, on or off. Off drops every record still waiting on this phone. */
+    fun setRecords(context: Context, on: Boolean) {
+        load(context)
+        save(context, _settings.value.copy(records = on))
+        if (!on) QuietRecords.clear(context)
     }
 
     /** Only My Favorites, on or off. */
@@ -214,6 +224,32 @@ object AutoBoostStore {
         ).also { runner = it }
     }
 
+    /**
+     * The auto boost's public record, when Record on Nostr is on: only for a payment that settled whole or in part
+     * with no split left unknown, only under the account that paid, and never logged out (the spec's rules 4 and 5).
+     * Nothing here can touch the payment or the day's sats.
+     */
+    private fun recordIfOn(app: Context, song: FinishedSong, out: AutoBoostRunner.Outcome) {
+        if (!_settings.value.records || out.skip != null) return
+        val acct = AccountStore.account.value ?: return
+        if (acct.pubkey != out.senderPubkey) return
+        if (debugFakes == null && !QuietRecords.canRecord(acct)) return
+        val msat = QuietRecord.settledMsat(out.legs) ?: return
+        val parts = song.id.split('\n')
+        if (parts.size != 2) return
+        val settled = System.currentTimeMillis() / 1000
+        val to = song.heardToSec.takeIf { it > 0 } ?: settled
+        val from = song.heardFromSec.takeIf { it in 1..to } ?: to
+        val t = QuietRecord.template(
+            QuietRecord.Paid(
+                albumGuid = parts[0], itemGuid = parts[1], title = song.title, artist = song.artist, album = song.album,
+                playlistGuid = song.playlistGuid, playlistTitle = song.playlistTitle, msat = msat, settledAt = settled,
+                heardFrom = from, heardTo = to, position = song.endedAtSec?.toLong(), senderName = out.senderName,
+            ),
+        ) ?: return
+        QuietRecords.record(app, acct, t)
+    }
+
     /** A song played to its end: pay it, if everything says so. Never throws; never retried. */
     fun songFinished(context: Context, song: FinishedSong) {
         val app = context.applicationContext
@@ -225,6 +261,7 @@ object AutoBoostStore {
                 AccountStore.load(app)
                 val out = runner(app).songFinished(song)
                 if (out.landedSats > 0) PlayHistory.markAutoBoosted(app, song.id, out.landedSats)
+                recordIfOn(app, song, out)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

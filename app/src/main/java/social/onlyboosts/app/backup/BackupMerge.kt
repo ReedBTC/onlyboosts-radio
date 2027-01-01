@@ -145,7 +145,7 @@ object BackupMerge {
             // Only once a message was ever set, so a phone that never had one keeps the fingerprint it saved before.
             (if (side.boostMessageAt != 0L) "\n${side.boostMessageAt}:${side.boostMessage}" else "") +
             // The same for auto boost: nothing until its settings were first changed.
-            (side.autoBoost?.takeIf { it.at != 0L }?.let { "\nauto ${it.at}:${it.on}:${it.sats}:${it.limit}" + (if (it.favoritesOnly) ":fav" else "") } ?: "")
+            (side.autoBoost?.takeIf { it.at != 0L }?.let { "\nauto ${it.at}:${it.on}:${it.sats}:${it.limit}" + (if (it.favoritesOnly) ":fav" else "") + (if (it.records) ":rec" else "") } ?: "")
         return MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 

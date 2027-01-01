@@ -66,6 +66,14 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         social.onlyboosts.app.backup.Backup.onForeground()
+        // Auto boost records waiting for a signature: the only time the signer may be asked is with the app on screen.
+        social.onlyboosts.app.boost.QuietRecords.screenUp = true
+        social.onlyboosts.app.boost.QuietRecords.onScreen(this)
+    }
+
+    override fun onPause() {
+        social.onlyboosts.app.boost.QuietRecords.screenUp = false
+        super.onPause()
     }
 
     override fun onDestroy() {

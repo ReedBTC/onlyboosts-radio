@@ -141,6 +141,8 @@ data class AutoBoostDoc(
     val at: Long = 0,
     /** Only My Favorites (2026-12-30); absent while off, and in what older versions wrote. */
     val favoritesOnly: Boolean = false,
+    /** Record on Nostr (2027-01-01); absent while off, and in what older versions wrote. */
+    val records: Boolean = false,
 )
 
 /** One station's note: the station, or, once it was deleted, when. */

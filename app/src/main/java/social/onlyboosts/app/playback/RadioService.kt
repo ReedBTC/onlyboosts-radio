@@ -1081,6 +1081,11 @@ class RadioService : MediaLibraryService() {
         if (item.mediaId.split('\n').size != 2) return
         if (positionMs <= 0 || SongRules.isTooLong(positionMs)) return
         val m = item.mediaMetadata
+        val ex = m.extras
+        // A record names the playlist a song was heard on, never a station, a song list or a favorited album.
+        val playlist = ex?.getString(EXTRA_PLAYLIST_GUID)?.takeIf { it.isNotBlank() && ex.getString(EXTRA_PLAYLIST_KIND) == Pins.PLAYLIST }
+        // When it was heard: ended now, started as long ago as it played (a pause inside it is not counted).
+        val endedAt = System.currentTimeMillis() / 1000
         AutoBoostStore.songFinished(
             this,
             FinishedSong(
@@ -1088,8 +1093,12 @@ class RadioService : MediaLibraryService() {
                 title = m.title?.toString().orEmpty(),
                 artist = m.artist?.toString().orEmpty(),
                 album = m.albumTitle?.toString().orEmpty(),
-                feedUrl = m.extras?.getString(EXTRA_FEED_URL),
+                feedUrl = ex?.getString(EXTRA_FEED_URL),
                 endedAtSec = positionMs / 1000.0,
+                playlistGuid = playlist,
+                playlistTitle = playlist?.let { ex.getString(EXTRA_PLAYLIST_TITLE) },
+                heardFromSec = endedAt - positionMs / 1000,
+                heardToSec = endedAt,
             ),
         )
     }

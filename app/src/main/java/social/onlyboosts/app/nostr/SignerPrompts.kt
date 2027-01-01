@@ -28,6 +28,9 @@ object SignerPrompts {
 
     fun attach(l: ActivityResultLauncher<Intent>) { launcher = l }
 
+    /** An activity is there to put a question on screen from. */
+    fun canAsk(): Boolean = launcher != null
+
     fun detach(l: ActivityResultLauncher<Intent>) {
         if (launcher === l) launcher = null
         pending?.complete(null)

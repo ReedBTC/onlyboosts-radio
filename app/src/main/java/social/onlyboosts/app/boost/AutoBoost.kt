@@ -25,6 +25,11 @@ data class AutoBoostSettings(
      * its album's. Off by default, so auto boost works as it did until the listener turns it on.
      */
     val favoritesOnly: Boolean = false,
+    /**
+     * Record on Nostr (Reed, 2027-01-01): each auto boost that went through is also kept on Nostr as a public record
+     * ([QuietRecord]), under the listener's own key. Off until the listener turns it on, as the spec requires.
+     */
+    val records: Boolean = false,
 )
 
 object AutoBoostRules {
@@ -91,6 +96,12 @@ data class FinishedSong(
     val feedUrl: String?,
     /** Where it ended, in seconds: the boostagram's `ts`. */
     val endedAtSec: Double?,
+    /** The playlist it played from, a real playlist only (never a station or a song list), and its title. */
+    val playlistGuid: String? = null,
+    val playlistTitle: String? = null,
+    /** Unix seconds: when it started to be heard and when it ended, for its record; 0 when not known. */
+    val heardFromSec: Long = 0,
+    val heardToSec: Long = 0,
 )
 
 /**
@@ -165,6 +176,9 @@ class AutoBoostRunner(
         /** Sats not confirmed either way: counted toward the day, never sent again. */
         val uncertainSats: Long = 0,
         val legs: List<Leg> = emptyList(),
+        /** Who the payment named: its `sender_name` and key, as it carried them (for its record). */
+        val senderName: String? = null,
+        val senderPubkey: String = "",
     )
 
     private val running = AtomicBoolean(false)
@@ -216,7 +230,7 @@ class AutoBoostRunner(
             val landed = legs.filter { it.status == LegStatus.PAID }.sumOf { it.sats }
             val uncertain = legs.filter { it.status == LegStatus.UNCERTAIN }.sumOf { it.sats }
             log("auto boost: ${legs.count { it.status == LegStatus.PAID }}/${legs.size} splits paid, $landed of $sats sats")
-            return Outcome(landedSats = landed, uncertainSats = uncertain, legs = legs)
+            return Outcome(landedSats = landed, uncertainSats = uncertain, legs = legs, senderName = ctx.senderName, senderPubkey = who.pubkey)
         } finally {
             running.set(false)
         }

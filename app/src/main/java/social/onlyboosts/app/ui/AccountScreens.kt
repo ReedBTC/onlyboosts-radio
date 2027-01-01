@@ -76,6 +76,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import social.onlyboosts.app.downloads.Downloads
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
@@ -276,7 +277,7 @@ fun AccountScreen(
             }
         }
         Column(Modifier.fillMaxWidth().onGloballyPositioned { autoBoostAt = it.positionInParent().y.toInt() }) {
-            AutoBoostSection(wallet.connected || social.onlyboosts.app.boost.AutoBoostStore.debugFakes != null)
+            AutoBoostSection(wallet.connected || social.onlyboosts.app.boost.AutoBoostStore.debugFakes != null, acct)
         }
         if (acct != null) {
             Spacer(Modifier.height(12.dp))
@@ -339,7 +340,7 @@ fun AccountScreen(
  * today has sent. The settings ride the Nostr backup; what today has sent stays on this phone.
  */
 @Composable
-private fun AutoBoostSection(walletReady: Boolean) {
+private fun AutoBoostSection(walletReady: Boolean, acct: social.onlyboosts.app.account.Account?) {
     val context = LocalContext.current
     val s by social.onlyboosts.app.boost.AutoBoostStore.settings.collectAsStateWithLifecycle()
     val today by social.onlyboosts.app.boost.AutoBoostStore.today.collectAsStateWithLifecycle()
@@ -357,8 +358,11 @@ private fun AutoBoostSection(walletReady: Boolean) {
         iconTint = if (s.enabled) AutoBoostGreen else null, colors = autoBoostSwitchColors(),
     )
     // Right under the switch, where it is read first (Reed, 2026-12-29: "make it clear that these ones don't go to Nostr").
+    val canRecord = social.onlyboosts.app.boost.QuietRecords.canRecord(acct)
+    val recording = s.records && canRecord
     Text(
-        "Auto boosts aren't shared to Nostr, and they aren't counted on OnlyBoosts. Artists see each one as an auto boost.",
+        if (recording) "Auto boosts aren't posted to Nostr, and they aren't counted on OnlyBoosts yet. Each one is kept there as a record (Record on Nostr, below). Artists see each one as an auto boost."
+        else "Auto boosts aren't shared to Nostr, and they aren't counted on OnlyBoosts. Artists see each one as an auto boost.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 64.dp, end = 20.dp, bottom = 4.dp),
     )
@@ -367,6 +371,33 @@ private fun AutoBoostSection(walletReady: Boolean) {
         s.favoritesOnly, { social.onlyboosts.app.boost.AutoBoostStore.setFavoritesOnly(context, it) },
         colors = autoBoostSwitchColors(),
     )
+    // Record on Nostr (Reed, 2027-01-01), off until turned on here, after the dialog says what it means.
+    var confirmRecords by rememberSaveable { mutableStateOf(false) }
+    val amber = acct != null && canRecord && !Signers.isLocalKey(acct)
+    SwitchRow(
+        Icons.Outlined.History, "Record on Nostr",
+        when {
+            acct == null -> "Log in with Nostr to keep a public record of your auto boosts."
+            !canRecord -> "This login can't sign, so no records can be kept."
+            recording && amber -> "Each auto boost is kept on Nostr under your account. In Amber, always allow event kind 3369, or each record waits until you open the app."
+            recording -> "Each auto boost is kept on Nostr under your account."
+            else -> "Keep a public record on Nostr of each auto boost: the song, the sats that arrived and when you heard it."
+        },
+        recording,
+        { on ->
+            if (canRecord) {
+                if (on) confirmRecords = true else social.onlyboosts.app.boost.AutoBoostStore.setRecords(context, false)
+            }
+        },
+        colors = autoBoostSwitchColors(), enabled = canRecord,
+    )
+    if (confirmRecords) {
+        RecordOnNostrDialog(
+            amber = amber,
+            onTurnOn = { social.onlyboosts.app.boost.AutoBoostStore.setRecords(context, true); confirmRecords = false },
+            onDismiss = { confirmRecords = false },
+        )
+    }
     SettingRow(Icons.Outlined.Bolt, "Sats Per Song", "A song with more splits than this is skipped.", value = "${BoostRules.fmt(s.sats)} sats") { editing = "sats" }
     SettingRow(
         Icons.Outlined.Today, "Daily Limit",
@@ -392,8 +423,9 @@ private fun SwitchRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit,
     iconTint: androidx.compose.ui.graphics.Color? = null,
     colors: androidx.compose.material3.SwitchColors? = null,
+    enabled: Boolean = true,
 ) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { onChange(!checked) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(20.dp))
         Column(Modifier.weight(1f)) {
@@ -401,9 +433,48 @@ private fun SwitchRow(
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
-        if (colors != null) Switch(checked = checked, onCheckedChange = onChange, colors = colors)
-        else Switch(checked = checked, onCheckedChange = onChange)
+        if (colors != null) Switch(checked = checked, onCheckedChange = onChange, colors = colors, enabled = enabled)
+        else Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
+}
+
+/**
+ * What Record on Nostr means, said before it is turned on (the spec's rule 3 and its Privacy section: the records are
+ * a public listening history with times, and there is no way back).
+ */
+@Composable
+private fun RecordOnNostrDialog(amber: Boolean, onTurnOn: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Record Auto Boosts on Nostr") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "Each auto boost that goes through is saved on Nostr under your account: the song, the sats that arrived, and when you heard it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "It isn't a post: it doesn't show in anyone's feed, and it doesn't notify the artist. However, anyone can look these records up, so together they are a public history of what you listened to and when. A record can't be taken back once it's sent.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Nothing is recorded for a boost that failed or couldn't be confirmed, or while you're logged out.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (amber) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Amber signs each record. When it asks, choose to always allow event kind 3369 for OnlyBoosts Radio; otherwise each record waits on this phone until you open the app.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onTurnOn) { Text("Turn On") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
