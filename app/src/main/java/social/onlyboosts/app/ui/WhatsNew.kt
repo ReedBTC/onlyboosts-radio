@@ -16,10 +16,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.CallSplit
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.AlternateEmail
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,28 +49,31 @@ import social.onlyboosts.app.R
  */
 object WhatsNew {
     /** The release these notes are for: its versionCode. */
-    const val NOTES_FOR = 30
+    const val NOTES_FOR = 31
 
     private const val PREFS = "whats_new"
     private const val KEY_SEEN = "seen"
 
-    /** The three a tester should hear about, each with its icon. */
+    /**
+     * The three a tester should hear about, each with its icon (rc31, Reed 2027-01-02). The third also says what auto
+     * boost is: a phone updated straight from rc29 never saw rc30's notes, which introduced it.
+     */
     internal val HIGHLIGHTS = listOf(
-        "Auto Boost" to "Sends a few sats to a song's artists each time one plays to its end. Auto boosts aren't shared to Nostr. Turn it on in Account, under Auto Boost.",
-        "At Least One Sat Per Split" to "Every split on a boost gets at least 1 sat, as on the site.",
-        "@Mentions In Boost Messages" to "Type @ and part of a name in a boost message to mention someone on Nostr.",
+        "Songs Like This" to "Tap a song in search with nothing playing: it plays, then more songs like it keep coming, as a station does.",
+        "A Menu On Every Song" to "The ⋮ beside any song in a list, or a long press on it: Add to Station, Don't Recommend, Song Info and Share, without playing it first.",
+        "More Auto Boost Options" to "Auto boost sends a few sats to a song's artists each time one plays to its end. Hold Boost for its switch and its settings. " +
+            "New in the settings: Only My Favorites, and Auto Boosts on Nostr, which saves each one on Nostr in public (off until you turn it on).",
     )
 
     /** Everything else in the release, behind Everything Else. */
     internal val SMALLER = listOf(
-        "Song Info's album and artist names open their pages.",
-        "An album's artist name opens the artist's page.",
-        "Song Info's Who Gets Paid is now called Splits.",
-        "An ⓘ beside recommended songs, albums and artists says how each list is made.",
-        "A song tapped in search plays now, and what was playing carries on after it.",
-        "The player's buttons fit narrow screens and large text sizes.",
-        "Boost notes on Nostr use the new standard format, the same as the site and the Boostbot.",
-        "When a split fails, the app's log says why.",
+        "The boost window opens at once; only its Boost button waits while the app finds who the boost pays.",
+        "Closing the boost window no longer asks about a payment still processing. A line on the player shows how the boost is going; tap it to open the boost.",
+        "Auto Boost Settings is in the player's ⋮ menu too.",
+        "Android Auto lists your stations, your favorites, and the playlists and albums pinned on Home. It shows apps from outside Google Play only with Unknown Sources turned on in its developer settings.",
+        "Songs you've marked Don't Recommend always show in a station's Left Out list.",
+        "Scan, in the wallet window, no longer closes the app.",
+        "On short screens the player's art is bigger.",
     )
 
     /**
@@ -113,9 +116,9 @@ object WhatsNew {
 fun WhatsNewDialog(autoBoostOn: Boolean, onSetUpAutoBoost: () -> Unit, onDismiss: () -> Unit) {
     var more by rememberSaveable { mutableStateOf(false) }
     val icons = listOf(
+        Icons.AutoMirrored.Outlined.QueueMusic,
+        Icons.Filled.MoreVert,
         ImageVector.vectorResource(R.drawable.ic_auto_boost),
-        Icons.AutoMirrored.Outlined.CallSplit,
-        Icons.Outlined.AlternateEmail,
     )
     AlertDialog(
         onDismissRequest = onDismiss,
